@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cardiac-ward-v42-1';
+const CACHE_NAME = 'cardiac-ward-v42-2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -26,17 +26,37 @@ const CORE_ASSETS = [
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).catch(() => {})
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.allSettled(
+        CORE_ASSETS.map((asset) =>
+          fetch(asset, { cache: 'reload' })
+            .then((res) => {
+              if (res && res.ok) return cache.put(asset, res);
+              return null;
+            })
+            .catch(() => null)
+        )
+      )
+    )
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
+
+async function matchFromCache(req, fallbackIndex) {
+  const exact = await caches.match(req);
+  if (exact) return exact;
+  const noSearch = await caches.match(req, { ignoreSearch: true });
+  if (noSearch) return noSearch;
+  if (fallbackIndex) return caches.match('./index.html');
+  return undefined;
+}
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
@@ -48,21 +68,37 @@ self.addEventListener('fetch', (event) => {
   // Never cache health checks, API endpoints, webhooks, or Digital Asset Links
   if (
     url.pathname === '/health' ||
-    url.pathname.startsWith('/webhook/') ||
-    url.pathname.startsWith('/api/') ||
-    url.pathname.startsWith('/ws/') ||
-    url.pathname.startsWith('/.well-known/')
+    /\/(webhook|api|ws|\.well-known)\//.test(url.pathname)
   ) {
     return;
   }
 
-  // Network-first for HTML pages, navigation, manifest, and /lib/ modules so TWA updates arrive immediately
+  // Cache-first with background refresh for versioned Three.js vendor modules (subpath-safe for GitHub Pages + TWA)
+  if (/\/vendor\/three\//.test(url.pathname)) {
+    event.respondWith(
+      matchFromCache(req, false).then((cached) => {
+        const net = fetch(req)
+          .then((res) => {
+            if (res && res.ok) {
+              const copy = res.clone();
+              caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+            }
+            return res;
+          })
+          .catch(() => cached);
+        return cached || net;
+      })
+    );
+    return;
+  }
+
+  // Network-first for HTML pages, navigation, manifest, and /lib/ modules so TWA & GitHub Pages updates arrive immediately
   if (
     req.mode === 'navigate' ||
     url.pathname.endsWith('.html') ||
     url.pathname.endsWith('/') ||
     url.pathname.endsWith('/manifest.json') ||
-    url.pathname.startsWith('/lib/')
+    /\/lib\//.test(url.pathname)
   ) {
     event.respondWith(
       fetch(req)
@@ -73,14 +109,14 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => caches.match(req).then((r) => r || caches.match('./index.html')))
+        .catch(() => matchFromCache(req, req.mode === 'navigate'))
     );
     return;
   }
 
   // Stale-while-revalidate for static assets (icons, etc.)
   event.respondWith(
-    caches.match(req).then((cached) => {
+    matchFromCache(req, false).then((cached) => {
       const networkFetch = fetch(req)
         .then((res) => {
           if (res && res.ok) {

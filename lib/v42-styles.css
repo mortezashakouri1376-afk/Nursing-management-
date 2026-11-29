@@ -374,6 +374,7 @@
   position: relative;
   width: 100%;
   height: 295px;
+  min-height: 250px;
   border-radius: 18px;
   overflow: hidden;
   background: #060d18;
@@ -386,7 +387,8 @@
 
 @media (max-width: 640px) {
   .v42-hw-stage {
-    height: 250px;
+    height: 256px;
+    min-height: 240px;
   }
 }
 
@@ -395,6 +397,7 @@
   inset: 0;
   width: 100%;
   height: 100%;
+  min-height: 220px;
 }
 
 .v42-canvas-mount canvas {
@@ -876,19 +879,106 @@
   }
 }
 
-/* Fallback 2D Cardiac SVG if WebGL unavailable */
-.v42-webgl-fallback {
+/* Fallback 2D Interactive Cardiac SVG & Diagnostic UI if WebGL/Three.js unavailable */
+.v42-stage-overlay {
   position: absolute;
   inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6, 13, 24, 0.96);
+  padding: 12px 14px;
+}
+
+#v42StudioCanvasHost .v42-stage-overlay {
+  padding: 72px 16px 140px;
+}
+
+:root[data-v41-theme="pearl-light"] .v42-stage-overlay {
+  background: rgba(228, 237, 247, 0.97);
+}
+
+.v42-webgl-fallback {
+  width: 100%;
+  max-width: 340px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 18px;
+  gap: 5px;
   text-align: center;
   color: var(--v41-text-2, #cbd5e1);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.v42-fb-svg {
+  width: 92px;
+  height: 82px;
+  flex-shrink: 0;
+  display: block;
+}
+
+#v42StudioCanvasHost .v42-fb-svg {
+  width: 176px;
+  height: 160px;
+}
+
+.v42-fb-title {
   font-size: 13px;
+  font-weight: 800;
+  color: var(--v41-text, #f1f5f9);
+}
+
+.v42-fb-sub {
+  font-size: 11.5px;
+  color: var(--v41-muted, #94a3b8);
+  max-width: 300px;
+}
+
+.v42-fb-diag {
+  margin-top: 2px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  color: #93c5fd;
+  font-family: var(--v41-mono, monospace);
+  font-size: 10px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-v41-theme="pearl-light"] .v42-fb-diag {
+  background: rgba(255, 255, 255, 0.9);
+  color: #0369a1;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+.v42-retry-btn {
+  margin-top: 4px;
+  padding: 6px 14px;
+  min-height: 34px;
+  border-radius: 10px;
+  border: 1px solid rgba(16, 185, 129, 0.6);
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+  font-family: var(--v41-font, inherit);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.v42-retry-btn:hover {
+  background: rgba(16, 185, 129, 0.28);
+}
+
+:root[data-v41-theme="pearl-light"] .v42-retry-btn {
+  color: #0f766e;
+  background: rgba(13, 148, 136, 0.14);
 }
 
 @media print {
