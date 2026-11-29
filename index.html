@@ -14325,18 +14325,23 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
     report:     { label: 'ریپورت بالینی متنی', icon: '📄' }
   };
 
-  const IS_SELF_HOSTED_SERVER = /^https?:$/i.test(location.protocol) && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname) || /\.run\.app$/i.test(location.hostname);
+  const IS_SELF_HOSTED_SERVER = /\.run\.app$/i.test(location.hostname)
+    || location.hostname.toLowerCase() === 'nursing-management.onrender.com'
+    || (location.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname) && Boolean(location.port));
   const DEFAULT_RENDER_WEBHOOK = IS_SELF_HOSTED_SERVER
     ? (location.origin + '/webhook/clinical-interpret')
     : 'https://nursing-management.onrender.com/webhook/clinical-interpret';
   const GEMINI_FREE_MODELS = [
     'gemini-3.1-flash-lite',
     'gemini-4-hydrogen',
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-2.0-flash',
     'gemini-3.8-flash',
     'gemini-3.6-flash',
     'gemini-3.5-flash-lite',
     'gemini-3-flash-preview',
-    'gemini-2.5-flash'
+    'gemini-2.0-flash-lite'
   ];
 
   let cfg = {
@@ -15908,7 +15913,7 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
 (function(){
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
     window.addEventListener("load", function(){
-      navigator.serviceWorker.register("./sw.js?v=40", { updateViaCache: "none" })
+      navigator.serviceWorker.register("./sw.js?v=40.1", { updateViaCache: "none" })
         .then(function(reg){ try { reg.update(); } catch(e) {} })
         .catch(function(){});
     });
@@ -16787,7 +16792,9 @@ html[data-v12-theme="pearl-light"] .int-proc-bridge-btn { color: #b45309; }
 (function() {
   'use strict';
 
-  const IS_SELF_HOSTED = (/^https?:$/i.test(location.protocol) && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) || /\.run\.app$/i.test(location.hostname);
+  const IS_SELF_HOSTED = /\.run\.app$/i.test(location.hostname)
+    || location.hostname.toLowerCase() === 'nursing-management.onrender.com'
+    || (location.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname) && Boolean(location.port));
   const DEFAULT_RENDER_BASE = IS_SELF_HOSTED ? location.origin : 'https://nursing-management.onrender.com';
   const LS = {
     LAB_HIST: 'V37_LAB_TREND_HIST',
@@ -18327,18 +18334,23 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
   'use strict';
 
   const CFG_KEY = 'CARDIAC_INTERPRET_CFG_V23';
-  const IS_SELF_HOSTED_VOICE = (/^https?:$/i.test(location.protocol) && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) || /\.run\.app$/i.test(location.hostname);
+  const IS_SELF_HOSTED_VOICE = /\.run\.app$/i.test(location.hostname)
+    || location.hostname.toLowerCase() === 'nursing-management.onrender.com'
+    || (location.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname) && Boolean(location.port));
   const DEFAULT_RENDER_WEBHOOK = IS_SELF_HOSTED_VOICE
     ? (location.origin + '/webhook/clinical-interpret')
     : 'https://nursing-management.onrender.com/webhook/clinical-interpret';
   const GEMINI_FALLBACK_MODELS = [
-    'gemini-4-hydrogen',
     'gemini-3.1-flash-lite',
+    'gemini-4-hydrogen',
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-2.0-flash',
     'gemini-3.8-flash',
     'gemini-3.6-flash',
     'gemini-3.5-flash-lite',
     'gemini-3-flash-preview',
-    'gemini-2.5-flash'
+    'gemini-2.0-flash-lite'
   ];
 
   const PERSIAN_DIGITS = {
@@ -20010,7 +20022,7 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
 })();
 </script>
 
-<script src="./lib/v39-upgrade.js?v=39"></script>
-<script src="./lib/v40-upgrade.js?v=40"></script>
+<script src="./lib/v39-upgrade.js?v=40.1"></script>
+<script src="./lib/v40-upgrade.js?v=40.1"></script>
 </body>
 </html>

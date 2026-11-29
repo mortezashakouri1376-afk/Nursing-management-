@@ -10,7 +10,7 @@ app.use(express.json({ limit: '20mb' }));
 app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-API-Key');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-API-Key, X-Requested-With');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
@@ -18,11 +18,23 @@ app.use((req, res, next) => {
 const GEMINI_FREE_MODELS = [
   'gemini-3.1-flash-lite',
   'gemini-4-hydrogen',
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
   'gemini-3.8-flash',
   'gemini-3.6-flash',
   'gemini-3.5-flash-lite',
   'gemini-3-flash-preview',
-  'gemini-2.5-flash'
+  'gemini-2.0-flash-lite'
+];
+
+const TRUSTED_APP_HOSTS = [
+  'mortezashakouri1376-afk.github.io',
+  'nursing-management.onrender.com',
+  'nursing-shifts-manager.onrender.com',
+  'appassets.androidplatform.net',
+  'localhost',
+  '127.0.0.1'
 ];
 
 let cachedRoute = null;
@@ -45,13 +57,40 @@ function isSameOriginBrowserRequest(req) {
   return false;
 }
 
+function isTrustedAppRequest(req) {
+  if (isSameOriginBrowserRequest(req)) return true;
+  const xrw = String(req.headers['x-requested-with'] || '').trim().toLowerCase();
+  if (xrw === 'io.github.mortezashakouri1376_afk.twa') return true;
+
+  const extraOrigins = String(process.env.ALLOWED_ORIGINS || '')
+    .split(/[\n,]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
+  const origin = String(req.headers['origin'] || '').trim();
+  const referer = String(req.headers['referer'] || '').trim();
+  if (origin === 'null' || origin.startsWith('file://') || origin.startsWith('capacitor://')) {
+    return true;
+  }
+  for (const candidate of [origin, referer]) {
+    if (!candidate) continue;
+    try {
+      const u = new URL(candidate);
+      const h = u.hostname.toLowerCase();
+      if (TRUSTED_APP_HOSTS.includes(h) || h.endsWith('.run.app') || h.endsWith('.onrender.com')) return true;
+      if (extraOrigins.some(a => a === candidate.toLowerCase() || a === u.origin.toLowerCase() || a === h)) return true;
+    } catch (e) {}
+  }
+  return false;
+}
+
 function checkSecret(req) {
   const secret = (process.env.APP_SECRET || '').trim();
   if (!secret) return true;
   const token = (req.headers['x-api-key'] || '').trim()
     || (req.headers['authorization'] || '').replace(/^Bearer\s+/i, '').trim();
   if (token && token === secret) return true;
-  if (isSameOriginBrowserRequest(req)) return true;
+  if (String(process.env.STRICT_APP_SECRET || '').trim().toLowerCase() === 'true') {
+    return isSameOriginBrowserRequest(req);
+  }
+  if (isTrustedAppRequest(req)) return true;
   return false;
 }
 
@@ -184,15 +223,24 @@ async function callGeminiFast({ keys, model, userText, images, jsonMode = false,
 
   let lastErr = '';
   for (const apiKey of keys) {
-    // Primary path: @google/genai SDK (AI Studio) for all keys
-    const ai = new GoogleGenAI({
+    // Primary path: @google/genai SDK (AI Studio default + v1beta for public free-tier 2.x/preview models)
+    const aiDefault = new GoogleGenAI({
       apiKey,
       httpOptions: {
         headers: { 'User-Agent': 'aistudio-build' }
       }
     });
+    const aiBeta = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        apiVersion: 'v1beta',
+        headers: { 'User-Agent': 'aistudio-build' }
+      }
+    });
 
     for (const gemModel of modelsToTry) {
+      const useBeta = /^gemini-2\.|-preview/i.test(gemModel);
+      const ai = useBeta ? aiBeta : aiDefault;
       const buildConfig = (withJsonMime, signal) => {
         const cfg = { abortSignal: signal };
         if (isGemini4Model(gemModel)) {
@@ -629,35 +677,44 @@ app.post('/api/gemini/chat', async (req, res) => {
       .filter(m => m && (m.role === 'user' || m.role === 'model') && typeof m.text === 'string' && m.text.trim())
       .map(m => ({ role: m.role, parts: [{ text: m.text.trim().slice(0, 3000) }] }));
 
-    // Route modes to active free-tier models with appropriate reasoning levels
+    // Route modes to active free-tier models (AI Studio + public Render free-tier fallback)
+    const publicFreeFallbacks = [
+      { model: 'gemini-2.5-flash', thinkingLevel: null, apiVersion: 'v1beta' },
+      { model: 'gemini-2.5-flash-lite', thinkingLevel: null, apiVersion: 'v1beta' },
+      { model: 'gemini-2.0-flash', thinkingLevel: null, apiVersion: 'v1beta' }
+    ];
     const routePlan = {
       fast: [
         { model: 'gemini-3.1-flash-lite', thinkingLevel: null },
-        { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW }
+        { model: 'gemini-2.5-flash-lite', thinkingLevel: null, apiVersion: 'v1beta' },
+        { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW },
+        { model: 'gemini-2.5-flash', thinkingLevel: null, apiVersion: 'v1beta' },
+        { model: 'gemini-2.0-flash', thinkingLevel: null, apiVersion: 'v1beta' }
       ],
       general: [
         { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW },
-        { model: 'gemini-3.1-flash-lite', thinkingLevel: null }
+        { model: 'gemini-3.1-flash-lite', thinkingLevel: null },
+        ...publicFreeFallbacks
       ],
       interactive: [
         { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.MEDIUM },
-        { model: 'gemini-3.1-flash-lite', thinkingLevel: null }
+        { model: 'gemini-3.1-flash-lite', thinkingLevel: null },
+        ...publicFreeFallbacks
       ],
       deep: [
         { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.HIGH },
-        { model: 'gemini-3.1-flash-lite', thinkingLevel: null }
+        { model: 'gemini-3.1-flash-lite', thinkingLevel: null },
+        ...publicFreeFallbacks
       ]
     };
     const candidates = routePlan[mode] || routePlan.general;
 
     let lastErr = '';
     for (const apiKey of geminiKeys) {
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
-      });
-
       for (const cand of candidates) {
+        const httpOptions = { headers: { 'User-Agent': 'aistudio-build' } };
+        if (cand.apiVersion) httpOptions.apiVersion = cand.apiVersion;
+        const ai = new GoogleGenAI({ apiKey, httpOptions });
         const ctrl = new AbortController();
         const timeoutMs = cand.thinkingLevel === ThinkingLevel.HIGH ? 24000 : 15000;
         const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -706,7 +763,6 @@ const ALLOWED_LIVE_VOICES = new Set(['Zephyr', 'Kore', 'Puck', 'Charon', 'Fenrir
 function isAuthorizedLiveWs(req) {
   const secret = (process.env.APP_SECRET || '').trim();
   if (!secret) return true;
-  if (isSameOriginBrowserRequest(req)) return true;
   try {
     const u = new URL(req.url, 'http://localhost');
     const qToken = (u.searchParams.get('token') || '').trim();
@@ -714,8 +770,19 @@ function isAuthorizedLiveWs(req) {
   } catch (e) {}
   const hdrToken = String(req.headers['x-api-key'] || '').trim()
     || String(req.headers['authorization'] || '').replace(/^Bearer\s+/i, '').trim();
-  return Boolean(hdrToken && hdrToken === secret);
+  if (hdrToken && hdrToken === secret) return true;
+  if (String(process.env.STRICT_APP_SECRET || '').trim().toLowerCase() === 'true') {
+    return isSameOriginBrowserRequest(req);
+  }
+  return isTrustedAppRequest(req);
 }
+
+const LIVE_FREE_MODELS = [
+  'gemini-3.8-live',
+  'gemini-2.5-flash-native-audio-preview-12-2025',
+  'gemini-2.5-flash-native-audio-preview-09-2025',
+  'gemini-2.0-flash-live-001'
+];
 
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws/live', maxPayload: 2 * 1024 * 1024 });
@@ -765,63 +832,82 @@ wss.on('connection', (clientWs, req) => {
         : '';
       const systemInstruction = `${baseRole}${ptCtx}\nدر این مکالمه صوتی زنده با پرستار، به زبان فارسی طبیعی، کوتاه، محترمانه و واضح صحبت کن تا پرستار هنگام کار بالینی بتواند به‌سرعت پاسخ را بشنود.`;
 
-      const ai = new GoogleGenAI({
-        apiKey: keys[0],
-        httpOptions: {
-          apiVersion: 'v1beta',
-          headers: { 'User-Agent': 'aistudio-build' }
-        }
-      });
-
-      try {
-        liveSession = await ai.live.connect({
-          model: 'gemini-3.8-live',
-          config: {
-            responseModalities: [Modality.AUDIO],
-            speechConfig: {
-              voiceConfig: { prebuiltVoiceConfig: { voiceName } }
-            },
-            inputAudioTranscription: {},
-            outputAudioTranscription: {},
-            systemInstruction
-          },
-          callbacks: {
-            onopen: () => {},
-            onmessage: (serverMsg) => {
-              const sc = serverMsg?.serverContent;
-              if (!sc) return;
-              if (sc.inputTranscription?.text) {
-                safeSend({ type: 'inputTranscript', text: sc.inputTranscription.text });
-              }
-              if (sc.outputTranscription?.text) {
-                safeSend({ type: 'outputTranscript', text: sc.outputTranscription.text });
-              }
-              for (const part of sc.modelTurn?.parts ?? []) {
-                if (part?.inlineData?.data) {
-                  safeSend({ type: 'audio', data: part.inlineData.data });
-                }
-              }
-              if (sc.interrupted) {
-                safeSend({ type: 'interrupted' });
-              }
-              if (sc.turnComplete) {
-                safeSend({ type: 'turnComplete' });
-              }
-            },
-            onerror: (err) => {
-              safeSend({ type: 'error', error: String(err?.message || 'خطا در اتصال صوتی Gemini Live') });
-            },
-            onclose: () => {
-              sessionReady = false;
-              safeSend({ type: 'closed' });
-            }
+      let lastLiveErr = '';
+      for (const apiKey of keys) {
+        const ai = new GoogleGenAI({
+          apiKey,
+          httpOptions: {
+            apiVersion: 'v1beta',
+            headers: { 'User-Agent': 'aistudio-build' }
           }
         });
-        sessionReady = true;
-        safeSend({ type: 'ready', model: 'gemini-3.8-live', voiceName });
-      } catch (err) {
-        safeSend({ type: 'error', error: err?.message || 'امکان برقراری تماس صوتی زنده با Gemini فراهم نشد.' });
+        for (const liveModel of LIVE_FREE_MODELS) {
+          let activeModelFailedEarly = false;
+          try {
+            const candidateSession = await ai.live.connect({
+              model: liveModel,
+              config: {
+                responseModalities: [Modality.AUDIO],
+                speechConfig: {
+                  voiceConfig: { prebuiltVoiceConfig: { voiceName } }
+                },
+                inputAudioTranscription: {},
+                outputAudioTranscription: {},
+                systemInstruction
+              },
+              callbacks: {
+                onopen: () => {},
+                onmessage: (serverMsg) => {
+                  const sc = serverMsg?.serverContent;
+                  if (!sc) return;
+                  if (sc.inputTranscription?.text) {
+                    safeSend({ type: 'inputTranscript', text: sc.inputTranscription.text });
+                  }
+                  if (sc.outputTranscription?.text) {
+                    safeSend({ type: 'outputTranscript', text: sc.outputTranscription.text });
+                  }
+                  for (const part of sc.modelTurn?.parts ?? []) {
+                    if (part?.inlineData?.data) {
+                      safeSend({ type: 'audio', data: part.inlineData.data });
+                    }
+                  }
+                  if (sc.interrupted) {
+                    safeSend({ type: 'interrupted' });
+                  }
+                  if (sc.turnComplete) {
+                    safeSend({ type: 'turnComplete' });
+                  }
+                },
+                onerror: (err) => {
+                  if (sessionReady) {
+                    safeSend({ type: 'error', error: String(err?.message || 'خطا در اتصال صوتی Gemini Live') });
+                  } else {
+                    activeModelFailedEarly = true;
+                  }
+                },
+                onclose: () => {
+                  if (sessionReady) {
+                    sessionReady = false;
+                    safeSend({ type: 'closed' });
+                  }
+                }
+              }
+            });
+            if (activeModelFailedEarly) {
+              try { candidateSession.close(); } catch (e) {}
+              continue;
+            }
+            liveSession = candidateSession;
+            sessionReady = true;
+            safeSend({ type: 'ready', model: liveModel, voiceName });
+            return;
+          } catch (err) {
+            lastLiveErr = `${liveModel}: ${err?.message || err}`;
+            if (/API_KEY_INVALID|PERMISSION_DENIED|401|403/i.test(lastLiveErr)) break;
+          }
+        }
       }
+      safeSend({ type: 'error', error: lastLiveErr || 'امکان برقراری تماس صوتی زنده با Gemini فراهم نشد.' });
       return;
     }
 
