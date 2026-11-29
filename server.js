@@ -1,6 +1,10 @@
+const http = require('http');
+const path = require('path');
 const express = require('express');
-const app = express();
+const { WebSocketServer } = require('ws');
+const { GoogleGenAI, Modality, ThinkingLevel } = require('@google/genai');
 
+const app = express();
 app.use(express.json({ limit: '20mb' }));
 
 app.use((req, res, next) => {
@@ -12,23 +16,43 @@ app.use((req, res, next) => {
 });
 
 const GEMINI_FREE_MODELS = [
-  'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
+  'gemini-4-hydrogen',
   'gemini-3.8-flash',
   'gemini-3.6-flash',
+  'gemini-3.5-flash-lite',
   'gemini-3-flash-preview',
-  'gemini-4-hydrogen',
   'gemini-2.5-flash'
 ];
 
 let cachedRoute = null;
+
+function isGemini4Model(modelName) {
+  return /^gemini-4-/i.test(String(modelName || '').trim());
+}
+
+function isSameOriginBrowserRequest(req) {
+  const secFetchSite = String(req.headers['sec-fetch-site'] || '').trim().toLowerCase();
+  if (secFetchSite === 'same-origin') return true;
+  const origin = String(req.headers['origin'] || '').trim();
+  const hostHeader = String(req.headers['x-forwarded-host'] || req.headers['host'] || '').split(',')[0].trim().toLowerCase();
+  if (origin && hostHeader) {
+    try {
+      const originHost = new URL(origin).host.toLowerCase();
+      if (originHost === hostHeader) return true;
+    } catch (e) {}
+  }
+  return false;
+}
 
 function checkSecret(req) {
   const secret = (process.env.APP_SECRET || '').trim();
   if (!secret) return true;
   const token = (req.headers['x-api-key'] || '').trim()
     || (req.headers['authorization'] || '').replace(/^Bearer\s+/i, '').trim();
-  return token === secret;
+  if (token && token === secret) return true;
+  if (isSameOriginBrowserRequest(req)) return true;
+  return false;
 }
 
 function splitKeys(...rawVals) {
@@ -41,7 +65,7 @@ function splitKeys(...rawVals) {
   return out;
 }
 
-const getGeminiKeys = (extra = []) => splitKeys(process.env.GEMINI_API_KEYS, process.env.GEMINI_API_KEY, ...extra);
+const getGeminiKeys = (extra = []) => splitKeys(process.env.GEMINI_API_KEYS, process.env.GEMINI_API_KEY, process.env.API_KEY, ...extra);
 const getTavilyKeys = (extra = '') => splitKeys(process.env.TAVILY_API_KEYS, process.env.TAVILY_API_KEY, extra);
 const getExaKeys    = (extra = '') => splitKeys(process.env.EXA_API_KEYS, process.env.EXA_API_KEY, extra);
 
@@ -134,85 +158,201 @@ async function callGeminiFast({ keys, model, userText, images, jsonMode = false,
   const modelsToTry = [preferred, ...(cachedRoute ? [cachedRoute.model] : []), ...GEMINI_FREE_MODELS]
     .filter((v, i, a) => v && a.indexOf(v) === i);
 
-  const parts = [{ text: userText }];
+  const sdkParts = [{ text: userText }];
+  const restParts = [{ text: userText }];
   if (Array.isArray(images)) {
     images.slice(0, 4).forEach(im => {
       if (im && im.base64) {
-        parts.push({ inline_data: { mime_type: im.mimeType || 'image/jpeg', data: im.base64 } });
+        const mimeType = im.mimeType || 'image/jpeg';
+        sdkParts.push({ inlineData: { mimeType, data: im.base64 } });
+        restParts.push({ inline_data: { mime_type: mimeType, data: im.base64 } });
       }
     });
   }
 
-  function buildPayload(withJsonMime) {
-    const cfg = { temperature: jsonMode ? 0.1 : 0.2, maxOutputTokens };
+  function buildRestPayload(gemModel, withJsonMime) {
+    const cfg = {};
+    if (!isGemini4Model(gemModel)) {
+      cfg.temperature = jsonMode ? 0.1 : 0.2;
+      cfg.maxOutputTokens = maxOutputTokens;
+    }
     if (withJsonMime) cfg.responseMimeType = 'application/json';
-    return { contents: [{ role: 'user', parts }], generationConfig: cfg };
+    const payload = { contents: [{ role: 'user', parts: restParts }] };
+    if (Object.keys(cfg).length) payload.generationConfig = cfg;
+    return payload;
   }
 
   let lastErr = '';
   for (const apiKey of keys) {
-    const hosts = [
-      { label: 'AIStudio', makeUrl: (m) => `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}` },
-      ...(apiKey.startsWith('AQ.') ? [{ label: 'Vertex', makeUrl: (m) => `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}` }] : [])
-    ];
+    // Primary path: @google/genai SDK (AI Studio) for all keys
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: { 'User-Agent': 'aistudio-build' }
+      }
+    });
 
-    for (const host of hosts) {
-      let hostBlocked = false;
-      for (const gemModel of modelsToTry) {
-        const url = host.makeUrl(gemModel);
+    for (const gemModel of modelsToTry) {
+      const buildConfig = (withJsonMime, signal) => {
+        const cfg = { abortSignal: signal };
+        if (isGemini4Model(gemModel)) {
+          cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+        } else {
+          cfg.temperature = jsonMode ? 0.1 : 0.2;
+          cfg.maxOutputTokens = maxOutputTokens;
+        }
+        if (withJsonMime) cfg.responseMimeType = 'application/json';
+        return cfg;
+      };
+
+      const callSdkWithTimeout = async (withJsonMime) => {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 12000);
         try {
-          let r = await fetchWithTimeout(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-            body: JSON.stringify(buildPayload(jsonMode))
-          }, 18000);
+          return await ai.models.generateContent({
+            model: gemModel,
+            contents: { parts: sdkParts },
+            config: buildConfig(withJsonMime, ctrl.signal)
+          });
+        } finally {
+          clearTimeout(timer);
+        }
+      };
 
-          if (!r.ok && r.status === 400 && jsonMode) {
-            r = await fetchWithTimeout(url, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-              body: JSON.stringify(buildPayload(false))
-            }, 18000);
+      try {
+        let resp;
+        try {
+          resp = await callSdkWithTimeout(jsonMode);
+        } catch (firstErr) {
+          const st = firstErr?.status || firstErr?.statusCode;
+          if (jsonMode && st === 400) {
+            resp = await callSdkWithTimeout(false);
+          } else {
+            throw firstErr;
           }
+        }
 
-          if (r.ok) {
-            const data = await r.json();
-            const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text).filter(Boolean).join('\n') || '';
-            if (text) {
-              cachedRoute = { host: host.label, model: gemModel };
-              return { text: text.trim(), provider: `Gemini (${gemModel})` };
-            }
-            lastErr = 'پاسخ خالی از Gemini';
-            continue;
-          }
-
-          const body = await r.text().catch(() => '');
-          lastErr = `${host.label}/${gemModel} HTTP ${r.status}: ${body.slice(0, 140)}`;
-          if ([404, 429, 503].includes(r.status)) continue;
-          hostBlocked = true;
-          break;
-        } catch (e) {
-          lastErr = `${host.label}/${gemModel}: ${e.name === 'AbortError' ? 'Timeout' : e.message}`;
+        const text = (resp && typeof resp.text === 'string') ? resp.text.trim() : '';
+        if (text) {
+          cachedRoute = { host: 'AIStudio', model: gemModel };
+          return { text, provider: `Gemini (${gemModel})` };
+        }
+        lastErr = 'پاسخ خالی از Gemini';
+        continue;
+      } catch (e) {
+        const st = e?.status || e?.statusCode || '';
+        const msg = String(e?.message || e || '').slice(0, 140);
+        lastErr = `AIStudio/${gemModel}${st ? ' HTTP ' + st : ''}: ${msg}`;
+        if ([404, 429, 503].includes(Number(st)) || /404|429|503|not found|quota|exhausted|unavailable/i.test(msg)) {
           continue;
         }
+        if ([401, 403].includes(Number(st)) || /API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)) {
+          break;
+        }
+        continue;
       }
-      if (!hostBlocked) break;
+    }
+
+    // Vertex fallback only if AI Studio failed and key is an AQ.* key
+    if (!apiKey.startsWith('AQ.')) continue;
+
+    const vertexUrl = (m) => `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    for (const gemModel of modelsToTry) {
+      const url = vertexUrl(gemModel);
+      try {
+        let r = await fetchWithTimeout(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey, 'User-Agent': 'aistudio-build' },
+          body: JSON.stringify(buildRestPayload(gemModel, jsonMode))
+        }, 18000);
+
+        if (!r.ok && r.status === 400 && jsonMode) {
+          r = await fetchWithTimeout(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey, 'User-Agent': 'aistudio-build' },
+            body: JSON.stringify(buildRestPayload(gemModel, false))
+          }, 18000);
+        }
+
+        if (r.ok) {
+          const data = await r.json();
+          const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text).filter(Boolean).join('\n') || '';
+          if (text) {
+            cachedRoute = { host: 'Vertex', model: gemModel };
+            return { text: text.trim(), provider: `Gemini (${gemModel})` };
+          }
+          lastErr = 'پاسخ خالی از Gemini';
+          continue;
+        }
+
+        const body = await r.text().catch(() => '');
+        lastErr = `Vertex/${gemModel} HTTP ${r.status}: ${body.slice(0, 140)}`;
+        if ([404, 429, 503].includes(r.status)) continue;
+        break;
+      } catch (e) {
+        lastErr = `Vertex/${gemModel}: ${e.name === 'AbortError' ? 'Timeout' : e.message}`;
+        continue;
+      }
     }
   }
   throw new Error(lastErr || 'اتصال به Gemini ناموفق بود.');
 }
 
-app.get(['/', '/health'], (req, res) => {
-  res.json({
+function getHealthPayload() {
+  return {
     ok: true,
     status: 'running',
-    version: 'v37',
+    version: 'v40',
     geminiConfigured: getGeminiKeys().length > 0,
     tavilyConfigured: getTavilyKeys().length > 0,
     exaConfigured: getExaKeys().length > 0,
     model: (cachedRoute && cachedRoute.model) || process.env.GEMINI_MODEL || GEMINI_FREE_MODELS[0],
-    features: ['extract-fields', 'followup-chat', 'voice-to-chart', 'clinical-generate', 'serial-ecg']
+    features: [
+      'extract-fields', 'followup-chat', 'voice-to-chart', 'clinical-generate',
+      'serial-ecg', 'ccu-command-center', 'drug-safety-shield', 'qr-handover',
+      'gemini-chatbot', 'gemini-live-voice', 'fluent-motion'
+    ]
+  };
+}
+
+// Explicit allow-list of public PWA frontend files (never expose server.js, package.json, tests, or secrets)
+const PUBLIC_FILES = {
+  '/index.html': { file: 'index.html', type: 'text/html; charset=utf-8', cache: 'no-cache' },
+  '/hospital-error-reporter.html': { file: 'hospital-error-reporter.html', type: 'text/html; charset=utf-8', cache: 'no-cache' },
+  '/manifest.json': { file: 'manifest.json', type: 'application/manifest+json; charset=utf-8', cache: 'no-cache' },
+  '/sw.js': { file: 'sw.js', type: 'application/javascript; charset=utf-8', cache: 'no-cache, no-store, must-revalidate' },
+  '/lib/clinical-core.js': { file: path.join('lib', 'clinical-core.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
+  '/lib/v39-upgrade.js': { file: path.join('lib', 'v39-upgrade.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
+  '/lib/v39-styles.css': { file: path.join('lib', 'v39-styles.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
+  '/lib/v40-upgrade.js': { file: path.join('lib', 'v40-upgrade.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
+  '/lib/v40-fluent.css': { file: path.join('lib', 'v40-fluent.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
+  '/icon-192.png': { file: 'icon-192.png', type: 'image/png', cache: 'public, max-age=86400' },
+  '/icon-512.png': { file: 'icon-512.png', type: 'image/png', cache: 'public, max-age=86400' },
+  '/icon-maskable-512.png': { file: 'icon-maskable-512.png', type: 'image/png', cache: 'public, max-age=86400' },
+  '/.well-known/assetlinks.json': { file: path.join('.well-known', 'assetlinks.json'), type: 'application/json; charset=utf-8', cache: 'no-cache' }
+};
+
+Object.entries(PUBLIC_FILES).forEach(([routePath, meta]) => {
+  app.get(routePath, (req, res) => {
+    res.setHeader('Content-Type', meta.type);
+    res.setHeader('Cache-Control', meta.cache);
+    res.sendFile(path.join(__dirname, meta.file));
   });
+});
+
+app.get('/health', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(getHealthPayload());
+});
+
+app.get('/', (req, res) => {
+  if (req.query.format !== 'json' && req.accepts(['html', 'json']) === 'html') {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    return res.sendFile(path.join(__dirname, 'index.html'));
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json(getHealthPayload());
 });
 
 app.post('/webhook/medical-search', async (req, res) => {
@@ -435,5 +575,297 @@ app.post('/webhook/clinical-generate', async (req, res) => {
   }
 });
 
+// V40-1: Multi-Turn Clinical Gemini Chatbot (ai.chats.create + persona systemInstruction + model/depth modes)
+const CHAT_PERSONAS = {
+  ccu_supervisor: 'تو سوپروایزر ارشد و مربی بالینی بخش مراقبت‌های ویژه قلبی (CCU) در بیمارستان‌های ایران هستی. پاسخ‌هایت دقیق، ساختاریافته، مبتنی بر آخرین گایدلاین‌های AHA/ESC، کوتاه، عملی و به زبان فارسی است. در موارد پرخطر (درد قفسه سینه، آریتمی ناپایدار، افت فشار، تغییرات ST) اولویت اقدامات فوری پرستاری و نکات SBAR تماس با پزشک را مشخص کن.',
+  clinical_pharmacist: 'تو داروساز بالینی متخصص قلب (CCU Clinical Pharmacist) هستی. در زمینه دوز داروهای قلبی، رقیق‌سازی پمپ سرنگ، ناسازگاری تزریق هم‌زمان (Y-Site)، تداخلات QTc، ضدانعقادها و تنظیم دوز در نارسایی کلیوی پاسخ دقیق، کوتاه و ایمن به فارسی ارائه می‌دهی.',
+  ecg_lab_mentor: 'تو متخصص تفسیر نوار قلب (ECG)، گازهای خون شریانی (ABG) و آزمایش‌های قلبی (تروپونین، الکترولیت‌ها، انعقادی) برای پرستاران CCU هستی. تحلیل مرحله‌به‌مرحله، کوتاه، شفاف و همراه با اقدام پرستاری به فارسی ارائه بده.',
+  chart_writer: 'تو مستندساز ارشد پرستاری در ایران هستی. هر توضیح یا شرح حال را به نثر رسمی، پیوسته، قانونی و استاندارد «برگ گزارش پرستار ایران» تبدیل می‌کنی و از عبارت‌های مبهم یا غیرمستند پرهیز می‌نمایی.',
+  patient_educator: 'تو پرستار آموزش به بیمار در بخش قلب هستی. توضیحات را با زبان فارسی ساده، صمیمی، قابل‌فهم برای بیمار و همراه و با تأکید بر علائم هشدار مراجعه فوری به اورژانس می‌نویسی.'
+};
+
+app.post('/api/gemini/chat', async (req, res) => {
+  try {
+    if (!checkSecret(req)) return res.status(401).json({ error: 'توکن دسترسی نامعتبر است.' });
+    const {
+      message = '',
+      history = [],
+      persona = 'ccu_supervisor',
+      mode = 'general', // 'fast' | 'general' | 'interactive' | 'deep'
+      patientContext = '',
+      useLiveSearch = false,
+      clientGeminiKeys = [],
+      clientTavilyKey = '',
+      clientExaKey = ''
+    } = req.body || {};
+
+    const cleanMsg = String(message || '').trim();
+    if (!cleanMsg) return res.status(400).json({ error: 'پیام خالی است.' });
+    if (cleanMsg.length > 8000) return res.status(400).json({ error: 'طول پیام بیش از حد مجاز است.' });
+
+    const geminiKeys = getGeminiKeys(Array.isArray(clientGeminiKeys) ? clientGeminiKeys : []);
+    if (!geminiKeys.length) return res.status(400).json({ error: 'کلید Gemini API تنظیم نشده است.' });
+
+    const baseInstruction = CHAT_PERSONAS[persona] || CHAT_PERSONAS.ccu_supervisor;
+    const ctxNote = String(patientContext || '').trim()
+      ? `\n\nاطلاعات زمینه تخت/بیمار فعلی که پرستار انتخاب کرده:\n${String(patientContext).slice(0, 1400)}`
+      : '';
+    const systemInstruction = baseInstruction + ctxNote + '\nپاسخ را منظم و خوانا (با تیترهای کوتاه یا بولت در صورت نیاز) و در حدود ۱۲۰ تا ۲۸۰ کلمه بنویس مگر اینکه پرستار توضیح مفصل بخواهد.';
+
+    let searchSources = [];
+    let searchProvider = '';
+    let augmentedMessage = cleanMsg;
+    if (useLiveSearch) {
+      const sOut = await fastLiveSearch(`${cleanMsg.slice(0, 140)} cardiology nursing guideline`, getTavilyKeys(clientTavilyKey), getExaKeys(clientExaKey), 3);
+      if (sOut.ok && sOut.sources.length) {
+        searchSources = sOut.sources;
+        searchProvider = sOut.provider;
+        augmentedMessage = `${cleanMsg}\n\n[منابع زنده پزشکی برای استناد (${sOut.provider})]:\n` + sOut.sources.map((s, i) => `${i + 1}. ${s.title}: ${s.snippet}`).join('\n');
+      }
+    }
+
+    // Sanitize multi-turn history into @google/genai Content[]
+    const cleanHistory = (Array.isArray(history) ? history.slice(-16) : [])
+      .filter(m => m && (m.role === 'user' || m.role === 'model') && typeof m.text === 'string' && m.text.trim())
+      .map(m => ({ role: m.role, parts: [{ text: m.text.trim().slice(0, 3000) }] }));
+
+    // Route modes to active free-tier models with appropriate reasoning levels
+    const routePlan = {
+      fast: [
+        { model: 'gemini-3.1-flash-lite', thinkingLevel: null },
+        { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW }
+      ],
+      general: [
+        { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW },
+        { model: 'gemini-3.1-flash-lite', thinkingLevel: null }
+      ],
+      interactive: [
+        { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.MEDIUM },
+        { model: 'gemini-3.1-flash-lite', thinkingLevel: null }
+      ],
+      deep: [
+        { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.HIGH },
+        { model: 'gemini-3.1-flash-lite', thinkingLevel: null }
+      ]
+    };
+    const candidates = routePlan[mode] || routePlan.general;
+
+    let lastErr = '';
+    for (const apiKey of geminiKeys) {
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
+      });
+
+      for (const cand of candidates) {
+        const ctrl = new AbortController();
+        const timeoutMs = cand.thinkingLevel === ThinkingLevel.HIGH ? 24000 : 15000;
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        try {
+          const config = { systemInstruction, abortSignal: ctrl.signal };
+          if (isGemini4Model(cand.model) && cand.thinkingLevel) {
+            config.thinkingConfig = { thinkingLevel: cand.thinkingLevel };
+          }
+          const chat = ai.chats.create({
+            model: cand.model,
+            history: cleanHistory,
+            config
+          });
+          const resp = await chat.sendMessage({ message: augmentedMessage });
+          const text = (resp && typeof resp.text === 'string') ? resp.text.trim() : '';
+          if (text) {
+            return res.json({
+              ok: true,
+              reply: text,
+              model: cand.model,
+              mode,
+              via: `Gemini (${cand.model})` + (searchProvider ? ` + ${searchProvider}` : ''),
+              sources: searchSources
+            });
+          }
+          lastErr = 'پاسخ خالی از مدل هوش مصنوعی دریافت شد.';
+        } catch (e) {
+          const st = e?.status || e?.statusCode || '';
+          const msg = String(e?.message || e || '').slice(0, 160);
+          lastErr = `${cand.model}${st ? ' HTTP ' + st : ''}: ${msg}`;
+          if ([401, 403].includes(Number(st)) || /API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)) break;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+    }
+    return res.status(502).json({ error: lastErr || 'ارتباط با چت‌بات Gemini ناموفق بود.' });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'خطا در سرویس چت‌بات' });
+  }
+});
+
+// V40-2: Real-Time Bidirectional Voice Conversation via Gemini Live API (gemini-3.8-live)
+const ALLOWED_LIVE_VOICES = new Set(['Zephyr', 'Kore', 'Puck', 'Charon', 'Fenrir']);
+
+function isAuthorizedLiveWs(req) {
+  const secret = (process.env.APP_SECRET || '').trim();
+  if (!secret) return true;
+  if (isSameOriginBrowserRequest(req)) return true;
+  try {
+    const u = new URL(req.url, 'http://localhost');
+    const qToken = (u.searchParams.get('token') || '').trim();
+    if (qToken && qToken === secret) return true;
+  } catch (e) {}
+  const hdrToken = String(req.headers['x-api-key'] || '').trim()
+    || String(req.headers['authorization'] || '').replace(/^Bearer\s+/i, '').trim();
+  return Boolean(hdrToken && hdrToken === secret);
+}
+
+const server = http.createServer(app);
+const wss = new WebSocketServer({ server, path: '/ws/live', maxPayload: 2 * 1024 * 1024 });
+
+wss.on('connection', (clientWs, req) => {
+  if (!isAuthorizedLiveWs(req)) {
+    clientWs.send(JSON.stringify({ type: 'error', error: 'دسترسی غیرمجاز به نشست صوتی زنده.' }));
+    clientWs.close(1008, 'Unauthorized');
+    return;
+  }
+
+  let liveSession = null;
+  let sessionReady = false;
+  let closed = false;
+
+  const safeSend = (obj) => {
+    if (!closed && clientWs.readyState === 1) {
+      try { clientWs.send(JSON.stringify(obj)); } catch (e) {}
+    }
+  };
+
+  const cleanupSession = () => {
+    sessionReady = false;
+    if (liveSession) {
+      try { liveSession.close(); } catch (e) {}
+      liveSession = null;
+    }
+  };
+
+  clientWs.on('message', async (raw) => {
+    let msg;
+    try { msg = JSON.parse(raw.toString()); } catch (e) { return; }
+    if (!msg || typeof msg !== 'object') return;
+
+    if (msg.type === 'start') {
+      cleanupSession();
+      const keys = getGeminiKeys(Array.isArray(msg.clientGeminiKeys) ? msg.clientGeminiKeys : []);
+      if (!keys.length) {
+        safeSend({ type: 'error', error: 'کلید Gemini API در سرور تنظیم نشده است.' });
+        return;
+      }
+
+      const voiceName = ALLOWED_LIVE_VOICES.has(msg.voiceName) ? msg.voiceName : 'Zephyr';
+      const baseRole = CHAT_PERSONAS[msg.persona] || CHAT_PERSONAS.ccu_supervisor;
+      const ptCtx = String(msg.patientContext || '').trim()
+        ? `\nاطلاعات بیمار فعلی:\n${String(msg.patientContext).slice(0, 900)}`
+        : '';
+      const systemInstruction = `${baseRole}${ptCtx}\nدر این مکالمه صوتی زنده با پرستار، به زبان فارسی طبیعی، کوتاه، محترمانه و واضح صحبت کن تا پرستار هنگام کار بالینی بتواند به‌سرعت پاسخ را بشنود.`;
+
+      const ai = new GoogleGenAI({
+        apiKey: keys[0],
+        httpOptions: {
+          apiVersion: 'v1beta',
+          headers: { 'User-Agent': 'aistudio-build' }
+        }
+      });
+
+      try {
+        liveSession = await ai.live.connect({
+          model: 'gemini-3.8-live',
+          config: {
+            responseModalities: [Modality.AUDIO],
+            speechConfig: {
+              voiceConfig: { prebuiltVoiceConfig: { voiceName } }
+            },
+            inputAudioTranscription: {},
+            outputAudioTranscription: {},
+            systemInstruction
+          },
+          callbacks: {
+            onopen: () => {},
+            onmessage: (serverMsg) => {
+              const sc = serverMsg?.serverContent;
+              if (!sc) return;
+              if (sc.inputTranscription?.text) {
+                safeSend({ type: 'inputTranscript', text: sc.inputTranscription.text });
+              }
+              if (sc.outputTranscription?.text) {
+                safeSend({ type: 'outputTranscript', text: sc.outputTranscription.text });
+              }
+              for (const part of sc.modelTurn?.parts ?? []) {
+                if (part?.inlineData?.data) {
+                  safeSend({ type: 'audio', data: part.inlineData.data });
+                }
+              }
+              if (sc.interrupted) {
+                safeSend({ type: 'interrupted' });
+              }
+              if (sc.turnComplete) {
+                safeSend({ type: 'turnComplete' });
+              }
+            },
+            onerror: (err) => {
+              safeSend({ type: 'error', error: String(err?.message || 'خطا در اتصال صوتی Gemini Live') });
+            },
+            onclose: () => {
+              sessionReady = false;
+              safeSend({ type: 'closed' });
+            }
+          }
+        });
+        sessionReady = true;
+        safeSend({ type: 'ready', model: 'gemini-3.8-live', voiceName });
+      } catch (err) {
+        safeSend({ type: 'error', error: err?.message || 'امکان برقراری تماس صوتی زنده با Gemini فراهم نشد.' });
+      }
+      return;
+    }
+
+    if (msg.type === 'stop') {
+      cleanupSession();
+      safeSend({ type: 'closed' });
+      return;
+    }
+
+    if (!liveSession || !sessionReady) return;
+
+    if (msg.type === 'audio' && typeof msg.data === 'string' && msg.data.length > 0) {
+      try {
+        liveSession.sendRealtimeInput({
+          audio: { data: msg.data, mimeType: 'audio/pcm;rate=16000' }
+        });
+      } catch (e) {}
+    } else if (msg.type === 'text' && typeof msg.text === 'string' && msg.text.trim()) {
+      try {
+        liveSession.sendClientContent({
+          turns: [{ role: 'user', parts: [{ text: msg.text.trim().slice(0, 1500) }] }],
+          turnComplete: true
+        });
+      } catch (e) {
+        safeSend({ type: 'error', error: String(e?.message || 'خطا در ارسال متن به تماس صوتی') });
+      }
+    } else if (msg.type === 'video' && typeof msg.data === 'string' && msg.data.length > 0) {
+      try {
+        liveSession.sendRealtimeInput({
+          video: { data: msg.data, mimeType: 'image/jpeg' }
+        });
+      } catch (e) {}
+    }
+  });
+
+  clientWs.on('close', () => {
+    closed = true;
+    cleanupSession();
+  });
+  clientWs.on('error', () => {
+    closed = true;
+    cleanupSession();
+  });
+});
+
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log('Cardiac AI Pro Server v37 running on port ' + PORT));
+server.listen(PORT, '0.0.0.0', () => console.log('Cardiac AI Pro Server v40 (Live Voice + Chatbot + Fluent) running on port ' + PORT));

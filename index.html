@@ -59,6 +59,10 @@ html,body{max-width:100%;overflow-x:hidden;}
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="پرستاری قلب">
+<meta name="description" content="سیستم جامع گزارش‌نویسی، تحویل شیفت، محاسبات بالینی، تفسیر هوشمند و ثبت خطای بخش قلب">
+<meta property="og:title" content="سیستم جامع پرستاری قلب">
+<meta property="og:description" content="سیستم جامع گزارش‌نویسی، تحویل شیفت، محاسبات بالینی، تفسیر هوشمند و ثبت خطای بخش قلب">
 <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./icon-192.png">
 
@@ -68,7 +72,8 @@ html,body{max-width:100%;overflow-x:hidden;}
 <style id="HW_CUSTOM_FONT_STYLE"></style>
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>سیستم جامع پرستاری قلب (نسخه ۳۶ — مفسر هوشمند Gemini 4 / 3.8 + جستجوی زنده Tavily و Exa AI)</title>
+    <title>سیستم جامع پرستاری قلب</title>
+    <script src="./lib/clinical-core.js?v=39"></script>
     <style>
         :root {
             --primary: #2c3e50;
@@ -2487,6 +2492,8 @@ html[data-v12-theme="pearl-light"] .int-severity-pill.crit { color: #b91c1c; }
 }
 
 </style>
+<link rel="stylesheet" href="./lib/v39-styles.css?v=39">
+<link rel="stylesheet" href="./lib/v40-fluent.css?v=40">
 
 </head>
 <body>
@@ -2510,7 +2517,7 @@ html[data-v12-theme="pearl-light"] .int-severity-pill.crit { color: #b91c1c; }
 
     <header>
         <button id="headerErrorBtn" type="button" onclick="openErrorReporter()" title="ثبت سریع خطای بیمارستانی">🚨 ثبت خطا <span id="headerErrBadge" class="hdr-err-badge" style="display:none;">0</span></button>
-        <h1>سیستم جامع پرستاری قلب <small style="font-size:11px;opacity:.75;">v36</small></h1>
+        <h1>سیستم جامع پرستاری قلب <small style="font-size:11px;opacity:.75;">v40</small></h1>
         <button id="themeToggleBtn" type="button" onclick="v12ToggleThemeMenu()" title="انتخاب تم ظاهری">🎨 <span class="theme-btn-lbl">تم</span></button>
     </header>
 
@@ -5290,15 +5297,46 @@ function calcRASS() {
         }
 
         // ==========================================
+        // ابزارهای امن حافظه محلی (ضد کرش حافظه پر یا JSON خراب)
+        // ==========================================
+        function safeReadJson(key, fallback) {
+            try {
+                const raw = localStorage.getItem(key);
+                if (window.CardiacCore && typeof window.CardiacCore.safeJsonParse === 'function') {
+                    return window.CardiacCore.safeJsonParse(raw, fallback);
+                }
+                return raw ? JSON.parse(raw) : fallback;
+            } catch (e) {
+                return fallback;
+            }
+        }
+        function safeWriteJson(key, value) {
+            try {
+                localStorage.setItem(key, JSON.stringify(value));
+                return true;
+            } catch (e) {
+                if (typeof v8Toast === 'function') v8Toast('⚠️ خطا در ذخیره حافظه گوشی (احتمال پر بودن فضا)');
+                return false;
+            }
+        }
+        function askNonBlockingConfirm(msg, onYes, title) {
+            if (window.V39 && typeof window.V39.confirm === 'function') {
+                window.V39.confirm(msg, { title: title || 'تأیید عملیات', danger: true }).then(ok => { if (ok) onYes(); });
+            } else {
+                onYes();
+            }
+        }
+
+        // ==========================================
         // بخش مدیریت پرسنل خدماتی
         // ==========================================
         function loadStaff() {
             const listContainer = document.getElementById('staffListContainer');
-            const staff = JSON.parse(localStorage.getItem(DB_STAFF) || "[]");
+            const staff = safeReadJson(DB_STAFF, []);
             
             listContainer.innerHTML = '';
 
-            if (staff.length === 0) {
+            if (!Array.isArray(staff) || staff.length === 0) {
                 listContainer.innerHTML = '<p style="color:#666; text-align:center;">لیست خالی است.</p>';
                 return;
             }
@@ -5328,13 +5366,13 @@ function calcRASS() {
             const phone = phoneInput.value.trim();
 
             if (!name || !phone) {
-                alert('لطفا نام و شماره تماس را وارد کنید');
+                if (typeof v8Toast === 'function') v8Toast('⚠️ لطفا نام و شماره تماس را وارد کنید');
                 return;
             }
 
-            const staff = JSON.parse(localStorage.getItem(DB_STAFF) || "[]");
+            const staff = safeReadJson(DB_STAFF, []);
             staff.push({ name, phone });
-            localStorage.setItem(DB_STAFF, JSON.stringify(staff));
+            safeWriteJson(DB_STAFF, staff);
 
             nameInput.value = '';
             phoneInput.value = '';
@@ -5342,12 +5380,12 @@ function calcRASS() {
         }
 
         function deleteStaff(index) {
-            if(confirm("حذف شود؟")) {
-                const staff = JSON.parse(localStorage.getItem(DB_STAFF) || "[]");
+            askNonBlockingConfirm('این شماره تماس حذف شود؟', () => {
+                const staff = safeReadJson(DB_STAFF, []);
                 staff.splice(index, 1);
-                localStorage.setItem(DB_STAFF, JSON.stringify(staff));
+                safeWriteJson(DB_STAFF, staff);
                 loadStaff();
-            }
+            }, 'حذف پرسنل');
         }
 
         function filterStaff() {
@@ -5369,10 +5407,10 @@ function calcRASS() {
         // ==========================================
         function loadHisCodes() {
             const listContainer = document.getElementById('hisListContainer');
-            const codes = JSON.parse(localStorage.getItem(DB_HIS) || "[]");
+            const codes = safeReadJson(DB_HIS, []);
             
             listContainer.innerHTML = '';
-            if (codes.length === 0) {
+            if (!Array.isArray(codes) || codes.length === 0) {
                 listContainer.innerHTML = '<p style="color:#666; text-align:center;">هنوز کدی ثبت نشده است.</p>';
                 return;
             }
@@ -5397,21 +5435,21 @@ function calcRASS() {
             const code = codeInput.value.trim();
             const name = nameInput.value.trim();
 
-            if (!code || !name) { alert('لطفا کد و نام خدمت را وارد کنید'); return; }
-            const codes = JSON.parse(localStorage.getItem(DB_HIS) || "[]");
+            if (!code || !name) { if (typeof v8Toast === 'function') v8Toast('⚠️ لطفا کد و نام خدمت را وارد کنید'); return; }
+            const codes = safeReadJson(DB_HIS, []);
             codes.push({ code, name });
-            localStorage.setItem(DB_HIS, JSON.stringify(codes));
+            safeWriteJson(DB_HIS, codes);
             codeInput.value = ''; nameInput.value = '';
             loadHisCodes();
         }
 
         function deleteHisCode(index) {
-            if(confirm("حذف شود؟")) {
-                const codes = JSON.parse(localStorage.getItem(DB_HIS) || "[]");
+            askNonBlockingConfirm('این کد HIS حذف شود؟', () => {
+                const codes = safeReadJson(DB_HIS, []);
                 codes.splice(index, 1);
-                localStorage.setItem(DB_HIS, JSON.stringify(codes));
+                safeWriteJson(DB_HIS, codes);
                 loadHisCodes();
-            }
+            }, 'حذف کد HIS');
         }
 
         function filterHisCodes() {
@@ -5426,7 +5464,7 @@ function calcRASS() {
         function copyTextReliable(text, okMsg) {
             const done = () => {
                 if (typeof v8Toast === 'function') v8Toast(okMsg);
-                else alert(okMsg);
+                else if (window.V39 && V39.toast) V39.toast(okMsg);
             };
             const legacyCopy = () => {
                 const ta = document.createElement('textarea');
@@ -5438,9 +5476,9 @@ function calcRASS() {
                 try {
                     const ok = document.execCommand('copy');
                     if (ok) done();
-                    else alert('خطا در کپی خودکار؛ لطفاً متن را دستی کپی کنید.');
+                    else if (typeof v8Toast === 'function') v8Toast('خطا در کپی خودکار؛ لطفاً متن را دستی کپی کنید.');
                 } catch (e) {
-                    alert('خطا در کپی خودکار؛ لطفاً متن را دستی کپی کنید.');
+                    if (typeof v8Toast === 'function') v8Toast('خطا در کپی خودکار؛ لطفاً متن را دستی کپی کنید.');
                 }
                 document.body.removeChild(ta);
             };
@@ -5458,17 +5496,17 @@ function calcRASS() {
         // توابع مدیریت پزشکان
         // ==========================================
         function loadDoctors() {
-            const doctors = JSON.parse(localStorage.getItem(DB_DOCTORS) || "[]");
+            const doctors = safeReadJson(DB_DOCTORS, []);
             const listEl = document.getElementById('settingsDoctorList');
             const warningEl = document.getElementById('doctors-warning');
             listEl.innerHTML = '';
-            if(doctors.length === 0) {
+            if(!Array.isArray(doctors) || doctors.length === 0) {
                 listEl.innerHTML = '<span style="color:#aaa; font-size:12px;">پزشکی تعریف نشده است.</span>';
                 warningEl.style.display = 'block';
             } else {
                 warningEl.style.display = 'none';
             }
-            doctors.forEach((doc, index) => {
+            (Array.isArray(doctors) ? doctors : []).forEach((doc, index) => {
                 listEl.innerHTML += `<div class="doctor-list-item"><span>${repEsc(doc)}</span><button class="btn-del-doc" onclick="removeDoctor(${index})">حذف</button></div>`;
             });
             renderForm();
@@ -5479,22 +5517,22 @@ function calcRASS() {
             const input = document.getElementById('newDoctorName');
             const name = input.value.trim();
             if(!name) return;
-            let doctors = JSON.parse(localStorage.getItem(DB_DOCTORS) || "[]");
+            let doctors = safeReadJson(DB_DOCTORS, []);
             if (!doctors.includes(name)) {
                 doctors.push(name);
-                localStorage.setItem(DB_DOCTORS, JSON.stringify(doctors));
+                safeWriteJson(DB_DOCTORS, doctors);
             }
             input.value = '';
             loadDoctors();
         }
 
         function removeDoctor(index) {
-            if(confirm("ادامه می‌دهید؟")){
-                let doctors = JSON.parse(localStorage.getItem(DB_DOCTORS) || "[]");
+            askNonBlockingConfirm('نام این پزشک از لیست حذف شود؟', () => {
+                let doctors = safeReadJson(DB_DOCTORS, []);
                 doctors.splice(index, 1);
-                localStorage.setItem(DB_DOCTORS, JSON.stringify(doctors));
+                safeWriteJson(DB_DOCTORS, doctors);
                 loadDoctors();
-            }
+            }, 'حذف پزشک');
         }
 
         // ==========================================
@@ -5505,8 +5543,8 @@ function calcRASS() {
             container.innerHTML = '';
             currentCategories = [];
 
-            const doctors = JSON.parse(localStorage.getItem(DB_DOCTORS) || "[]");
-            doctors.forEach(docName => {
+            const doctors = safeReadJson(DB_DOCTORS, []);
+            (Array.isArray(doctors) ? doctors : []).forEach(docName => {
                 currentCategories.push({ id: `doc_${docName}`, title: `بیماران ${docName}`, isDoctor: true });
             });
 
@@ -5604,14 +5642,14 @@ function calcRASS() {
                 challenges: document.getElementById('challenges').value
             };
 
-            let db = JSON.parse(localStorage.getItem(DB_REPORTS) || "[]");
+            let db = safeReadJson(DB_REPORTS, []);
+            if (!Array.isArray(db)) db = [];
             db.unshift(report);
-            localStorage.setItem(DB_REPORTS, JSON.stringify(db));
+            safeWriteJson(DB_REPORTS, db);
 
             if(typeof v8DismissDraft === 'function') v8DismissDraft();
             try { localStorage.removeItem('v9-draft'); } catch(e) {}
             if(typeof v8Toast === 'function') v8Toast('✅ گزارش شیفت با موفقیت ثبت شد');
-            else alert('✅ گزارش با موفقیت ثبت شد');
             document.querySelectorAll('#tab-new input:not(#dateInput), #tab-new textarea').forEach(i => i.value = '');
             document.querySelectorAll('#tab-new .patient-row').forEach(row => row.remove());
             window.scrollTo(0,0);
@@ -5623,9 +5661,9 @@ function calcRASS() {
         function loadArchive() {
             const list = document.getElementById('archiveList');
             list.innerHTML = '';
-            let db = JSON.parse(localStorage.getItem(DB_REPORTS) || "[]");
+            let db = safeReadJson(DB_REPORTS, []);
 
-            if(db.length === 0) { list.innerHTML = '<p style="text-align:center; margin-top:50px; color:#aaa">هیچ گزارشی ثبت نشده است</p>'; return; }
+            if(!Array.isArray(db) || db.length === 0) { list.innerHTML = '<p style="text-align:center; margin-top:50px; color:#aaa">هیچ گزارشی ثبت نشده است</p>'; return; }
 
             db.forEach(item => {
                 let listsHTML = '';
@@ -5679,19 +5717,19 @@ function calcRASS() {
         }
 
         function deleteReport(id) {
-            if(confirm('این گزارش حذف شود؟')) {
-                let db = JSON.parse(localStorage.getItem(DB_REPORTS) || "[]");
-                db = db.filter(item => item.id !== id);
-                localStorage.setItem(DB_REPORTS, JSON.stringify(db));
+            askNonBlockingConfirm('این گزارش شیفت از آرشیو حذف شود؟', () => {
+                let db = safeReadJson(DB_REPORTS, []);
+                db = (Array.isArray(db) ? db : []).filter(item => item.id !== id);
+                safeWriteJson(DB_REPORTS, db);
                 loadArchive();
                 if (typeof v8FilterArchive === 'function') v8FilterArchive();
-            }
+            }, 'حذف گزارش شیفت');
         }
 
         // قابلیت ارسال گزارش شیفت (Handover Export)
         function shareReportHandover(id) {
-            let db = JSON.parse(localStorage.getItem(DB_REPORTS) || "[]");
-            let report = db.find(r => r.id === id);
+            let db = safeReadJson(DB_REPORTS, []);
+            let report = (Array.isArray(db) ? db : []).find(r => r.id === id);
             if(!report) return;
 
             let text = `📋 *گزارش شیفت ${report.shift}*\n`;
@@ -5746,7 +5784,7 @@ function calcRASS() {
             const endIdx = rawText.indexOf(HANDOVER_END_TAG);
 
             if(startIdx === -1 || endIdx === -1) {
-                alert('❌ داده‌های سیستمی در متن یافت نشد. لطفاً پیام را به صورت کامل کپی کنید.');
+                if (typeof v8Toast === 'function') v8Toast('❌ داده‌های سیستمی در متن یافت نشد. لطفاً پیام را کامل کپی کنید.');
                 return;
             }
 
@@ -5754,21 +5792,22 @@ function calcRASS() {
                 const jsonStr = rawText.substring(startIdx + HANDOVER_START_TAG.length, endIdx).trim();
                 const report = JSON.parse(jsonStr);
 
-                let db = JSON.parse(localStorage.getItem(DB_REPORTS) || "[]");
+                let db = safeReadJson(DB_REPORTS, []);
+                if (!Array.isArray(db)) db = [];
                 if(db.some(r => r.id === report.id)) {
-                    alert('⚠️ این گزارش قبلاً در آرشیو شما ثبت شده است.');
+                    if (typeof v8Toast === 'function') v8Toast('⚠️ این گزارش قبلاً در آرشیو شما ثبت شده است.');
                     return;
                 }
 
                 db.unshift(report);
-                localStorage.setItem(DB_REPORTS, JSON.stringify(db));
+                safeWriteJson(DB_REPORTS, db);
 
-                alert('✅ گزارش با موفقیت دریافت و به آرشیو اضافه شد.');
+                if (typeof v8Toast === 'function') v8Toast('✅ گزارش با موفقیت دریافت و به آرشیو اضافه شد.');
                 document.getElementById('handoverInputText').value = '';
                 toggleHandoverImport();
                 loadArchive();
             } catch(e) {
-                alert('❌ ساختار داده نامعتبر است.');
+                if (typeof v8Toast === 'function') v8Toast('❌ ساختار داده نامعتبر است.');
             }
         }
 
@@ -13386,8 +13425,10 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
     });
   };
 
-  // Listen to postMessage from hospital-error-reporter.html
+  // Listen to postMessage from hospital-error-reporter.html (same-origin or offline srcdoc iframe)
   window.addEventListener("message", function(ev) {
+    var allowedOrigin = (ev.origin === location.origin || ev.origin === "null" || (bridgeState.url && ev.origin && String(bridgeState.url).indexOf(ev.origin) === 0));
+    if (!allowedOrigin) return;
     var msg = ev.data;
     if (!msg || typeof msg !== "object") return;
     var t = String(msg.type || msg.action || "");
@@ -14284,14 +14325,17 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
     report:     { label: 'ریپورت بالینی متنی', icon: '📄' }
   };
 
-  const DEFAULT_RENDER_WEBHOOK = 'https://nursing-management.onrender.com/webhook/clinical-interpret';
+  const IS_SELF_HOSTED_SERVER = /^https?:$/i.test(location.protocol) && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname) || /\.run\.app$/i.test(location.hostname);
+  const DEFAULT_RENDER_WEBHOOK = IS_SELF_HOSTED_SERVER
+    ? (location.origin + '/webhook/clinical-interpret')
+    : 'https://nursing-management.onrender.com/webhook/clinical-interpret';
   const GEMINI_FREE_MODELS = [
-    'gemini-3.5-flash-lite',
     'gemini-3.1-flash-lite',
+    'gemini-4-hydrogen',
     'gemini-3.8-flash',
     'gemini-3.6-flash',
+    'gemini-3.5-flash-lite',
     'gemini-3-flash-preview',
-    'gemini-4-hydrogen',
     'gemini-2.5-flash'
   ];
 
@@ -14301,7 +14345,7 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
     webhookSecret: '',
     geminiKeys: [],
     geminiKey: '',
-    geminiModel: 'gemini-4-hydrogen',
+    geminiModel: 'gemini-3.1-flash-lite',
     tavilyKey: '',
     exaKey: '',
     useSerper: true
@@ -14377,7 +14421,12 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
         if (parsed.geminiKey && (!Array.isArray(cfg.geminiKeys) || !cfg.geminiKeys.includes(parsed.geminiKey))) {
           cfg.geminiKeys = [parsed.geminiKey].concat(Array.isArray(cfg.geminiKeys) ? cfg.geminiKeys : []);
         }
-        if (!cfg.webhookUrl || isRenderDeployHookUrl(cfg.webhookUrl) || cfg.webhookUrl.indexOf('nursing-shifts-manager.onrender.com') !== -1) {
+        if (
+          !cfg.webhookUrl ||
+          isRenderDeployHookUrl(cfg.webhookUrl) ||
+          cfg.webhookUrl.indexOf('nursing-shifts-manager.onrender.com') !== -1 ||
+          (IS_SELF_HOSTED_SERVER && /nursing-management\.onrender\.com/i.test(cfg.webhookUrl))
+        ) {
           cfg.webhookUrl = DEFAULT_RENDER_WEBHOOK;
         }
         // Migrate old legacy defaults to new list
@@ -15131,12 +15180,14 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
       parts.push({ inline_data: { mime_type: im.mimeType, data: im.base64 } });
     });
 
-    const mList = [cfg.geminiModel || 'gemini-3.5-flash-lite', ...GEMINI_FREE_MODELS]
+    const mList = [cfg.geminiModel || 'gemini-4-hydrogen', ...GEMINI_FREE_MODELS]
       .filter((v, idx, arr) => v && arr.indexOf(v) === idx);
 
-    const payload = {
-      contents: [{ role: 'user', parts }],
-      generationConfig: { temperature: 0.2, maxOutputTokens: 1600 }
+    const buildGeminiPayload = (mName) => {
+      const isG4 = /^gemini-4-/i.test(String(mName || ''));
+      return isG4
+        ? { contents: [{ role: 'user', parts }] }
+        : { contents: [{ role: 'user', parts }], generationConfig: { temperature: 0.2, maxOutputTokens: 1600 } };
     };
 
     const errs = [];
@@ -15155,7 +15206,7 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
             const resp = await fetchFast(host.makeUrl(mName), {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cleanKey },
-              body: JSON.stringify(payload)
+              body: JSON.stringify(buildGeminiPayload(mName))
             }, 15000, signal);
             if (resp.ok) {
               const data = await resp.json();
@@ -15857,11 +15908,64 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
 (function(){
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
     window.addEventListener("load", function(){
-      navigator.serviceWorker.register("./sw.js?v=32", { updateViaCache: "none" })
+      navigator.serviceWorker.register("./sw.js?v=40", { updateViaCache: "none" })
         .then(function(reg){ try { reg.update(); } catch(e) {} })
         .catch(function(){});
     });
   }
+
+  // Offline connectivity banner & non-standalone PWA install helper
+  function initPwaUX() {
+    var offlineBar = document.createElement('div');
+    offlineBar.id = 'pwaOfflineBanner';
+    offlineBar.setAttribute('role', 'status');
+    offlineBar.style.cssText = 'display:none;position:fixed;bottom:76px;left:12px;right:12px;z-index:9998;background:#92400e;color:#fef3c7;border:1px solid #f59e0b;border-radius:10px;padding:8px 12px;font-size:12px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,0.45);';
+    offlineBar.textContent = 'حالت آفلاین — داده‌های ذخیره شده در دسترس است';
+    document.body.appendChild(offlineBar);
+
+    function syncOnline() {
+      offlineBar.style.display = navigator.onLine ? 'none' : 'block';
+    }
+    window.addEventListener('online', syncOnline);
+    window.addEventListener('offline', syncOnline);
+    syncOnline();
+
+    var isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+    if (isStandalone) return;
+
+    var deferredPrompt = null;
+    var installBtn = document.createElement('button');
+    installBtn.id = 'pwaInstallBtn';
+    installBtn.type = 'button';
+    installBtn.textContent = '📲 نصب اپلیکیشن';
+    installBtn.style.cssText = 'display:none;position:fixed;bottom:78px;left:14px;z-index:9997;background:#059669;color:#fff;border:1px solid #34d399;border-radius:10px;padding:8px 14px;font-size:12px;font-weight:bold;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,0.4);font-family:inherit;';
+    document.body.appendChild(installBtn);
+
+    window.addEventListener('beforeinstallprompt', function(e) {
+      e.preventDefault();
+      deferredPrompt = e;
+      installBtn.style.display = 'inline-flex';
+    });
+
+    installBtn.addEventListener('click', function() {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      deferredPrompt.userChoice.then(function(choice) {
+        if (choice && choice.outcome === 'accepted') {
+          installBtn.style.display = 'none';
+        }
+        deferredPrompt = null;
+      }).catch(function(){});
+    });
+
+    window.addEventListener('appinstalled', function() {
+      installBtn.style.display = 'none';
+      deferredPrompt = null;
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initPwaUX);
+  else initPwaUX();
 })();
 </script>
   <!-- ========================================================================
@@ -16683,7 +16787,8 @@ html[data-v12-theme="pearl-light"] .int-proc-bridge-btn { color: #b45309; }
 (function() {
   'use strict';
 
-  const DEFAULT_RENDER_BASE = 'https://nursing-management.onrender.com';
+  const IS_SELF_HOSTED = (/^https?:$/i.test(location.protocol) && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) || /\.run\.app$/i.test(location.hostname);
+  const DEFAULT_RENDER_BASE = IS_SELF_HOSTED ? location.origin : 'https://nursing-management.onrender.com';
   const LS = {
     LAB_HIST: 'V37_LAB_TREND_HIST',
     BEDS:     'V37_WARD_BEDS',
@@ -16806,12 +16911,15 @@ html[data-v12-theme="pearl-light"] .int-proc-bridge-btn { color: #b45309; }
     const cfg = lsGet('CARDIAC_INTERPRET_CFG_V23', {}) || {};
     let base = String(cfg.webhookUrl || '').trim();
     if (!base || /nursing-shifts-manager|api\.render\.com\/deploy/i.test(base)) base = DEFAULT_RENDER_BASE;
+    if (IS_SELF_HOSTED && /nursing-management\.onrender\.com/i.test(base)) base = location.origin;
     base = base.replace(/\/webhook\/.*$/i, '').replace(/\/+$/, '');
+    const keys = Array.isArray(cfg.geminiKeys) ? cfg.geminiKeys.slice() : [];
+    if (cfg.geminiKey && !keys.includes(cfg.geminiKey)) keys.unshift(cfg.geminiKey);
     return {
       baseUrl: base,
-      secret: String(cfg.secret || '').trim(),
-      model: String(cfg.model || 'gemini-3.5-flash-lite').trim(),
-      clientGeminiKeys: Array.isArray(cfg.geminiKeys) ? cfg.geminiKeys : []
+      secret: String(cfg.webhookSecret || cfg.secret || '').trim(),
+      model: String(cfg.geminiModel || cfg.model || 'gemini-3.1-flash-lite').trim(),
+      clientGeminiKeys: keys
     };
   }
 
@@ -17849,8 +17957,8 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
       try {
         const res = await postServer('/webhook/clinical-generate', { task: 'discharge_card', data }, 'radar', 'در حال طراحی کارت آموزش ترخیص...');
         document.getElementById('v37_docs_out').innerHTML = `
-          <div class="v37-box" id="v37_doc_txt">${esc(res.result)}</div>
-          <button type="button" class="v37-btn ok" style="width:100%;margin-top:6px;" onclick="copyTextReliable(document.getElementById('v37_doc_txt').textContent,'📋 کارت ترخیص کپی شد')">📋 کپی جهت ارسال در واتس‌اپ بیمار</button>`;
+          <div class="v37-box" id="v37_doc_discharge_txt">${esc(res.result)}</div>
+          <button type="button" class="v37-btn ok" style="width:100%;margin-top:6px;" onclick="copyTextReliable(document.getElementById('v37_doc_discharge_txt').textContent,'📋 کارت ترخیص کپی شد')">📋 کپی جهت ارسال در واتس‌اپ بیمار</button>`;
       } catch (e) { toast('❌ ' + e.message); }
     },
     async genWardBriefing() {
@@ -17861,8 +17969,8 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
           task: 'ward_briefing', data: { latestShiftReports: reports, activeBeds: beds }
         }, 'radar', 'در حال تولید خلاصه مدیریتی شیفت...');
         document.getElementById('v37_docs_out').innerHTML = `
-          <div class="v37-box" id="v37_doc_txt">${esc(res.result)}</div>
-          <button type="button" class="v37-btn ok" style="width:100%;margin-top:6px;" onclick="copyTextReliable(document.getElementById('v37_doc_txt').textContent,'📋 خلاصه شیفت کپی شد')">📋 کپی گزارش سوپروایزر</button>`;
+          <div class="v37-box" id="v37_doc_briefing_txt">${esc(res.result)}</div>
+          <button type="button" class="v37-btn ok" style="width:100%;margin-top:6px;" onclick="copyTextReliable(document.getElementById('v37_doc_briefing_txt').textContent,'📋 خلاصه شیفت کپی شد')">📋 کپی گزارش سوپروایزر</button>`;
       } catch (e) { toast('❌ ' + e.message); }
     },
 
@@ -17884,6 +17992,7 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
       const newUhr = Math.max(0, Math.round(cur + deltaPerKg * wt));
       const newMlHr = (newUhr / conc).toFixed(1);
       const line = `Heparin Drip Adjusted (PTT=${ptt}s): ${bolus ? 'Bolus '+bolus+'U IV + ' : ''}${hold ? 'Hold '+hold+'min + ' : ''}${newUhr} U/hr (${newMlHr} ml/hr)`;
+      window._v37LastHepLine = line;
 
       document.getElementById('v37_hep_out').innerHTML = `
         <div class="v37-alert ${cls}">
@@ -17893,7 +18002,7 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
           ⚡ سرعت جدید: <b>${newUhr} U/hr</b> معادل <b>${newMlHr} ml/hr</b>
         </div>
         <div class="v37-grid-2" style="margin-top:6px;">
-          <button type="button" class="v37-btn ok" onclick="if(typeof repAddCustomProcedure==='function') repAddCustomProcedure(${JSON.stringify(line)},'${nowHHMM()}',true,false)">💉 ثبت در برگ گزارش</button>
+          <button type="button" class="v37-btn ok" onclick="if(typeof repAddCustomProcedure==='function' && window._v37LastHepLine) repAddCustomProcedure(window._v37LastHepLine,'${nowHHMM()}',true,false)">💉 ثبت در برگ گزارش</button>
           <button type="button" class="v37-btn main" onclick="V37.addRadarPreset('ptt')">⏰ آلارم PTT شش ساعت بعد</button>
         </div>`;
     },
@@ -18218,14 +18327,17 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
   'use strict';
 
   const CFG_KEY = 'CARDIAC_INTERPRET_CFG_V23';
-  const DEFAULT_RENDER_WEBHOOK = 'https://nursing-management.onrender.com/webhook/clinical-interpret';
+  const IS_SELF_HOSTED_VOICE = (/^https?:$/i.test(location.protocol) && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) || /\.run\.app$/i.test(location.hostname);
+  const DEFAULT_RENDER_WEBHOOK = IS_SELF_HOSTED_VOICE
+    ? (location.origin + '/webhook/clinical-interpret')
+    : 'https://nursing-management.onrender.com/webhook/clinical-interpret';
   const GEMINI_FALLBACK_MODELS = [
-    'gemini-3.5-flash-lite',
+    'gemini-4-hydrogen',
     'gemini-3.1-flash-lite',
     'gemini-3.8-flash',
     'gemini-3.6-flash',
+    'gemini-3.5-flash-lite',
     'gemini-3-flash-preview',
-    'gemini-4-hydrogen',
     'gemini-2.5-flash'
   ];
 
@@ -18279,7 +18391,9 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
   // ---- Shared AI Config (100% synced with Tab «🔬 تفسیر» CARDIAC_INTERPRET_CFG_V23) ----
   function normalizeWebhookUrl(u) {
     const s = String(u || '').trim();
-    if (!s || /api\.render\.com\/deploy\//i.test(s)) return DEFAULT_RENDER_WEBHOOK;
+    if (!s || /api\.render\.com\/deploy\//i.test(s) || (IS_SELF_HOSTED_VOICE && /nursing-management\.onrender\.com/i.test(s))) {
+      return DEFAULT_RENDER_WEBHOOK;
+    }
     try {
       const parsed = new URL(s);
       if (!parsed.pathname || parsed.pathname === '/') {
@@ -18311,7 +18425,7 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
       webhookSecret: String(raw.webhookSecret || '').trim(),
       geminiKeys: keys,
       geminiKey: keys[0] || '',
-      geminiModel: String(raw.geminiModel || 'gemini-3.5-flash-lite').trim() || 'gemini-3.5-flash-lite',
+      geminiModel: String(raw.geminiModel || 'gemini-3.1-flash-lite').trim() || 'gemini-3.1-flash-lite',
       tavilyKey: String(raw.tavilyKey || '').trim(),
       exaKey: String(raw.exaKey || '').trim(),
       useSerper: raw.useSerper !== undefined ? Boolean(raw.useSerper) : true
@@ -18984,11 +19098,13 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
     const keys = Array.isArray(cfg.geminiKeys) ? cfg.geminiKeys : [];
     if (!keys.length) throw new Error('هیچ کلید دستی Gemini وارد نشده است');
 
-    const mList = [cfg.geminiModel || 'gemini-3.5-flash-lite', ...GEMINI_FALLBACK_MODELS]
+    const mList = [cfg.geminiModel || 'gemini-4-hydrogen', ...GEMINI_FALLBACK_MODELS]
       .filter((v, idx, arr) => v && arr.indexOf(v) === idx);
-    const payload = {
-      contents: [{ role: 'user', parts: [{ text: fullPrompt }] }],
-      generationConfig: { temperature: 0.1, maxOutputTokens: 1000 }
+    const buildShiftPayload = (mName) => {
+      const isG4 = /^gemini-4-/i.test(String(mName || ''));
+      return isG4
+        ? { contents: [{ role: 'user', parts: [{ text: fullPrompt }] }] }
+        : { contents: [{ role: 'user', parts: [{ text: fullPrompt }] }], generationConfig: { temperature: 0.1, maxOutputTokens: 1000 } };
     };
 
     const errs = [];
@@ -19007,7 +19123,7 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
             const resp = await fetchWithTimeout(host.makeUrl(mName), {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cleanKey },
-              body: JSON.stringify(payload)
+              body: JSON.stringify(buildShiftPayload(mName))
             }, timeoutMs || 15000);
             if (resp.ok) {
               const data = await resp.json();
@@ -19894,5 +20010,7 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
 })();
 </script>
 
+<script src="./lib/v39-upgrade.js?v=39"></script>
+<script src="./lib/v40-upgrade.js?v=40"></script>
 </body>
 </html>

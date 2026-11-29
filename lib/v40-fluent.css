@@ -1,0 +1,688 @@
+/* ============================================================================
+ * Cardiac Nursing System v40 — Fluent Design 2 (Acrylic/Mica, Reveal Light),
+ * Animated Clinical Iconography, Gemini Chatbot & Live Voice Studio,
+ * and Per-Tab Clinical Power-Ups (Dark + Pearl-Light + Reduced Motion + Print)
+ * ============================================================================ */
+
+:root {
+  --v40-mica: rgba(20, 27, 40, 0.78);
+  --v40-acrylic: rgba(15, 22, 34, 0.76);
+  --v40-elev: rgba(28, 37, 54, 0.84);
+  --v40-rim: rgba(255, 255, 255, 0.09);
+  --v40-stroke: rgba(148, 163, 184, 0.22);
+  --v40-stroke-strong: rgba(16, 185, 129, 0.42);
+  --v40-glow: rgba(16, 185, 129, 0.14);
+  --v40-accent: #10b981;
+  --v40-accent-2: #0ea5e9;
+  --v40-warn: #f59e0b;
+  --v40-crit: #ef4444;
+  --v40-shadow: 0 8px 28px rgba(2, 6, 23, 0.34), 0 1px 2px rgba(2, 6, 23, 0.22);
+  --v40-shadow-sm: 0 4px 14px rgba(2, 6, 23, 0.22);
+  --v40-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --v40-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+html[data-v12-theme="pearl-light"],
+html[data-theme="light"] {
+  --v40-mica: rgba(255, 255, 255, 0.84);
+  --v40-acrylic: rgba(248, 250, 252, 0.86);
+  --v40-elev: rgba(241, 245, 249, 0.92);
+  --v40-rim: rgba(255, 255, 255, 0.9);
+  --v40-stroke: rgba(15, 23, 42, 0.12);
+  --v40-stroke-strong: rgba(5, 150, 105, 0.38);
+  --v40-glow: rgba(16, 185, 129, 0.11);
+  --v40-shadow: 0 10px 28px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --v40-shadow-sm: 0 4px 12px rgba(15, 23, 42, 0.06);
+}
+
+/* --------------------------------------------------------------------------
+ * 1. Fluent Mica/Acrylic Surfaces & Reveal Illumination
+ * -------------------------------------------------------------------------- */
+header {
+  background: var(--v40-acrylic) !important;
+  backdrop-filter: blur(20px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(145%) !important;
+  border-bottom: 1px solid var(--v40-stroke) !important;
+  box-shadow: inset 0 -1px 0 var(--v40-rim), var(--v40-shadow-sm) !important;
+}
+
+.bottom-nav {
+  background: var(--v40-acrylic) !important;
+  backdrop-filter: blur(22px) saturate(155%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(155%) !important;
+  border-top: 1px solid var(--v40-stroke) !important;
+  box-shadow: inset 0 1px 0 var(--v40-rim), 0 -6px 24px rgba(2, 6, 23, 0.24) !important;
+}
+
+.category-card,
+.calc-tool-card,
+.report-card,
+#v39CcuHub,
+.v40-fluent-card {
+  position: relative;
+  background: var(--v40-mica);
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  border: 1px solid var(--v40-stroke);
+  border-radius: 14px;
+  box-shadow: inset 0 1px 0 var(--v40-rim), var(--v40-shadow-sm);
+  transition: transform 0.18s var(--v40-ease), border-color 0.2s var(--v40-ease), box-shadow 0.2s var(--v40-ease);
+}
+
+/* Pointer-reactive Fluent Reveal Light (subtle, opt-outable) */
+body:not(.v40-no-glow) .v40-fluent-card::before,
+body:not(.v40-no-glow) #v39CcuHub::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    260px circle at var(--fx, 50%) var(--fy, 50%),
+    var(--v40-glow),
+    transparent 70%
+  );
+  transition: opacity 0.25s var(--v40-ease);
+}
+
+body:not(.v40-no-glow) .v40-fluent-card:hover::before,
+body:not(.v40-no-glow) #v39CcuHub:hover::before {
+  opacity: 1;
+}
+
+.v40-fluent-card {
+  padding: 14px;
+  margin-bottom: 14px;
+  color: var(--v39-text, #f1f5f9);
+}
+
+.v40-fluent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.v40-fluent-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.v40-fluent-sub {
+  margin: 0 0 10px 0;
+  font-size: 12px;
+  color: var(--v39-muted, #94a3b8);
+  line-height: 1.55;
+}
+
+/* Smooth Fluent Tab Entrance */
+.container.active {
+  animation: v40TabReveal 0.2s var(--v40-ease) both;
+}
+
+@keyframes v40TabReveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * 2. Animated Clinical Iconography (ECG Pulse, Spring Nav, Micro-Motion)
+ * -------------------------------------------------------------------------- */
+.v40-ecg-brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  margin-inline-end: 6px;
+}
+
+.v40-ecg-svg {
+  width: 42px;
+  height: 18px;
+  overflow: visible;
+  filter: drop-shadow(0 0 6px rgba(16, 185, 129, 0.45));
+}
+
+.v40-ecg-path {
+  fill: none;
+  stroke: var(--v40-accent);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 84;
+  stroke-dashoffset: 0;
+  animation: v40EcgTrace 2.4s ease-in-out infinite;
+}
+
+@keyframes v40EcgTrace {
+  0%   { stroke-dashoffset: 84; opacity: 0.7; }
+  45%  { stroke-dashoffset: 0; opacity: 1; }
+  75%  { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: -84; opacity: 0.65; }
+}
+
+/* Animated Bottom Nav Icons + Fluent Active Indicator Pill */
+.bottom-nav .nav-item {
+  position: relative;
+}
+
+.bottom-nav .nav-item .nav-icon {
+  display: inline-block;
+  transition: transform 0.24s var(--v40-spring), filter 0.2s ease;
+  will-change: transform;
+}
+
+.bottom-nav .nav-item:hover .nav-icon {
+  transform: translateY(-2px) scale(1.1);
+}
+
+.bottom-nav .nav-item.active .nav-icon,
+.bottom-nav .nav-item[class*="-active"] .nav-icon {
+  transform: translateY(-2px) scale(1.16);
+  animation: v40NavIconPop 0.36s var(--v40-spring);
+}
+
+.bottom-nav .nav-item.active::after,
+.bottom-nav .nav-item[class*="-active"]::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  left: 24%;
+  right: 24%;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--v40-accent);
+  animation: v40BarGrow 0.22s var(--v40-ease);
+}
+
+@keyframes v40NavIconPop {
+  0%   { transform: scale(0.86) translateY(1px); }
+  60%  { transform: scale(1.22) translateY(-3px); }
+  100% { transform: scale(1.16) translateY(-2px); }
+}
+
+@keyframes v40BarGrow {
+  from { transform: scaleX(0.2); opacity: 0; }
+  to   { transform: scaleX(1); opacity: 1; }
+}
+
+/* Reusable Animated Clinical SVG Icons */
+.v40-ico {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--v40-accent);
+}
+
+.v40-ico svg {
+  width: 100%;
+  height: 100%;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.v40-ico-heart svg {
+  animation: v40HeartBeat 2.4s ease-in-out infinite;
+  transform-origin: center;
+}
+
+.v40-ico-float svg {
+  animation: v40FloatSoft 3.2s ease-in-out infinite;
+}
+
+.v40-ico-spin-hover:hover svg,
+button:hover > .v40-ico-spin-hover svg {
+  transform: rotate(90deg);
+  transition: transform 0.35s var(--v40-ease);
+}
+
+.v40-ico-spark svg {
+  animation: v40SparkBreathe 2.6s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@keyframes v40HeartBeat {
+  0%, 100% { transform: scale(1); }
+  12%      { transform: scale(1.14); }
+  22%      { transform: scale(0.98); }
+  34%      { transform: scale(1.1); }
+  48%      { transform: scale(1); }
+}
+
+@keyframes v40FloatSoft {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-2.5px); }
+}
+
+@keyframes v40SparkBreathe {
+  0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.92; }
+  50%      { transform: scale(1.1) rotate(8deg); opacity: 1; }
+}
+
+/* --------------------------------------------------------------------------
+ * 3. Gemini AI Studio Hub (Multi-Turn Chatbot + Gemini 3.8 Live Voice)
+ * -------------------------------------------------------------------------- */
+.v40-seg-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--v39-surface-2, #1c2433);
+  border: 1px solid var(--v40-stroke);
+  margin-bottom: 12px;
+}
+
+.v40-seg-btn {
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--v39-muted, #94a3b8);
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: background-color 0.16s var(--v40-ease), color 0.16s var(--v40-ease), transform 0.12s ease;
+}
+
+.v40-seg-btn:active { transform: scale(0.97); }
+
+.v40-seg-btn.active {
+  background: var(--v40-accent);
+  color: #ffffff;
+  box-shadow: 0 3px 12px rgba(16, 185, 129, 0.3);
+}
+
+.v40-chat-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+@media (max-width: 520px) {
+  .v40-chat-controls { grid-template-columns: 1fr; }
+  .v40-seg-btn { font-size: 11px; padding: 6px 4px; gap: 4px; }
+}
+
+#v40AiStudioHub {
+  margin-bottom: 88px;
+}
+
+.v40-chat-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 210px;
+  max-height: 330px;
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(2, 6, 23, 0.24);
+  border: 1px solid var(--v40-stroke);
+  margin-bottom: 10px;
+  scroll-behavior: smooth;
+}
+
+.v40-md-h {
+  font-weight: 700;
+  color: var(--v40-accent);
+  margin: 6px 0 2px;
+  font-size: 13.5px;
+}
+
+.v40-msg strong {
+  font-weight: 700;
+  color: inherit;
+}
+
+html[data-v12-theme="pearl-light"] .v40-chat-thread,
+html[data-theme="light"] .v40-chat-thread {
+  background: rgba(241, 245, 249, 0.72);
+}
+
+.v40-msg {
+  max-width: 88%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+  animation: v40MsgIn 0.2s var(--v40-ease);
+}
+
+@keyframes v40MsgIn {
+  from { opacity: 0; transform: translateY(5px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.v40-msg.user {
+  align-self: flex-start;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.36);
+  color: var(--v39-text, #f1f5f9);
+}
+
+.v40-msg.model {
+  align-self: flex-end;
+  background: var(--v40-elev);
+  border: 1px solid var(--v40-stroke);
+  color: var(--v39-text, #f1f5f9);
+}
+
+.v40-msg-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--v40-stroke);
+  font-size: 11px;
+  color: var(--v39-muted, #94a3b8);
+  flex-wrap: wrap;
+}
+
+.v40-msg-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.v40-mini-btn {
+  min-height: 30px;
+  padding: 3px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--v40-stroke);
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.v40-mini-btn:hover { background: rgba(148, 163, 184, 0.16); }
+.v40-mini-btn:active { transform: scale(0.96); }
+
+.v40-prompt-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.v40-chat-compose {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.v40-chat-compose textarea {
+  flex: 1;
+  min-height: 46px;
+  max-height: 120px;
+  resize: vertical;
+  margin: 0;
+}
+
+/* Gemini Live Voice Stage */
+.v40-live-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 12px;
+  border-radius: 14px;
+  background: var(--v40-elev);
+  border: 1px solid var(--v40-stroke);
+  margin-bottom: 12px;
+  text-align: center;
+}
+
+.v40-live-orb-wrap {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v40-live-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--v40-stroke);
+  transition: border-color 0.2s ease, transform 0.14s ease;
+}
+
+.v40-live-stage.is-live .v40-live-ring {
+  border-color: var(--v40-accent);
+  animation: v40LiveWave 1.8s ease-out infinite;
+}
+
+@keyframes v40LiveWave {
+  0%   { transform: scale(0.94); opacity: 0.85; }
+  100% { transform: scale(1.26); opacity: 0; }
+}
+
+.v40-live-orb-btn {
+  position: relative;
+  z-index: 2;
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  border: 2px solid var(--v40-stroke-strong);
+  background: var(--v40-mica);
+  color: var(--v39-text, #f1f5f9);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-family: inherit;
+  box-shadow: var(--v40-shadow);
+  transition: transform 0.18s var(--v40-spring), background-color 0.2s ease;
+}
+
+.v40-live-orb-btn:hover { transform: scale(1.04); }
+.v40-live-orb-btn:active { transform: scale(0.95); }
+
+.v40-live-stage.is-live .v40-live-orb-btn {
+  background: var(--v40-crit);
+  border-color: #fca5a5;
+  color: #ffffff;
+}
+
+.v40-live-canvas {
+  width: 100%;
+  max-width: 360px;
+  height: 52px;
+  border-radius: 10px;
+  background: rgba(2, 6, 23, 0.28);
+  border: 1px solid var(--v40-stroke);
+}
+
+html[data-v12-theme="pearl-light"] .v40-live-canvas,
+html[data-theme="light"] .v40-live-canvas {
+  background: rgba(226, 232, 240, 0.72);
+}
+
+.v40-live-transcript {
+  width: 100%;
+  max-height: 200px;
+  overflow-y: auto;
+  text-align: right;
+  padding: 10px;
+  border-radius: 10px;
+  background: rgba(2, 6, 23, 0.22);
+  border: 1px solid var(--v40-stroke);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+html[data-v12-theme="pearl-light"] .v40-live-transcript,
+html[data-theme="light"] .v40-live-transcript {
+  background: rgba(241, 245, 249, 0.85);
+}
+
+/* --------------------------------------------------------------------------
+ * 4. Per-Tab Clinical Power-Up Controls
+ * -------------------------------------------------------------------------- */
+.v40-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.v40-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .v40-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 560px) {
+  #v39CcuHub .v39-ccu-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.v40-result-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--v40-elev);
+  border: 1px solid var(--v40-stroke);
+  font-size: 12.5px;
+  line-height: 1.65;
+  margin-top: 10px;
+}
+
+.v40-result-box.is-crit { border-color: rgba(239, 68, 68, 0.55); background: rgba(239, 68, 68, 0.12); }
+.v40-result-box.is-warn { border-color: rgba(245, 158, 11, 0.55); background: rgba(245, 158, 11, 0.12); }
+.v40-result-box.is-ok   { border-color: rgba(16, 185, 129, 0.48); background: rgba(16, 185, 129, 0.1); }
+
+.v40-progress-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: 99px;
+  background: rgba(148, 163, 184, 0.2);
+  overflow: hidden;
+  margin: 8px 0;
+}
+
+.v40-progress-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--v40-accent);
+  transition: width 0.25s var(--v40-ease);
+}
+
+.v40-checklist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--v40-stroke);
+  font-size: 12px;
+}
+
+.v40-checklist-row:last-child { border-bottom: none; }
+
+.v40-dial-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+}
+
+.v40-dial-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--v40-stroke);
+  background: var(--v40-elev);
+  color: var(--v39-text, #f1f5f9);
+  text-decoration: none;
+  font-size: 12px;
+  cursor: pointer;
+  transition: transform 0.15s var(--v40-ease), border-color 0.15s ease;
+}
+
+.v40-dial-btn:hover {
+  transform: translateY(-2px);
+  border-color: var(--v40-stroke-strong);
+}
+
+/* --------------------------------------------------------------------------
+ * 5. Reduced Motion & Clean Print Support
+ * -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .v40-ecg-path,
+  .v40-ico-heart svg,
+  .v40-ico-float svg,
+  .v40-ico-spark svg,
+  .v40-live-stage.is-live .v40-live-ring,
+  .container.active,
+  .v40-msg,
+  .bottom-nav .nav-item.active .nav-icon,
+  .bottom-nav .nav-item[class*="-active"] .nav-icon {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+body.v40-reduced-motion .v40-ecg-path,
+body.v40-reduced-motion .v40-ico-heart svg,
+body.v40-reduced-motion .v40-ico-float svg,
+body.v40-reduced-motion .v40-ico-spark svg,
+body.v40-reduced-motion .container.active,
+body.v40-reduced-motion .v40-msg {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media print {
+  .v40-ecg-brand,
+  #v40AiStudioHub,
+  .v40-fluent-card,
+  #v40ChartAuditCard {
+    display: none !important;
+  }
+}

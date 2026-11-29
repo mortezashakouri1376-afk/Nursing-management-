@@ -1,0 +1,11 @@
+{
+  "name": "سیستم جامع پرستاری قلب",
+  "description": "سیستم جامع گزارش‌نویسی، تحویل شیفت، محاسبات بالینی، تفسیر هوشمند و ثبت خطای بخش قلب",
+  "requestFramePermissions": [
+    "microphone",
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
