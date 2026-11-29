@@ -68,8 +68,18 @@ html,body{max-width:100%;overflow-x:hidden;}
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link id="V41_UI_FONTS" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&amp;family=Vazirmatn:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
 <link id="HW_GOOGLE_FONTS" href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&amp;family=Caveat:wght@500;700&amp;family=Gulzar&amp;family=Kalam:wght@400;700&amp;family=Marhey:wght@400;600&amp;display=swap" rel="stylesheet">
 <style id="HW_CUSTOM_FONT_STYLE"></style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/three.module.js",
+    "three/addons/controls/OrbitControls.js": "./vendor/three/OrbitControls.js",
+    "three/addons/environments/RoomEnvironment.js": "./vendor/three/RoomEnvironment.js"
+  }
+}
+</script>
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
     <title>سیستم جامع پرستاری قلب</title>
@@ -2494,6 +2504,8 @@ html[data-v12-theme="pearl-light"] .int-severity-pill.crit { color: #b91c1c; }
 </style>
 <link rel="stylesheet" href="./lib/v39-styles.css?v=39">
 <link rel="stylesheet" href="./lib/v40-fluent.css?v=40">
+<link rel="stylesheet" href="./lib/v41-bento-redesign.css?v=41">
+<link rel="stylesheet" href="./lib/v42-styles.css?v=42">
 
 </head>
 <body>
@@ -2517,7 +2529,7 @@ html[data-v12-theme="pearl-light"] .int-severity-pill.crit { color: #b91c1c; }
 
     <header>
         <button id="headerErrorBtn" type="button" onclick="openErrorReporter()" title="ثبت سریع خطای بیمارستانی">🚨 ثبت خطا <span id="headerErrBadge" class="hdr-err-badge" style="display:none;">0</span></button>
-        <h1>سیستم جامع پرستاری قلب <small style="font-size:11px;opacity:.75;">v40</small></h1>
+        <h1>سیستم جامع پرستاری قلب <small style="font-size:11px;opacity:.75;">v42</small></h1>
         <button id="themeToggleBtn" type="button" onclick="v12ToggleThemeMenu()" title="انتخاب تم ظاهری">🎨 <span class="theme-btn-lbl">تم</span></button>
     </header>
 
@@ -15913,7 +15925,7 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
 (function(){
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
     window.addEventListener("load", function(){
-      navigator.serviceWorker.register("./sw.js?v=40.1", { updateViaCache: "none" })
+      navigator.serviceWorker.register("./sw.js?v=42", { updateViaCache: "none" })
         .then(function(reg){ try { reg.update(); } catch(e) {} })
         .catch(function(){});
     });
@@ -20023,6 +20035,9 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
 </script>
 
 <script src="./lib/v39-upgrade.js?v=40.1"></script>
-<script src="./lib/v40-upgrade.js?v=40.1"></script>
+<script src="./lib/v40-upgrade.js?v=42"></script>
+<script src="./lib/v41-bento-redesign.js?v=42"></script>
+<script src="./lib/v42-search-grounding.js?v=42"></script>
+<script type="module" src="./lib/v42-three-heart.js?v=42"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cardiac-ward-v40.1';
+const CACHE_NAME = 'cardiac-ward-v42';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,15 @@ const CORE_ASSETS = [
   './lib/v39-styles.css',
   './lib/v40-upgrade.js',
   './lib/v40-fluent.css',
+  './lib/v41-bento-redesign.js',
+  './lib/v41-bento-redesign.css',
+  './lib/v42-styles.css',
+  './lib/v42-search-grounding.js',
+  './lib/v42-three-heart.js',
+  './vendor/three/three.module.js',
+  './vendor/three/three.core.js',
+  './vendor/three/OrbitControls.js',
+  './vendor/three/RoomEnvironment.js',
   './icon-192.png',
   './icon-512.png',
   './icon-maskable-512.png'

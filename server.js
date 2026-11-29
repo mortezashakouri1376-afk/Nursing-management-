@@ -16,16 +16,14 @@ app.use((req, res, next) => {
 });
 
 const GEMINI_FREE_MODELS = [
-  'gemini-3.1-flash-lite',
   'gemini-4-hydrogen',
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
-  'gemini-2.0-flash',
-  'gemini-3.8-flash',
-  'gemini-3.6-flash',
+  'gemini-3.5-flash',
+  'gemini-3.1-flash-lite',
   'gemini-3.5-flash-lite',
   'gemini-3-flash-preview',
-  'gemini-2.0-flash-lite'
+  'gemini-2.5-flash',
+  'gemini-3.8-flash',
+  'gemini-3.6-flash'
 ];
 
 const TRUSTED_APP_HOSTS = [
@@ -38,6 +36,22 @@ const TRUSTED_APP_HOSTS = [
 ];
 
 let cachedRoute = null;
+const failedModelCache = new Map();
+const FAILED_MODEL_TTL_MS = 10 * 60 * 1000;
+
+function isModelRecentlyFailed(key) {
+  const ts = failedModelCache.get(key);
+  if (!ts) return false;
+  if (Date.now() - ts > FAILED_MODEL_TTL_MS) {
+    failedModelCache.delete(key);
+    return false;
+  }
+  return true;
+}
+
+function markModelFailed(key) {
+  failedModelCache.set(key, Date.now());
+}
 
 function isGemini4Model(modelName) {
   return /^gemini-4-/i.test(String(modelName || '').trim());
@@ -152,11 +166,18 @@ async function fastLiveSearch(query, tavilyKeys, exaKeys, maxResults = 4) {
       }, 4500);
       if (!r.ok) throw new Error('Tavily ' + r.status);
       const data = await r.json();
-      const sources = (Array.isArray(data.results) ? data.results : []).map(it => ({
-        title: it.title || '',
-        link: it.url || '',
-        snippet: (it.content || '').slice(0, 260)
-      }));
+      const sources = (Array.isArray(data.results) ? data.results : []).map(it => {
+        const uri = String(it.url || '').trim();
+        let domain = '';
+        try { domain = new URL(uri).hostname.replace(/^www\./i, ''); } catch (e) {}
+        return {
+          title: it.title || domain || 'منبع معتبر پزشکی',
+          url: uri,
+          link: uri,
+          domain,
+          snippet: (it.content || '').slice(0, 260)
+        };
+      }).filter(s => /^https?:\/\//i.test(s.url));
       if (!sources.length) throw new Error('Tavily empty');
       return { ok: true, sources, answer: data.answer || '', provider: 'Tavily' };
     })());
@@ -176,11 +197,18 @@ async function fastLiveSearch(query, tavilyKeys, exaKeys, maxResults = 4) {
       }, 4500);
       if (!r.ok) throw new Error('Exa ' + r.status);
       const data = await r.json();
-      const sources = (Array.isArray(data.results) ? data.results : []).map(it => ({
-        title: it.title || it.url || '',
-        link: it.url || '',
-        snippet: (Array.isArray(it.highlights) && it.highlights[0]) ? it.highlights[0] : ''
-      }));
+      const sources = (Array.isArray(data.results) ? data.results : []).map(it => {
+        const uri = String(it.url || '').trim();
+        let domain = '';
+        try { domain = new URL(uri).hostname.replace(/^www\./i, ''); } catch (e) {}
+        return {
+          title: it.title || domain || uri,
+          url: uri,
+          link: uri,
+          domain,
+          snippet: (Array.isArray(it.highlights) && it.highlights[0]) ? it.highlights[0] : ''
+        };
+      }).filter(s => /^https?:\/\//i.test(s.url));
       if (!sources.length) throw new Error('Exa empty');
       return { ok: true, sources, answer: '', provider: 'Exa AI' };
     })());
@@ -190,12 +218,34 @@ async function fastLiveSearch(query, tavilyKeys, exaKeys, maxResults = 4) {
   try { return await Promise.any(tasks); } catch (e) { return { ok: false, sources: [], answer: '', provider: '' }; }
 }
 
-async function callGeminiFast({ keys, model, userText, images, jsonMode = false, maxOutputTokens = 1800 }) {
+function extractGroundingMetadata(resp) {
+  const meta = resp?.candidates?.[0]?.groundingMetadata || {};
+  const rawChunks = Array.isArray(meta.groundingChunks) ? meta.groundingChunks : [];
+  const seen = new Set();
+  const sources = [];
+  for (const ch of rawChunks) {
+    const uri = String(ch?.web?.uri || '').trim();
+    if (!uri || !/^https?:\/\//i.test(uri) || seen.has(uri)) continue;
+    seen.add(uri);
+    let domain = '';
+    try { domain = new URL(uri).hostname.replace(/^www\./i, ''); } catch (e) {}
+    const title = String(ch?.web?.title || domain || 'منبع معتبر پزشکی').trim().slice(0, 180);
+    sources.push({ title, url: uri, domain });
+    if (sources.length >= 10) break;
+  }
+  const rawQueries = Array.isArray(meta.webSearchQueries) ? meta.webSearchQueries : [];
+  const queries = rawQueries.map(q => String(q || '').trim()).filter(Boolean).slice(0, 6);
+  return { sources, queries };
+}
+
+async function callGeminiFast({ keys, model, userText, images = [], jsonMode = false, maxOutputTokens = 1800, useGoogleSearch = false, systemInstruction = '' }) {
   if (!keys.length) throw new Error('کلید Gemini API تنظیم نشده است.');
 
   const preferred = (model || (cachedRoute && cachedRoute.model) || process.env.GEMINI_MODEL || GEMINI_FREE_MODELS[0]).trim();
-  const modelsToTry = [preferred, ...(cachedRoute ? [cachedRoute.model] : []), ...GEMINI_FREE_MODELS]
-    .filter((v, i, a) => v && a.indexOf(v) === i);
+  const baseCandidates = useGoogleSearch
+    ? ['gemini-4-hydrogen', 'gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', preferred]
+    : [preferred, ...(cachedRoute ? [cachedRoute.model] : []), ...GEMINI_FREE_MODELS];
+  const modelsToTry = baseCandidates.filter((v, i, a) => v && a.indexOf(v) === i);
 
   const sdkParts = [{ text: userText }];
   const restParts = [{ text: userText }];
@@ -218,10 +268,14 @@ async function callGeminiFast({ keys, model, userText, images, jsonMode = false,
     if (withJsonMime) cfg.responseMimeType = 'application/json';
     const payload = { contents: [{ role: 'user', parts: restParts }] };
     if (Object.keys(cfg).length) payload.generationConfig = cfg;
+    if (systemInstruction) payload.systemInstruction = { parts: [{ text: systemInstruction }] };
+    if (useGoogleSearch && !withJsonMime) payload.tools = [{ googleSearch: {} }];
     return payload;
   }
 
   let lastErr = '';
+  const searchPasses = useGoogleSearch ? [true, false] : [false];
+
   for (const apiKey of keys) {
     // Primary path: @google/genai SDK (AI Studio default + v1beta for public free-tier 2.x/preview models)
     const aiDefault = new GoogleGenAI({
@@ -238,66 +292,82 @@ async function callGeminiFast({ keys, model, userText, images, jsonMode = false,
       }
     });
 
-    for (const gemModel of modelsToTry) {
-      const useBeta = /^gemini-2\.|-preview/i.test(gemModel);
-      const ai = useBeta ? aiBeta : aiDefault;
-      const buildConfig = (withJsonMime, signal) => {
-        const cfg = { abortSignal: signal };
-        if (isGemini4Model(gemModel)) {
-          cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
-        } else {
-          cfg.temperature = jsonMode ? 0.1 : 0.2;
-          cfg.maxOutputTokens = maxOutputTokens;
-        }
-        if (withJsonMime) cfg.responseMimeType = 'application/json';
-        return cfg;
-      };
-
-      const callSdkWithTimeout = async (withJsonMime) => {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 12000);
-        try {
-          return await ai.models.generateContent({
-            model: gemModel,
-            contents: { parts: sdkParts },
-            config: buildConfig(withJsonMime, ctrl.signal)
-          });
-        } finally {
-          clearTimeout(timer);
-        }
-      };
-
-      try {
-        let resp;
-        try {
-          resp = await callSdkWithTimeout(jsonMode);
-        } catch (firstErr) {
-          const st = firstErr?.status || firstErr?.statusCode;
-          if (jsonMode && st === 400) {
-            resp = await callSdkWithTimeout(false);
+    let keyInvalid = false;
+    for (const withSearchPass of searchPasses) {
+      if (keyInvalid) break;
+      for (const gemModel of modelsToTry) {
+        const probeKey = `${gemModel}:${withSearchPass ? 's' : 'n'}`;
+        if (isModelRecentlyFailed(probeKey)) continue;
+        const useBeta = /^gemini-2\.|-preview/i.test(gemModel);
+        const ai = useBeta ? aiBeta : aiDefault;
+        const buildConfig = (withJsonMime, withSearch, signal) => {
+          const cfg = { abortSignal: signal };
+          if (systemInstruction) cfg.systemInstruction = systemInstruction;
+          if (isGemini4Model(gemModel)) {
+            cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
           } else {
-            throw firstErr;
+            cfg.temperature = jsonMode ? 0.1 : 0.2;
+            cfg.maxOutputTokens = maxOutputTokens;
           }
-        }
+          if (withJsonMime) cfg.responseMimeType = 'application/json';
+          if (withSearch && !withJsonMime) cfg.tools = [{ googleSearch: {} }];
+          return cfg;
+        };
 
-        const text = (resp && typeof resp.text === 'string') ? resp.text.trim() : '';
-        if (text) {
-          cachedRoute = { host: 'AIStudio', model: gemModel };
-          return { text, provider: `Gemini (${gemModel})` };
-        }
-        lastErr = 'پاسخ خالی از Gemini';
-        continue;
-      } catch (e) {
-        const st = e?.status || e?.statusCode || '';
-        const msg = String(e?.message || e || '').slice(0, 140);
-        lastErr = `AIStudio/${gemModel}${st ? ' HTTP ' + st : ''}: ${msg}`;
-        if ([404, 429, 503].includes(Number(st)) || /404|429|503|not found|quota|exhausted|unavailable/i.test(msg)) {
+        const callSdkWithTimeout = async (withJsonMime, withSearch) => {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), withSearch ? 12000 : 11000);
+          try {
+            return await ai.models.generateContent({
+              model: gemModel,
+              contents: { parts: sdkParts },
+              config: buildConfig(withJsonMime, withSearch, ctrl.signal)
+            });
+          } finally {
+            clearTimeout(timer);
+          }
+        };
+
+        try {
+          let resp;
+          try {
+            resp = await callSdkWithTimeout(jsonMode, withSearchPass);
+          } catch (firstErr) {
+            const st = firstErr?.status || firstErr?.statusCode;
+            if (jsonMode && Number(st) === 400) {
+              resp = await callSdkWithTimeout(false, withSearchPass);
+            } else {
+              throw firstErr;
+            }
+          }
+
+          const text = (resp && typeof resp.text === 'string') ? resp.text.trim() : '';
+          if (text) {
+            const grounding = withSearchPass ? extractGroundingMetadata(resp) : { sources: [], queries: [] };
+            cachedRoute = { host: 'AIStudio', model: gemModel };
+            return {
+              text,
+              model: gemModel,
+              provider: `Gemini (${gemModel})` + (grounding.sources.length ? ' + Google Search' : ''),
+              groundingSources: grounding.sources,
+              groundingQueries: grounding.queries
+            };
+          }
+          lastErr = 'پاسخ خالی از Gemini';
+          continue;
+        } catch (e) {
+          const st = e?.status || e?.statusCode || '';
+          const msg = String(e?.message || e || '').slice(0, 160);
+          lastErr = `AIStudio/${gemModel}${st ? ' HTTP ' + st : ''}: ${msg}`;
+          if ([400, 403, 404].includes(Number(st)) || /not found|no longer available|not supported|PERMISSION_DENIED/i.test(msg)) {
+            markModelFailed(probeKey);
+          }
+          if (Number(st) === 401 || /API_KEY_INVALID/i.test(msg)) {
+            keyInvalid = true;
+            break;
+          }
           continue;
         }
-        if ([401, 403].includes(Number(st)) || /API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)) {
-          break;
-        }
-        continue;
       }
     }
 
@@ -350,7 +420,7 @@ function getHealthPayload() {
   return {
     ok: true,
     status: 'running',
-    version: 'v40',
+    version: 'v42',
     geminiConfigured: getGeminiKeys().length > 0,
     tavilyConfigured: getTavilyKeys().length > 0,
     exaConfigured: getExaKeys().length > 0,
@@ -358,7 +428,8 @@ function getHealthPayload() {
     features: [
       'extract-fields', 'followup-chat', 'voice-to-chart', 'clinical-generate',
       'serial-ecg', 'ccu-command-center', 'drug-safety-shield', 'qr-handover',
-      'gemini-chatbot', 'gemini-live-voice', 'fluent-motion'
+      'gemini-chatbot', 'gemini-live-voice', 'fluent-motion', 'bento-home-redesign',
+      'threejs-3d-heart', 'google-search-grounding'
     ]
   };
 }
@@ -374,6 +445,15 @@ const PUBLIC_FILES = {
   '/lib/v39-styles.css': { file: path.join('lib', 'v39-styles.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
   '/lib/v40-upgrade.js': { file: path.join('lib', 'v40-upgrade.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
   '/lib/v40-fluent.css': { file: path.join('lib', 'v40-fluent.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
+  '/lib/v41-bento-redesign.js': { file: path.join('lib', 'v41-bento-redesign.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
+  '/lib/v41-bento-redesign.css': { file: path.join('lib', 'v41-bento-redesign.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
+  '/lib/v42-three-heart.js': { file: path.join('lib', 'v42-three-heart.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
+  '/lib/v42-search-grounding.js': { file: path.join('lib', 'v42-search-grounding.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
+  '/lib/v42-styles.css': { file: path.join('lib', 'v42-styles.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
+  '/vendor/three/three.module.js': { file: path.join('node_modules', 'three', 'build', 'three.module.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
+  '/vendor/three/three.core.js': { file: path.join('node_modules', 'three', 'build', 'three.core.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
+  '/vendor/three/OrbitControls.js': { file: path.join('node_modules', 'three', 'examples', 'jsm', 'controls', 'OrbitControls.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
+  '/vendor/three/RoomEnvironment.js': { file: path.join('node_modules', 'three', 'examples', 'jsm', 'environments', 'RoomEnvironment.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
   '/icon-192.png': { file: 'icon-192.png', type: 'image/png', cache: 'public, max-age=86400' },
   '/icon-512.png': { file: 'icon-512.png', type: 'image/png', cache: 'public, max-age=86400' },
   '/icon-maskable-512.png': { file: 'icon-maskable-512.png', type: 'image/png', cache: 'public, max-age=86400' },
@@ -441,33 +521,41 @@ app.post(['/webhook/clinical-interpret', '/'], async (req, res) => {
       ? false
       : (Boolean(useLiveSearch) || ['true', '1', 'yes', 'on'].includes(rawEnvSearch));
 
-    let searchOut = { ok: false, sources: [], answer: '', provider: '' };
-    if (doSearch) {
-      const seed = (text || context || modalityLabel || '').replace(/\s+/g, ' ').trim().slice(0, 150);
-      if (seed) {
-        searchOut = await fastLiveSearch(`${seed} clinical guideline interpretation`, getTavilyKeys(clientTavilyKey), getExaKeys(clientExaKey), 4);
-      }
-    }
-
-    const searchBlock = searchOut.ok && searchOut.sources.length
-      ? `\n\nمنابع زنده پزشکی (${searchOut.provider}):\n`
-        + (searchOut.answer ? `خلاصه: ${searchOut.answer}\n` : '')
-        + searchOut.sources.map((s, i) => `${i + 1}. ${s.title}: ${s.snippet}`).join('\n')
-      : '';
-
     const userText = [
       prompt,
       context ? `زمینه بیمار: ${context}` : '',
       text ? `متن/ریپورت ارسالی:\n${text}` : 'تصاویر پیوست را با دقت بررسی و تفسیر کن.',
-      searchBlock
+      doSearch ? 'در صورت نیاز از جستجوی زنده گوگل برای استناد به آخرین گایدلاین‌های AHA/ESC استفاده کن.' : ''
     ].filter(Boolean).join('\n\n');
 
-    const aiOut = await callGeminiFast({ keys: geminiKeys, model: clientModel, userText, images });
+    const aiOut = await callGeminiFast({
+      keys: geminiKeys,
+      model: clientModel,
+      userText,
+      images,
+      useGoogleSearch: doSearch
+    });
+
+    let finalSources = Array.isArray(aiOut.groundingSources) ? aiOut.groundingSources : [];
+    let finalQueries = Array.isArray(aiOut.groundingQueries) ? aiOut.groundingQueries : [];
+    let extraVia = '';
+    if (doSearch && !finalSources.length) {
+      const seed = (text || context || modalityLabel || '').replace(/\s+/g, ' ').trim().slice(0, 150);
+      if (seed) {
+        const searchOut = await fastLiveSearch(`${seed} clinical guideline interpretation`, getTavilyKeys(clientTavilyKey), getExaKeys(clientExaKey), 4);
+        if (searchOut.ok && searchOut.sources.length) {
+          finalSources = searchOut.sources;
+          extraVia = ` + ${searchOut.provider}`;
+        }
+      }
+    }
+
     return res.json({
       ok: true,
       result: aiOut.text,
-      via: aiOut.provider + (searchOut.ok ? ` + ${searchOut.provider}` : ''),
-      sources: searchOut.sources || []
+      via: aiOut.provider + extraVia,
+      sources: finalSources,
+      queries: finalQueries
     });
   } catch (err) {
     return res.status(502).json({ error: err.message || 'خطا در ارتباط با سرور هوش مصنوعی' });
@@ -661,16 +749,9 @@ app.post('/api/gemini/chat', async (req, res) => {
     const systemInstruction = baseInstruction + ctxNote + '\nپاسخ را منظم و خوانا (با تیترهای کوتاه یا بولت در صورت نیاز) و در حدود ۱۲۰ تا ۲۸۰ کلمه بنویس مگر اینکه پرستار توضیح مفصل بخواهد.';
 
     let searchSources = [];
+    let searchQueries = [];
     let searchProvider = '';
-    let augmentedMessage = cleanMsg;
-    if (useLiveSearch) {
-      const sOut = await fastLiveSearch(`${cleanMsg.slice(0, 140)} cardiology nursing guideline`, getTavilyKeys(clientTavilyKey), getExaKeys(clientExaKey), 3);
-      if (sOut.ok && sOut.sources.length) {
-        searchSources = sOut.sources;
-        searchProvider = sOut.provider;
-        augmentedMessage = `${cleanMsg}\n\n[منابع زنده پزشکی برای استناد (${sOut.provider})]:\n` + sOut.sources.map((s, i) => `${i + 1}. ${s.title}: ${s.snippet}`).join('\n');
-      }
-    }
+    const augmentedMessage = cleanMsg;
 
     // Sanitize multi-turn history into @google/genai Content[]
     const cleanHistory = (Array.isArray(history) ? history.slice(-16) : [])
@@ -679,81 +760,191 @@ app.post('/api/gemini/chat', async (req, res) => {
 
     // Route modes to active free-tier models (AI Studio + public Render free-tier fallback)
     const publicFreeFallbacks = [
+      { model: 'gemini-3.5-flash', thinkingLevel: null },
+      { model: 'gemini-3-flash-preview', thinkingLevel: null, apiVersion: 'v1beta' },
       { model: 'gemini-2.5-flash', thinkingLevel: null, apiVersion: 'v1beta' },
-      { model: 'gemini-2.5-flash-lite', thinkingLevel: null, apiVersion: 'v1beta' },
-      { model: 'gemini-2.0-flash', thinkingLevel: null, apiVersion: 'v1beta' }
+      { model: 'gemini-3.5-flash-lite', thinkingLevel: null }
     ];
     const routePlan = {
       fast: [
+        ...(useLiveSearch ? [{ model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW }, { model: 'gemini-3.5-flash', thinkingLevel: null }] : []),
         { model: 'gemini-3.1-flash-lite', thinkingLevel: null },
-        { model: 'gemini-2.5-flash-lite', thinkingLevel: null, apiVersion: 'v1beta' },
-        { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW },
-        { model: 'gemini-2.5-flash', thinkingLevel: null, apiVersion: 'v1beta' },
-        { model: 'gemini-2.0-flash', thinkingLevel: null, apiVersion: 'v1beta' }
+        ...publicFreeFallbacks,
+        { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW }
       ],
       general: [
         { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW },
+        { model: 'gemini-3.5-flash', thinkingLevel: null },
         { model: 'gemini-3.1-flash-lite', thinkingLevel: null },
         ...publicFreeFallbacks
       ],
       interactive: [
         { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.MEDIUM },
+        { model: 'gemini-3.5-flash', thinkingLevel: null },
         { model: 'gemini-3.1-flash-lite', thinkingLevel: null },
         ...publicFreeFallbacks
       ],
       deep: [
         { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.HIGH },
+        { model: 'gemini-3.5-flash', thinkingLevel: null },
         { model: 'gemini-3.1-flash-lite', thinkingLevel: null },
         ...publicFreeFallbacks
       ]
     };
-    const candidates = routePlan[mode] || routePlan.general;
+    const seenM = new Set();
+    const candidates = (routePlan[mode] || routePlan.general).filter(c => {
+      const k = `${c.model}:${c.apiVersion || ''}`;
+      if (seenM.has(k)) return false;
+      seenM.add(k);
+      return true;
+    });
 
     let lastErr = '';
+    const searchPasses = useLiveSearch ? [true, false] : [false];
     for (const apiKey of geminiKeys) {
-      for (const cand of candidates) {
-        const httpOptions = { headers: { 'User-Agent': 'aistudio-build' } };
-        if (cand.apiVersion) httpOptions.apiVersion = cand.apiVersion;
-        const ai = new GoogleGenAI({ apiKey, httpOptions });
-        const ctrl = new AbortController();
-        const timeoutMs = cand.thinkingLevel === ThinkingLevel.HIGH ? 24000 : 15000;
-        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-        try {
-          const config = { systemInstruction, abortSignal: ctrl.signal };
-          if (isGemini4Model(cand.model) && cand.thinkingLevel) {
-            config.thinkingConfig = { thinkingLevel: cand.thinkingLevel };
-          }
-          const chat = ai.chats.create({
-            model: cand.model,
-            history: cleanHistory,
-            config
-          });
-          const resp = await chat.sendMessage({ message: augmentedMessage });
-          const text = (resp && typeof resp.text === 'string') ? resp.text.trim() : '';
-          if (text) {
-            return res.json({
-              ok: true,
-              reply: text,
+      let keyInvalid = false;
+      for (const withSearchPass of searchPasses) {
+        if (keyInvalid) break;
+        for (const cand of candidates) {
+          const probeKey = `${cand.model}:${withSearchPass ? 's' : 'n'}`;
+          if (isModelRecentlyFailed(probeKey)) continue;
+          const httpOptions = { headers: { 'User-Agent': 'aistudio-build' } };
+          if (cand.apiVersion) httpOptions.apiVersion = cand.apiVersion;
+          const ai = new GoogleGenAI({ apiKey, httpOptions });
+          const ctrl = new AbortController();
+          const timeoutMs = withSearchPass ? 12000 : (cand.thinkingLevel === ThinkingLevel.HIGH ? 18000 : 12000);
+          const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+          try {
+            const config = { systemInstruction, abortSignal: ctrl.signal };
+            if (isGemini4Model(cand.model) && cand.thinkingLevel) {
+              config.thinkingConfig = { thinkingLevel: cand.thinkingLevel };
+            }
+            if (withSearchPass) {
+              config.tools = [{ googleSearch: {} }];
+            }
+            const chat = ai.chats.create({
               model: cand.model,
-              mode,
-              via: `Gemini (${cand.model})` + (searchProvider ? ` + ${searchProvider}` : ''),
-              sources: searchSources
+              history: cleanHistory,
+              config
             });
+            const resp = await chat.sendMessage({ message: augmentedMessage });
+            const text = (resp && typeof resp.text === 'string') ? resp.text.trim() : '';
+            if (text) {
+              if (withSearchPass) {
+                const g = extractGroundingMetadata(resp);
+                searchSources = g.sources;
+                searchQueries = g.queries;
+                if (searchSources.length) searchProvider = 'Google Search';
+              }
+              if (useLiveSearch && !searchSources.length) {
+                const sOut = await fastLiveSearch(`${cleanMsg.slice(0, 140)} cardiology nursing guideline`, getTavilyKeys(clientTavilyKey), getExaKeys(clientExaKey), 4);
+                if (sOut.ok && sOut.sources.length) {
+                  searchSources = sOut.sources;
+                  searchProvider = sOut.provider;
+                }
+              }
+              return res.json({
+                ok: true,
+                reply: text,
+                model: cand.model,
+                mode,
+                via: `Gemini (${cand.model})` + (searchProvider ? ` + ${searchProvider}` : ''),
+                sources: searchSources,
+                queries: searchQueries
+              });
+            }
+            lastErr = 'پاسخ خالی از مدل هوش مصنوعی دریافت شد.';
+          } catch (e) {
+            const st = e?.status || e?.statusCode || '';
+            const msg = String(e?.message || e || '').slice(0, 160);
+            lastErr = `${cand.model}${st ? ' HTTP ' + st : ''}: ${msg}`;
+            if ([400, 403, 404].includes(Number(st)) || /not found|no longer available|not supported|PERMISSION_DENIED/i.test(msg)) {
+              markModelFailed(probeKey);
+            }
+            if (Number(st) === 401 || /API_KEY_INVALID/i.test(msg)) {
+              keyInvalid = true;
+              break;
+            }
+          } finally {
+            clearTimeout(timer);
           }
-          lastErr = 'پاسخ خالی از مدل هوش مصنوعی دریافت شد.';
-        } catch (e) {
-          const st = e?.status || e?.statusCode || '';
-          const msg = String(e?.message || e || '').slice(0, 160);
-          lastErr = `${cand.model}${st ? ' HTTP ' + st : ''}: ${msg}`;
-          if ([401, 403].includes(Number(st)) || /API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)) break;
-        } finally {
-          clearTimeout(timer);
         }
       }
     }
     return res.status(502).json({ error: lastErr || 'ارتباط با چت‌بات Gemini ناموفق بود.' });
   } catch (err) {
     return res.status(500).json({ error: err.message || 'خطا در سرویس چت‌بات' });
+  }
+});
+
+// V42-1: Native Google Search Grounding endpoint (Gemini + googleSearch tool with live web fallback)
+const GROUNDING_SCOPES = {
+  global: 'تو مشاور بالینی ارشد پرستاری قلب (CCU) هستی. با استناد مستقیم به جستجوی زنده گوگل و آخرین گایدلاین‌های AHA/ESC/ACC، پاسخ دقیق، کوتاه (۹۰ تا ۲۰۰ کلمه)، ساختاریافته و کاربردی به زبان فارسی بنویس.',
+  drug: 'تو داروساز بالینی متخصص بخش مراقبت‌های ویژه قلب (CCU) هستی. با جستجوی زنده گوگل، آخرین شواهد و گایدلاین‌های دارویی را درباره تداخلات Y-Site، دوز تزریقی/پمپ سرنگ، تنظیم دوز کلیوی، هشدار QTc و نکات پایش پرستاری به‌طور کوتاه، دقیق و ایمن به فارسی ارائه بده.',
+  ischemia: 'تو متخصص پرستاری CCU و مربی ECG هستی. با جستجوی زنده گوگل و آخرین گایدلاین‌های AHA/ESC برای سندرم حاد کرونری (STEMI/NSTEMI)، درباره شریان درگیر کرونری، لیدهای ECG، عوارض احتمالی (بلوک، شوک کاردیوژنیک، آریتمی) و اقدامات فوری پرستاری پاسخ کوتاه و عملی به فارسی بنویس.',
+  guideline: 'تو متخصص تفسیر بالینی آزمایش، ECG و ABG در بخش قلب هستی. با جستجوی زنده گوگل، آخرین گایدلاین AHA/ESC مرتبط با این پرونده یا یافته را خلاصه و با اولویت اقدامات پرستاری به فارسی بنویس.'
+};
+
+app.post('/api/gemini/search-grounding', async (req, res) => {
+  try {
+    if (!checkSecret(req)) return res.status(401).json({ error: 'توکن دسترسی نامعتبر است.' });
+    const {
+      query = '',
+      scope = 'global',
+      context = '',
+      clientGeminiKeys = [],
+      clientTavilyKey = '',
+      clientExaKey = ''
+    } = req.body || {};
+    const cleanQ = String(query || '').trim();
+    if (!cleanQ) return res.status(400).json({ error: 'عبارت جستجو خالی است.' });
+    if (cleanQ.length > 2000) return res.status(400).json({ error: 'طول پرسش بیش از حد مجاز است.' });
+
+    const geminiKeys = getGeminiKeys(Array.isArray(clientGeminiKeys) ? clientGeminiKeys : []);
+    if (!geminiKeys.length) return res.status(400).json({ error: 'کلید Gemini API تنظیم نشده است.' });
+
+    const systemInstruction = GROUNDING_SCOPES[scope] || GROUNDING_SCOPES.global;
+    const userText = context
+      ? `پرسش پرستار:\n${cleanQ}\n\nزمینه بالینی:\n${String(context).slice(0, 1200)}`
+      : cleanQ;
+
+    const aiOut = await callGeminiFast({
+      keys: geminiKeys,
+      model: 'gemini-4-hydrogen',
+      userText,
+      systemInstruction,
+      useGoogleSearch: true
+    });
+
+    let sources = Array.isArray(aiOut.groundingSources) ? aiOut.groundingSources : [];
+    let queries = Array.isArray(aiOut.groundingQueries) ? aiOut.groundingQueries : [];
+    let via = aiOut.provider || `Gemini (${aiOut.model || 'gemini-4-hydrogen'}) + Google Search`;
+
+    if (!sources.length) {
+      const scopeHint = scope === 'drug'
+        ? 'cardiac drug interaction infusion dosage AHA ESC'
+        : scope === 'ischemia'
+          ? 'STEMI coronary artery AHA ESC guideline'
+          : 'cardiology nursing AHA ESC guideline';
+      const sOut = await fastLiveSearch(`${cleanQ.slice(0, 160)} ${scopeHint}`, getTavilyKeys(clientTavilyKey), getExaKeys(clientExaKey), 5);
+      if (sOut.ok && sOut.sources.length) {
+        sources = sOut.sources;
+        if (!queries.length) queries = [cleanQ.slice(0, 90)];
+        via = `Gemini (${aiOut.model || 'gemini-3.1-flash-lite'}) + ${sOut.provider}`;
+      }
+    }
+
+    return res.json({
+      ok: true,
+      answer: aiOut.text,
+      sources,
+      queries,
+      grounded: sources.length > 0,
+      model: aiOut.model || 'gemini-4-hydrogen',
+      via
+    });
+  } catch (err) {
+    return res.status(502).json({ error: err.message || 'خطا در جستجوی زنده گوگل' });
   }
 });
 
@@ -954,4 +1145,4 @@ wss.on('connection', (clientWs, req) => {
 });
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, '0.0.0.0', () => console.log('Cardiac AI Pro Server v40 (Live Voice + Chatbot + Fluent) running on port ' + PORT));
+server.listen(PORT, '0.0.0.0', () => console.log('Cardiac AI Pro Server v42 (Three.js 3D Heart + Google Search Grounding + Bento) running on port ' + PORT));
