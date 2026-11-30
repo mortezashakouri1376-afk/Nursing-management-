@@ -381,14 +381,58 @@
   border: 1px solid var(--v41-border, rgba(148, 163, 184, 0.2));
 }
 
+.v42-hw-stage--lite {
+  cursor: pointer;
+  background: radial-gradient(circle at 50% 44%, #101f38 0%, #071020 68%, #040914 100%);
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.v42-hw-stage--lite:hover,
+.v42-hw-stage--lite:focus-visible {
+  border-color: rgba(16, 185, 129, 0.58);
+  outline: none;
+}
+
 :root[data-v41-theme="pearl-light"] .v42-hw-stage {
   background: #e4edf7;
+}
+
+:root[data-v41-theme="pearl-light"] .v42-hw-stage--lite {
+  background: radial-gradient(circle at 50% 44%, #f4f8fd 0%, #e1ecf8 72%, #d5e4f5 100%);
+}
+
+.v42-lite-preview {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 16px 46px;
+}
+
+.v42-preview-svg {
+  width: 100%;
+  max-width: 244px;
+  height: auto;
+  max-height: 100%;
+  display: block;
+  filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.42));
+}
+
+:root[data-v41-theme="pearl-light"] .v42-preview-svg {
+  filter: drop-shadow(0 6px 14px rgba(15, 23, 42, 0.16));
 }
 
 @media (max-width: 640px) {
   .v42-hw-stage {
     height: 256px;
     min-height: 240px;
+  }
+  .v42-lite-preview {
+    padding: 34px 12px 46px;
+  }
+  .v42-preview-svg {
+    max-width: 204px;
   }
 }
 
@@ -466,6 +510,42 @@
   display: flex;
   flex-direction: column;
   gap: 11px;
+}
+
+.v42-hw-kicker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.v42-timi-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 800;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.36);
+  color: #34d399;
+}
+
+.v42-timi-pill.is-alert {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #fca5a5;
+}
+
+:root[data-v41-theme="pearl-light"] .v42-timi-pill {
+  background: rgba(13, 148, 136, 0.12);
+  color: #0f766e;
+}
+
+:root[data-v41-theme="pearl-light"] .v42-timi-pill.is-alert {
+  background: rgba(220, 38, 38, 0.12);
+  color: #b91c1c;
 }
 
 .v42-hw-title {
@@ -547,6 +627,10 @@
  *    - Unified Collapsible Bottom Control Dock (<= 15% height, solid rgba)
  *    - Zero backdrop-filter over WebGL, Zero pulsating dots
  * -------------------------------------------------------------------------- */
+body.v42-studio-open {
+  overflow: hidden;
+}
+
 #v42HeartStudioModal {
   position: fixed;
   inset: 0;
@@ -590,36 +674,81 @@
 }
 
 .v42-studio-title-pill,
+.v42-studio-back,
 .v42-studio-close {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 8px 14px;
   border-radius: 13px;
-  background: rgba(7, 13, 25, 0.88);
-  border: 1px solid rgba(148, 163, 184, 0.26);
+  background: rgba(7, 13, 25, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.28);
   color: #f1f5f9;
   font-family: var(--v41-font, inherit);
 }
 
 :root[data-v41-theme="pearl-light"] .v42-studio-title-pill,
+:root[data-v41-theme="pearl-light"] .v42-studio-back,
 :root[data-v41-theme="pearl-light"] .v42-studio-close {
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.95);
   color: #0f172a;
   border-color: rgba(15, 23, 42, 0.16);
 }
 
+.v42-studio-back,
 .v42-studio-close {
   min-height: 40px;
   font-size: 13px;
   font-weight: 800;
   cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+
+.v42-studio-back {
+  border-color: rgba(16, 185, 129, 0.48);
+  color: #34d399;
+}
+
+.v42-studio-back:hover {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.16);
+}
+
+:root[data-v41-theme="pearl-light"] .v42-studio-back {
+  color: #0f766e;
+  border-color: rgba(13, 148, 136, 0.42);
 }
 
 .v42-studio-close:hover {
   border-color: #ef4444;
   color: #f87171;
+}
+
+.v42-studio-timi-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 800;
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+  white-space: nowrap;
+}
+
+.v42-studio-timi-chip.is-alert {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+}
+
+:root[data-v41-theme="pearl-light"] .v42-studio-timi-chip {
+  color: #0f766e;
+}
+
+:root[data-v41-theme="pearl-light"] .v42-studio-timi-chip.is-alert {
+  color: #b91c1c;
 }
 
 /* Selected Anatomy Info Pill (Top-Center below header, non-blocking) */
@@ -659,12 +788,23 @@
   color: #fca5a5;
 }
 
+.v42-part-timi {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #93c5fd;
+  margin-bottom: 4px;
+}
+
 :root[data-v41-theme="pearl-light"] .v42-part-title {
   color: #0369a1;
 }
 
 :root[data-v41-theme="pearl-light"] .v42-part-title--alert {
   color: #b91c1c;
+}
+
+:root[data-v41-theme="pearl-light"] .v42-part-timi {
+  color: #0369a1;
 }
 
 /* Inline Google Grounding Clinical Drawer inside 3D Studio */
@@ -847,9 +987,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  #v42StudioTerrTxt {
+  #v42StudioTerrTxt,
+  .v42-studio-sep-terr,
+  .v42-studio-timi-chip {
     display: none;
   }
+  .v42-studio-back,
   .v42-studio-close {
     padding: 6px 10px;
     min-height: 36px;
@@ -920,9 +1063,10 @@
   display: block;
 }
 
-#v42StudioCanvasHost .v42-fb-svg {
+#v42StudioCanvasHost .v42-fb-svg,
+#v42StudioCanvasHost .v42-stage-overlay .v42-preview-svg {
   width: 176px;
-  height: 160px;
+  height: 158px;
 }
 
 .v42-fb-title {
