@@ -1,9 +1,10 @@
-const CACHE_NAME = 'cardiac-ward-v42-3';
+const CACHE_NAME = 'cardiac-ward-v42-4';
 const CORE_ASSETS = [
   './',
   './index.html',
   './hospital-error-reporter.html',
   './manifest.json',
+  './firebase-applet-config.json',
   './lib/clinical-core.js',
   './lib/v39-upgrade.js',
   './lib/v39-styles.css',
@@ -14,10 +15,15 @@ const CORE_ASSETS = [
   './lib/v42-styles.css',
   './lib/v42-search-grounding.js',
   './lib/v42-three-heart.js',
+  './lib/v42-firebase-cloud.css',
+  './lib/v42-firebase-cloud.js',
   './vendor/three/three.module.js',
   './vendor/three/three.core.js',
   './vendor/three/OrbitControls.js',
   './vendor/three/RoomEnvironment.js',
+  './vendor/firebase/firebase-app.js',
+  './vendor/firebase/firebase-auth.js',
+  './vendor/firebase/firebase-firestore.js',
   './icon-192.png',
   './icon-512.png',
   './icon-maskable-512.png'
@@ -73,8 +79,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first with background refresh for versioned Three.js vendor modules (subpath-safe for GitHub Pages + TWA)
-  if (/\/vendor\/three\//.test(url.pathname)) {
+  // Cache-first with background refresh for versioned Three.js & Firebase vendor modules (subpath-safe for GitHub Pages + TWA)
+  if (/\/vendor\/(three|firebase)\//.test(url.pathname)) {
     event.respondWith(
       matchFromCache(req, false).then((cached) => {
         const net = fetch(req)

@@ -429,7 +429,7 @@ function getHealthPayload() {
       'extract-fields', 'followup-chat', 'voice-to-chart', 'clinical-generate',
       'serial-ecg', 'ccu-command-center', 'drug-safety-shield', 'qr-handover',
       'gemini-chatbot', 'gemini-live-voice', 'fluent-motion', 'bento-home-redesign',
-      'threejs-3d-heart', 'google-search-grounding'
+      'threejs-3d-heart', 'google-search-grounding', 'firebase-cloud-sync'
     ]
   };
 }
@@ -439,6 +439,7 @@ const PUBLIC_FILES = {
   '/index.html': { file: 'index.html', type: 'text/html; charset=utf-8', cache: 'no-cache' },
   '/hospital-error-reporter.html': { file: 'hospital-error-reporter.html', type: 'text/html; charset=utf-8', cache: 'no-cache' },
   '/manifest.json': { file: 'manifest.json', type: 'application/manifest+json; charset=utf-8', cache: 'no-cache' },
+  '/firebase-applet-config.json': { file: 'firebase-applet-config.json', type: 'application/json; charset=utf-8', cache: 'no-cache' },
   '/sw.js': { file: 'sw.js', type: 'application/javascript; charset=utf-8', cache: 'no-cache, no-store, must-revalidate' },
   '/lib/clinical-core.js': { file: path.join('lib', 'clinical-core.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
   '/lib/v39-upgrade.js': { file: path.join('lib', 'v39-upgrade.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
@@ -450,10 +451,15 @@ const PUBLIC_FILES = {
   '/lib/v42-three-heart.js': { file: path.join('lib', 'v42-three-heart.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
   '/lib/v42-search-grounding.js': { file: path.join('lib', 'v42-search-grounding.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
   '/lib/v42-styles.css': { file: path.join('lib', 'v42-styles.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
+  '/lib/v42-firebase-cloud.js': { file: path.join('lib', 'v42-firebase-cloud.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
+  '/lib/v42-firebase-cloud.css': { file: path.join('lib', 'v42-firebase-cloud.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
   '/vendor/three/three.module.js': { file: path.join('vendor', 'three', 'three.module.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
   '/vendor/three/three.core.js': { file: path.join('vendor', 'three', 'three.core.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
   '/vendor/three/OrbitControls.js': { file: path.join('vendor', 'three', 'OrbitControls.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
   '/vendor/three/RoomEnvironment.js': { file: path.join('vendor', 'three', 'RoomEnvironment.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
+  '/vendor/firebase/firebase-app.js': { file: path.join('vendor', 'firebase', 'firebase-app.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
+  '/vendor/firebase/firebase-auth.js': { file: path.join('vendor', 'firebase', 'firebase-auth.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
+  '/vendor/firebase/firebase-firestore.js': { file: path.join('vendor', 'firebase', 'firebase-firestore.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
   '/icon-192.png': { file: 'icon-192.png', type: 'image/png', cache: 'public, max-age=86400' },
   '/icon-512.png': { file: 'icon-512.png', type: 'image/png', cache: 'public, max-age=86400' },
   '/icon-maskable-512.png': { file: 'icon-maskable-512.png', type: 'image/png', cache: 'public, max-age=86400' },

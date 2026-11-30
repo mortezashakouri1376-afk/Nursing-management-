@@ -1,0 +1,593 @@
+{
+  "entities": {
+    "NursePrivateProfile": {
+      "title": "Nurse Private Profile",
+      "description": "Authenticated nurse personal profile and active CCU ward room pointer (strictly private to owner).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "wardName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "activeWardId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "autoSync": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "wardName", "activeWardId", "autoSync", "createdAt", "updatedAt"]
+    },
+    "NursePrivateSettings": {
+      "title": "Nurse Private Settings & Templates Backup",
+      "description": "Automatic owner-only backup of 4 themes, typography scale, motion level, HIS codes, custom meds, doctors, emergency dials, and staff contacts.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "theme": {
+          "type": "string",
+          "maxLength": 40,
+          "enum": ["clinical-night", "pearl-light", "cardiac-emerald", "oled-night"]
+        },
+        "fontScale": {
+          "type": "number"
+        },
+        "motionMode": {
+          "type": "string",
+          "maxLength": 24,
+          "enum": ["full", "balanced", "low"]
+        },
+        "hisCodes": {
+          "type": "array"
+        },
+        "customMeds": {
+          "type": "array"
+        },
+        "doctors": {
+          "type": "array"
+        },
+        "emergencyDials": {
+          "type": "array"
+        },
+        "staffContacts": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "theme", "fontScale", "motionMode", "createdAt", "updatedAt"]
+    },
+    "NursingReport": {
+      "title": "Private Nursing Shift Report",
+      "description": "Full nursing shift-handoff report and clinical narrative stored strictly in the nurse's personal vault.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reportId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "patientName": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "bedNo": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "shiftType": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "jalaliDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "diagnosis": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "narrative": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "vitals": {
+          "type": "object"
+        },
+        "scores": {
+          "type": "object"
+        },
+        "ivStatus": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "procedures": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "reportId", "patientName", "bedNo", "shiftType", "jalaliDate", "diagnosis", "narrative", "createdAt", "updatedAt"]
+    },
+    "ContinuousChart": {
+      "title": "Private Continuous Nursing Chart & Kardex",
+      "description": "Continuous nursing report sheet, admission notes, shift prose, Kardex, pending procedures, and attached calculators (owner-only).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chartId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "patientName": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "bedNo": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "jalaliDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "kardexText": {
+          "type": "string",
+          "maxLength": 6000
+        },
+        "admissionNotes": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "shiftNotes": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "nurseName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "pendingProcs": {
+          "type": "array"
+        },
+        "attachedCalcs": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "chartId", "patientName", "bedNo", "jalaliDate", "kardexText", "admissionNotes", "shiftNotes", "nurseName", "createdAt", "updatedAt"]
+    },
+    "HospitalErrorReport": {
+      "title": "Private Hospital Error Report (NCC MERP / IPSG)",
+      "description": "Confidential hospital error report with NCC MERP severity, Never Event flag, IPSG goal, and terminal closed lock (owner-only).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "errorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "jalaliDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "shiftType": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "wardName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "nccMerp": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "neverEvent": {
+          "type": "boolean"
+        },
+        "ipsgGoal": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "correctiveAction": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "status": {
+          "type": "string",
+          "maxLength": 24,
+          "enum": ["recorded", "reviewed", "closed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "errorId", "jalaliDate", "wardName", "category", "nccMerp", "neverEvent", "summary", "status", "createdAt", "updatedAt"]
+    },
+    "WardRoom": {
+      "title": "Shared CCU Ward Room",
+      "description": "Collaborative CCU ward room metadata (zero patient PII).",
+      "type": "object",
+      "properties": {
+        "wardId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "joinCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["wardId", "name", "joinCode", "ownerId", "ownerName", "createdAt", "updatedAt"]
+    },
+    "WardJoinCode": {
+      "title": "Ward Join Code Index",
+      "description": "Non-enumerable lookup mapping short uppercase join codes (e.g. CCU7K2M) to a ward room.",
+      "type": "object",
+      "properties": {
+        "joinCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "wardId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "wardName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["joinCode", "wardId", "wardName", "ownerId", "createdAt"]
+    },
+    "WardMember": {
+      "title": "Ward Room Member",
+      "description": "Subcollection membership record gating live CCU beds, chat, and alerts.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "wardId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "maxLength": 24,
+          "enum": ["owner", "nurse"]
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "wardId", "displayName", "role", "joinedAt", "updatedAt"]
+    },
+    "WardBed": {
+      "title": "Live Shared CCU Bed",
+      "description": "De-identified live CCU bed telemetry (bed number, case code, vitals, NEWS2, rhythm, drips, handoff summary).",
+      "type": "object",
+      "properties": {
+        "bedId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "wardId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bedNo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "caseCode": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "maxLength": 16,
+          "enum": ["stable", "watch", "crit"]
+        },
+        "hr": { "type": "number" },
+        "bp": { "type": "string", "maxLength": 24 },
+        "spo2": { "type": "number" },
+        "rr": { "type": "number" },
+        "temp": { "type": "number" },
+        "news2": { "type": "number" },
+        "rhythm": { "type": "string", "maxLength": 80 },
+        "drips": { "type": "string", "maxLength": 400 },
+        "handoffNote": { "type": "string", "maxLength": 2000 },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bedId", "wardId", "bedNo", "caseCode", "status", "hr", "bp", "spo2", "rr", "temp", "news2", "rhythm", "drips", "handoffNote", "updatedByUid", "updatedByName", "createdAt", "updatedAt"]
+    },
+    "WardMessage": {
+      "title": "Ward Live Chat Message",
+      "description": "Real-time clinical team message or shift handoff note inside a shared CCU ward room.",
+      "type": "object",
+      "properties": {
+        "messageId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "wardId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 24,
+          "enum": ["chat", "handoff"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["messageId", "wardId", "authorUid", "authorName", "text", "kind", "createdAt"]
+    },
+    "WardAlert": {
+      "title": "Pinned Urgent Ward Alert",
+      "description": "Urgent CCU shift announcement with pinnable status and terminal resolved lock.",
+      "type": "object",
+      "properties": {
+        "alertId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "wardId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "severity": {
+          "type": "string",
+          "maxLength": 24,
+          "enum": ["info", "urgent", "critical"]
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "maxLength": 24,
+          "enum": ["active", "resolved"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["alertId", "wardId", "authorUid", "authorName", "title", "body", "severity", "pinned", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/profile": {
+      "schema": { "$ref": "#/entities/NursePrivateProfile" },
+      "description": "Owner-only nurse profile and active CCU ward pointer."
+    },
+    "/users/{userId}/private/settings": {
+      "schema": { "$ref": "#/entities/NursePrivateSettings" },
+      "description": "Owner-only automatic backup of themes, HIS codes, custom meds, doctors, emergency dials, and staff contacts."
+    },
+    "/users/{userId}/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/NursingReport" },
+      "description": "Owner-only full nursing shift reports and handoff prose archive."
+    },
+    "/users/{userId}/charts/{chartId}": {
+      "schema": { "$ref": "#/entities/ContinuousChart" },
+      "description": "Owner-only continuous nursing charts, Kardex, pending procedures, and attached calculations."
+    },
+    "/users/{userId}/errors/{errorId}": {
+      "schema": { "$ref": "#/entities/HospitalErrorReport" },
+      "description": "Owner-only confidential NCC MERP, Never Events, and IPSG error archive."
+    },
+    "/wardCodes/{joinCode}": {
+      "schema": { "$ref": "#/entities/WardJoinCode" },
+      "description": "Direct point-lookup join code registry (non-listable)."
+    },
+    "/wards/{wardId}": {
+      "schema": { "$ref": "#/entities/WardRoom" },
+      "description": "Shared CCU ward room metadata."
+    },
+    "/wards/{wardId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/WardMember" },
+      "description": "Subcollection membership gating access to ward beds, chat, and alerts."
+    },
+    "/wards/{wardId}/beds/{bedId}": {
+      "schema": { "$ref": "#/entities/WardBed" },
+      "description": "Live de-identified CCU bed telemetry and shift handoff board."
+    },
+    "/wards/{wardId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/WardMessage" },
+      "description": "Real-time ward chat and shift handoff message stream."
+    },
+    "/wards/{wardId}/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/WardAlert" },
+      "description": "Pinnable urgent shift announcements for ward members."
+    }
+  }
+}

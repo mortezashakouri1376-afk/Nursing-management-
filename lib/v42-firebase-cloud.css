@@ -1,0 +1,636 @@
+/* ============================================================================
+ * Cardiac Nursing System v42.4 — Firebase Cloud Vault & Live CCU Ward UI
+ * 4-Theme Compatible (clinical-night, pearl-light, cardiac-emerald, oled-night)
+ * Zero-Pill Discipline, Mobile-First >=44px Touch Targets, Print-Safe
+ * ============================================================================ */
+
+:root {
+  --v42c-bg: #0b1324;
+  --v42c-surface: rgba(15, 23, 42, 0.92);
+  --v42c-card: rgba(30, 41, 59, 0.62);
+  --v42c-border: rgba(148, 163, 184, 0.22);
+  --v42c-text: #f1f5f9;
+  --v42c-muted: #94a3b8;
+  --v42c-accent: #10b981;
+  --v42c-accent-2: #38bdf8;
+  --v42c-warn: #f59e0b;
+  --v42c-danger: #ef4444;
+  --v42c-shadow: 0 20px 50px rgba(2, 6, 23, 0.55);
+}
+
+html[data-v41-theme="pearl-light"],
+html[data-theme="light"] {
+  --v42c-bg: #f8fafc;
+  --v42c-surface: rgba(255, 255, 255, 0.97);
+  --v42c-card: rgba(241, 245, 249, 0.92);
+  --v42c-border: rgba(15, 23, 42, 0.14);
+  --v42c-text: #0f172a;
+  --v42c-muted: #475569;
+  --v42c-accent: #0d9488;
+  --v42c-accent-2: #0284c7;
+  --v42c-warn: #d97706;
+  --v42c-danger: #dc2626;
+  --v42c-shadow: 0 20px 44px rgba(15, 23, 42, 0.16);
+}
+
+html[data-v41-theme="cardiac-emerald"] {
+  --v42c-bg: #041311;
+  --v42c-surface: rgba(6, 28, 24, 0.95);
+  --v42c-card: rgba(13, 48, 42, 0.68);
+  --v42c-border: rgba(45, 212, 191, 0.22);
+  --v42c-accent: #14b8a6;
+  --v42c-accent-2: #34d399;
+}
+
+html[data-v41-theme="oled-night"] {
+  --v42c-bg: #000000;
+  --v42c-surface: rgba(8, 12, 20, 0.98);
+  --v42c-card: rgba(18, 24, 38, 0.85);
+  --v42c-border: rgba(148, 163, 184, 0.2);
+}
+
+/* Header Cloud Button */
+#v42CloudHdrBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--v42c-border);
+  background: var(--v42c-card);
+  color: var(--v42c-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.14s ease;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+#v42CloudHdrBtn:hover {
+  border-color: var(--v42c-accent);
+}
+
+#v42CloudHdrBtn:active {
+  transform: scale(0.97);
+}
+
+.v42c-hdr-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #64748b;
+  flex-shrink: 0;
+}
+
+.v42c-hdr-dot.is-online {
+  background: var(--v42c-accent);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+}
+
+.v42c-hdr-dot.is-syncing {
+  background: var(--v42c-accent-2);
+  animation: v42cPulse 1.1s ease-in-out infinite;
+}
+
+.v42c-hdr-dot.is-offline {
+  background: var(--v42c-warn);
+}
+
+.v42c-hdr-dot.is-error {
+  background: var(--v42c-danger);
+}
+
+@keyframes v42cPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
+}
+
+.v42c-ico {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.v42c-ico svg {
+  width: 100%;
+  height: 100%;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Sheet Backdrop & Drawer */
+#v42CloudSheetBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 12050;
+  background: rgba(2, 6, 23, 0.64);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: none;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  direction: rtl;
+}
+
+#v42CloudSheetBackdrop.is-open {
+  display: flex;
+}
+
+#v42CloudSheet {
+  width: 100%;
+  max-width: 680px;
+  max-height: 90dvh;
+  background: var(--v42c-surface);
+  color: var(--v42c-text);
+  border: 1px solid var(--v42c-border);
+  border-radius: 18px 18px 0 0;
+  box-shadow: var(--v42c-shadow);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (min-width: 768px) {
+  #v42CloudSheetBackdrop {
+    align-items: center;
+    padding: 20px;
+  }
+  #v42CloudSheet {
+    max-height: 86vh;
+    border-radius: 16px;
+  }
+}
+
+.v42c-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--v42c-border);
+  background: var(--v42c-bg);
+}
+
+.v42c-sheet-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.v42c-sheet-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--v42c-text);
+}
+
+.v42c-sheet-sub {
+  font-size: 11.5px;
+  color: var(--v42c-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.v42c-close-btn {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--v42c-border);
+  background: var(--v42c-card);
+  color: var(--v42c-text);
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.v42c-close-btn:hover {
+  border-color: var(--v42c-danger);
+  color: var(--v42c-danger);
+}
+
+/* Segmented Tabs inside Sheet */
+.v42c-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--v42c-border);
+  background: var(--v42c-bg);
+}
+
+.v42c-tab-btn {
+  min-height: 44px;
+  padding: 8px 6px;
+  border-radius: 10px;
+  border: 1px solid var(--v42c-border);
+  background: transparent;
+  color: var(--v42c-muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  text-align: center;
+}
+
+.v42c-tab-btn.is-active {
+  background: var(--v42c-accent);
+  border-color: var(--v42c-accent);
+  color: #ffffff;
+}
+
+.v42c-sheet-body {
+  overflow-y: auto;
+  padding: 14px 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Cards & Sections */
+.v42c-box {
+  background: var(--v42c-card);
+  border: 1px solid var(--v42c-border);
+  border-radius: 12px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.v42c-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.v42c-box-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--v42c-text);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.v42c-meta {
+  font-size: 11.5px;
+  color: var(--v42c-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Buttons */
+.v42c-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.v42c-btn {
+  min-height: 44px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--v42c-border);
+  background: var(--v42c-bg);
+  color: var(--v42c-text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  transition: border-color 0.16s ease, background-color 0.16s ease, opacity 0.16s ease;
+}
+
+.v42c-btn:hover {
+  border-color: var(--v42c-accent);
+}
+
+.v42c-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.v42c-btn.is-primary {
+  background: var(--v42c-accent);
+  border-color: var(--v42c-accent);
+  color: #ffffff;
+}
+
+.v42c-btn.is-secondary {
+  background: var(--v42c-accent-2);
+  border-color: var(--v42c-accent-2);
+  color: #ffffff;
+}
+
+.v42c-btn.is-danger {
+  background: transparent;
+  border-color: rgba(239, 68, 68, 0.45);
+  color: var(--v42c-danger);
+}
+
+.v42c-btn.is-sm {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+/* Form Controls */
+.v42c-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .v42c-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.v42c-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.v42c-field label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--v42c-muted);
+}
+
+.v42c-input,
+.v42c-select,
+.v42c-textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--v42c-border);
+  background: var(--v42c-bg);
+  color: var(--v42c-text);
+  font-family: inherit;
+  font-size: 13.5px;
+  box-sizing: border-box;
+}
+
+.v42c-textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+.v42c-input:focus,
+.v42c-select:focus,
+.v42c-textarea:focus {
+  outline: none;
+  border-color: var(--v42c-accent);
+}
+
+/* KPI Strip */
+.v42c-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .v42c-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.v42c-kpi {
+  background: var(--v42c-bg);
+  border: 1px solid var(--v42c-border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.v42c-kpi-val {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--v42c-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.v42c-kpi-lbl {
+  font-size: 11px;
+  color: var(--v42c-muted);
+}
+
+/* Account Card */
+.v42c-account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.v42c-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--v42c-accent);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.v42c-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Lists: Reports, Charts, Errors, Beds, Messages, Alerts */
+.v42c-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.v42c-item {
+  background: var(--v42c-bg);
+  border: 1px solid var(--v42c-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.v42c-item.is-crit {
+  border-right: 4px solid var(--v42c-danger);
+}
+
+.v42c-item.is-watch,
+.v42c-item.is-urgent {
+  border-right: 4px solid var(--v42c-warn);
+}
+
+.v42c-item.is-stable,
+.v42c-item.is-info {
+  border-right: 4px solid var(--v42c-accent);
+}
+
+.v42c-item-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.v42c-item-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--v42c-text);
+}
+
+.v42c-item-body {
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--v42c-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.v42c-code-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--v42c-bg);
+  border: 1px dashed var(--v42c-accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.v42c-join-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: var(--v42c-accent);
+  direction: ltr;
+}
+
+.v42c-notice {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--v42c-muted);
+  background: var(--v42c-bg);
+  border: 1px solid var(--v42c-border);
+  border-right: 3px solid var(--v42c-accent-2);
+  border-radius: 10px;
+  padding: 9px 11px;
+}
+
+.v42c-notice.is-error {
+  border-right-color: var(--v42c-danger);
+  color: var(--v42c-danger);
+}
+
+/* Settings & Chat Embedded Cards */
+#v42CloudSettingsCard,
+#v42WardChatCard {
+  margin: 12px 0 14px;
+  background: var(--v42c-surface);
+  color: var(--v42c-text);
+  border: 1px solid var(--v42c-border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.v42c-alert-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.v42c-chat-feed {
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px;
+}
+
+.v42c-msg {
+  background: var(--v42c-bg);
+  border: 1px solid var(--v42c-border);
+  border-radius: 10px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.v42c-msg.is-mine {
+  border-right: 3px solid var(--v42c-accent);
+}
+
+.v42c-msg.is-handoff {
+  border-right: 3px solid var(--v42c-accent-2);
+}
+
+.v42c-divider {
+  height: 1px;
+  background: var(--v42c-border);
+  border: 0;
+  margin: 2px 0;
+}
+
+/* Strict Print Media Protection — Never pollute hospital printouts */
+@media print {
+  #v42CloudHdrBtn,
+  #v42CloudSheetBackdrop,
+  #v42CloudSettingsCard,
+  #v42WardChatCard,
+  .v42c-hide-print {
+    display: none !important;
+  }
+}

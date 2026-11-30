@@ -2506,6 +2506,7 @@ html[data-v12-theme="pearl-light"] .int-severity-pill.crit { color: #b91c1c; }
 <link rel="stylesheet" href="./lib/v40-fluent.css?v=40">
 <link rel="stylesheet" href="./lib/v41-bento-redesign.css?v=42.3">
 <link rel="stylesheet" href="./lib/v42-styles.css?v=42.3">
+<link rel="stylesheet" href="./lib/v42-firebase-cloud.css?v=42.4">
 
 </head>
 <body>
@@ -15925,7 +15926,7 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
 (function(){
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
     window.addEventListener("load", function(){
-      navigator.serviceWorker.register("./sw.js?v=42.3", { updateViaCache: "none" })
+      navigator.serviceWorker.register("./sw.js?v=42.4", { updateViaCache: "none" })
         .then(function(reg){ try { reg.update(); } catch(e) {} })
         .catch(function(){});
     });
@@ -20039,5 +20040,6 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
 <script src="./lib/v41-bento-redesign.js?v=42.3"></script>
 <script src="./lib/v42-search-grounding.js?v=42"></script>
 <script src="./lib/v42-three-heart.js?v=42.3"></script>
+<script src="./lib/v42-firebase-cloud.js?v=42.4"></script>
 </body>
 </html>
