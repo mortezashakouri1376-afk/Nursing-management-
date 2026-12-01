@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cardiac-ward-v42-4';
+const CACHE_NAME = 'cardiac-ward-v43-0';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -14,6 +14,7 @@ const CORE_ASSETS = [
   './lib/v41-bento-redesign.css',
   './lib/v42-styles.css',
   './lib/v42-search-grounding.js',
+  './lib/v42-ecg-engine.js',
   './lib/v42-three-heart.js',
   './lib/v42-firebase-cloud.css',
   './lib/v42-firebase-cloud.js',

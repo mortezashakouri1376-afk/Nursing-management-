@@ -448,6 +448,7 @@ const PUBLIC_FILES = {
   '/lib/v40-fluent.css': { file: path.join('lib', 'v40-fluent.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
   '/lib/v41-bento-redesign.js': { file: path.join('lib', 'v41-bento-redesign.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
   '/lib/v41-bento-redesign.css': { file: path.join('lib', 'v41-bento-redesign.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
+  '/lib/v42-ecg-engine.js': { file: path.join('lib', 'v42-ecg-engine.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
   '/lib/v42-three-heart.js': { file: path.join('lib', 'v42-three-heart.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
   '/lib/v42-search-grounding.js': { file: path.join('lib', 'v42-search-grounding.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
   '/lib/v42-styles.css': { file: path.join('lib', 'v42-styles.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
