@@ -1,0 +1,713 @@
+/* ============================================================================
+ * Cardiac Ward Pro v45 — Revolutionary 3D Labs, Code 99 ACLS, Smart CCU Pump,
+ * 3D CCU Digital Twin, 3D Lung/Ventilator & Home Pulse Particle Styling
+ * ============================================================================ */
+
+:root {
+  --v45-bg: #07101f;
+  --v45-surface: #0e1a2f;
+  --v45-surface-alt: #13223b;
+  --v45-border: rgba(148, 163, 184, 0.2);
+  --v45-text: #f1f5f9;
+  --v45-muted: #94a3b8;
+  --v45-accent: #06b6d4;
+  --v45-ok: #10b981;
+  --v45-warn: #f59e0b;
+  --v45-danger: #f43f5e;
+}
+
+:root[data-v41-theme="pearl-light"] {
+  --v45-bg: #f1f5f9;
+  --v45-surface: #ffffff;
+  --v45-surface-alt: #f8fafc;
+  --v45-border: rgba(15, 23, 42, 0.12);
+  --v45-text: #0f172a;
+  --v45-muted: #475569;
+  --v45-accent: #0284c7;
+  --v45-ok: #059669;
+  --v45-warn: #d97706;
+  --v45-danger: #e11d48;
+}
+
+:root[data-v41-theme="cardiac-emerald"] {
+  --v45-bg: #041512;
+  --v45-surface: #092420;
+  --v45-surface-alt: #0d2f29;
+  --v45-border: rgba(52, 211, 153, 0.22);
+  --v45-accent: #10b981;
+}
+
+:root[data-v41-theme="oled-night"] {
+  --v45-bg: #000000;
+  --v45-surface: #0a0f18;
+  --v45-surface-alt: #111827;
+  --v45-border: rgba(148, 163, 184, 0.24);
+}
+
+/* Home Hub Ambient 3D Pulse Wave Backdrop (persistent behind #v41BentoHome) */
+#v45HomePulseBg {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: min(500px, 64vh);
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.35s ease;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.92) 40%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.92) 40%, rgba(0, 0, 0, 0) 100%);
+}
+
+body.v41-home-active:not(.v42-studio-open) #v45HomePulseBg {
+  opacity: 0.78;
+  visibility: visible;
+}
+
+#v45HomePulseBg canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+
+#v41BentoHome {
+  position: relative;
+  z-index: 1;
+}
+
+/* Specular Sheen & Elevated 3D Depth on Metro Live Tiles */
+.v43-live-tile::after,
+.v41-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 3;
+  background: radial-gradient(circle 190px at var(--v45-mx, 50%) var(--v45-my, 50%), rgba(255, 255, 255, 0.16), transparent 72%);
+  transition: opacity 0.2s ease;
+}
+
+.v43-live-tile:hover::after,
+.v41-tile:hover::after {
+  opacity: 1;
+}
+
+/* Shared V45 Module Layout & Typography */
+.v45-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: var(--v45-text);
+  font-family: var(--v41-font, inherit);
+}
+
+.v45-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: var(--v45-surface);
+  border: 1px solid var(--v45-border);
+}
+
+.v45-title {
+  margin: 0;
+  font-size: clamp(1.05rem, 2.2vw, 1.35rem);
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.v45-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--v45-muted);
+  line-height: 1.55;
+}
+
+.v45-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--v45-muted);
+}
+
+.v45-num {
+  font-variant-numeric: tabular-nums;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.v45-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 11px;
+  border: 1px solid var(--v45-border);
+  background: var(--v45-surface-alt);
+  color: var(--v45-text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.14s ease, background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.v45-btn:active { transform: scale(0.97); }
+.v45-btn:focus-visible { outline: 2px solid var(--v45-accent); outline-offset: 2px; }
+
+.v45-btn.is-primary {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff;
+}
+.v45-btn.is-ok {
+  background: #059669;
+  border-color: #059669;
+  color: #ffffff;
+}
+.v45-btn.is-warn {
+  background: #d97706;
+  border-color: #d97706;
+  color: #ffffff;
+}
+.v45-btn.is-danger {
+  background: #e11d48;
+  border-color: #e11d48;
+  color: #ffffff;
+}
+.v45-btn.active {
+  border-color: var(--v45-accent);
+  background: rgba(6, 182, 212, 0.16);
+  color: var(--v45-accent);
+}
+.v45-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.v45-grid-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.v45-card {
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--v45-surface);
+  border: 1px solid var(--v45-border);
+}
+
+.v45-card-title {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.v45-divider {
+  height: 1px;
+  background: var(--v45-border);
+  margin: 12px 0;
+}
+
+/* ============================================================================
+ * Module 1: Code 99 & ACLS Live Simulator
+ * ============================================================================ */
+.v45-monitor-box {
+  background: #040914;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 16px;
+  overflow: hidden;
+  color: #f8fafc;
+}
+
+.v45-monitor-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #081224;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  font-size: 12.5px;
+}
+
+.v45-monitor-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px;
+  min-height: 230px;
+}
+
+.v45-monitor-wave {
+  position: relative;
+  min-height: 230px;
+  background: #030711;
+}
+
+.v45-monitor-wave canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.v45-monitor-vitals {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px;
+  background: #070f1e;
+  border-inline-start: 1px solid rgba(148, 163, 184, 0.16);
+  gap: 8px;
+}
+
+.v45-vital-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.v45-vital-lbl {
+  font-size: 11px;
+  color: #94a3b8;
+  font-weight: 700;
+}
+
+.v45-vital-val {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.05;
+}
+
+.v45-cpr-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.v45-kpi-cell {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--v45-surface-alt);
+  border: 1px solid var(--v45-border);
+}
+
+.v45-kpi-lbl {
+  font-size: 11.5px;
+  color: var(--v45-muted);
+}
+
+.v45-kpi-big {
+  font-size: 20px;
+  font-weight: 800;
+  margin-top: 3px;
+}
+
+.v45-defib-console {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.v45-med-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.v45-code-log {
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.v45-log-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--v45-surface-alt);
+  border: 1px solid var(--v45-border);
+}
+
+.v45-shock-flash {
+  position: fixed;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.85);
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.v45-shock-flash.on { opacity: 1; }
+
+/* ============================================================================
+ * Module 2: Smart CCU Syringe Pump & Hemodynamic Simulator
+ * ============================================================================ */
+.v45-pump-channels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 14px;
+}
+
+.v45-pump-unit {
+  padding: 15px;
+  border-radius: 16px;
+  background: var(--v45-surface);
+  border: 1px solid var(--v45-border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.v45-pump-lcd {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #06131f;
+  color: #e2e8f0;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.v45-pump-lcd-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.v45-pump-rate {
+  font-size: 28px;
+  font-weight: 800;
+  color: #38bdf8;
+}
+
+.v45-syringe-track {
+  position: relative;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(148, 163, 184, 0.14);
+  border: 1px solid var(--v45-border);
+  overflow: hidden;
+}
+
+.v45-syringe-fill {
+  height: 100%;
+  background: linear-gradient(90deg, rgba(6, 182, 212, 0.72), rgba(16, 185, 129, 0.72));
+  transition: width 0.3s linear;
+}
+
+.v45-syringe-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.v45-hemo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  gap: 10px;
+}
+
+.v45-alert-banner {
+  padding: 11px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  border: 1px solid var(--v45-border);
+  background: var(--v45-surface-alt);
+}
+
+.v45-alert-banner.is-danger {
+  border-color: rgba(244, 63, 94, 0.55);
+  background: rgba(244, 63, 94, 0.12);
+}
+
+.v45-alert-banner.is-warn {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.v45-alert-banner.is-ok {
+  border-color: rgba(16, 185, 129, 0.5);
+  background: rgba(16, 185, 129, 0.1);
+}
+
+/* ============================================================================
+ * Module 3 & 4: Full 3D Clinical Stages (CCU 3D Twin & Lung/Ventilator Lab)
+ * (No backdrop-filter over active WebGL canvases!)
+ * ============================================================================ */
+.v45-3d-stage {
+  position: relative;
+  width: 100%;
+  height: clamp(390px, 60vh, 590px);
+  border-radius: 18px;
+  overflow: hidden;
+  background: #060d1b;
+  border: 1px solid var(--v45-border);
+}
+
+:root[data-v41-theme="pearl-light"] .v45-3d-stage {
+  background: #dce8f5;
+}
+
+.v45-3d-canvas-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.v45-3d-canvas-host canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+
+.v45-3d-top-hud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.v45-3d-top-hud > * {
+  pointer-events: auto;
+}
+
+.v45-hud-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: rgba(7, 13, 25, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #f1f5f9;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+:root[data-v41-theme="pearl-light"] .v45-hud-strip {
+  background: rgba(255, 255, 255, 0.96);
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+.v45-3d-dock-wrap {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(880px, calc(100% - 20px));
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  transition: transform 0.22s ease;
+}
+
+.v45-3d-dock-wrap.collapsed {
+  transform: translate(-50%, calc(100% - 34px));
+}
+
+.v45-3d-dock {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(7, 13, 25, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #f1f5f9;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+:root[data-v41-theme="pearl-light"] .v45-3d-dock {
+  background: rgba(255, 255, 255, 0.96);
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.15);
+}
+
+.v45-bed-inspector {
+  position: absolute;
+  top: 62px;
+  right: 12px;
+  z-index: 14;
+  width: min(330px, calc(100% - 24px));
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: rgba(7, 13, 25, 0.95);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  color: #f1f5f9;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.v45-bed-inspector.visible { display: flex; }
+
+:root[data-v41-theme="pearl-light"] .v45-bed-inspector {
+  background: rgba(255, 255, 255, 0.97);
+  color: #0f172a;
+  border-color: rgba(2, 132, 199, 0.35);
+}
+
+.v45-slider-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) 68px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.v45-slider-row input[type="range"] {
+  width: 100%;
+  accent-color: var(--v45-accent);
+  cursor: pointer;
+}
+
+.v45-abg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  gap: 8px;
+}
+
+.v45-abg-cell {
+  padding: 10px;
+  border-radius: 11px;
+  background: var(--v45-surface-alt);
+  border: 1px solid var(--v45-border);
+  text-align: center;
+}
+
+.v45-abg-cell.is-bad {
+  border-color: rgba(244, 63, 94, 0.55);
+  background: rgba(244, 63, 94, 0.11);
+}
+
+.v45-abg-cell.is-warn {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.1);
+}
+
+.v45-vent-wave-wrap {
+  height: 112px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #040a16;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+}
+
+.v45-vent-wave-wrap canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Heart Studio v2 PCI Progress Bar & Audio/Shader Controls */
+.v45-pci-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(2, 132, 199, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  font-size: 12px;
+}
+
+.v45-pci-bar.visible { display: flex; }
+
+.v45-pci-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(148, 163, 184, 0.24);
+  overflow: hidden;
+}
+
+.v45-pci-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #38bdf8, #10b981);
+  transition: width 0.2s linear;
+}
+
+/* Mobile Responsive Refinements */
+@media (max-width: 900px) {
+  .v45-grid-2 {
+    grid-template-columns: 1fr;
+  }
+  .v45-monitor-stage {
+    grid-template-columns: 1fr;
+  }
+  .v45-monitor-vitals {
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-inline-start: none;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+  }
+  .v45-vital-val {
+    font-size: 20px;
+  }
+  .v45-slider-row {
+    grid-template-columns: 102px minmax(0, 1fr) 58px;
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v41-tile:hover { transform: none; }
+  #v45HomePulseBg { display: none; }
+}
+
+@media print {
+  #v45HomePulseBg,
+  #tab-code99,
+  #tab-pump,
+  #tab-ccu3d,
+  #tab-lung3d {
+    display: none !important;
+  }
+}
