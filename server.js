@@ -2,7 +2,7 @@ const http = require('http');
 const path = require('path');
 const express = require('express');
 const { WebSocketServer } = require('ws');
-const { GoogleGenAI, Modality, ThinkingLevel } = require('@google/genai');
+const { GoogleGenAI, Modality, ThinkingLevel, Type } = require('@google/genai');
 
 const app = express();
 app.use(express.json({ limit: '20mb' }));
@@ -238,7 +238,7 @@ function extractGroundingMetadata(resp) {
   return { sources, queries };
 }
 
-async function callGeminiFast({ keys, model, userText, images = [], jsonMode = false, maxOutputTokens = 1800, useGoogleSearch = false, systemInstruction = '' }) {
+async function callGeminiFast({ keys, model, userText, images = [], jsonMode = false, responseSchema = null, maxOutputTokens = 1800, useGoogleSearch = false, systemInstruction = '' }) {
   if (!keys.length) throw new Error('کلید Gemini API تنظیم نشده است.');
 
   const preferred = (model || (cachedRoute && cachedRoute.model) || process.env.GEMINI_MODEL || GEMINI_FREE_MODELS[0]).trim();
@@ -309,7 +309,10 @@ async function callGeminiFast({ keys, model, userText, images = [], jsonMode = f
             cfg.temperature = jsonMode ? 0.1 : 0.2;
             cfg.maxOutputTokens = maxOutputTokens;
           }
-          if (withJsonMime) cfg.responseMimeType = 'application/json';
+          if (withJsonMime) {
+            cfg.responseMimeType = 'application/json';
+            if (responseSchema) cfg.responseSchema = responseSchema;
+          }
           if (withSearch && !withJsonMime) cfg.tools = [{ googleSearch: {} }];
           return cfg;
         };
@@ -454,6 +457,9 @@ const PUBLIC_FILES = {
   '/lib/v42-styles.css': { file: path.join('lib', 'v42-styles.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
   '/lib/v42-firebase-cloud.js': { file: path.join('lib', 'v42-firebase-cloud.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
   '/lib/v42-firebase-cloud.css': { file: path.join('lib', 'v42-firebase-cloud.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
+  '/lib/v44-accreditation-data.js': { file: path.join('lib', 'v44-accreditation-data.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
+  '/lib/v44-accreditation.js': { file: path.join('lib', 'v44-accreditation.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
+  '/lib/v44-accreditation.css': { file: path.join('lib', 'v44-accreditation.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
   '/vendor/three/three.module.js': { file: path.join('vendor', 'three', 'three.module.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
   '/vendor/three/three.core.js': { file: path.join('vendor', 'three', 'three.core.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
   '/vendor/three/OrbitControls.js': { file: path.join('vendor', 'three', 'OrbitControls.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
@@ -692,6 +698,141 @@ ${transcript}`;
     return res.json({ ok: true, data: parsed, via: aiOut.provider });
   } catch (err) {
     return res.status(502).json({ error: err.message || 'خطا در تبدیل ویس به گزارش' });
+  }
+});
+
+// V44: شبیه‌ساز مصاحبه هوشمند ارزیاب اعتباربخشی (ویرایش ۵ وزارت بهداشت ویژه قلب و CCU)
+app.post('/api/accreditation/roleplay', async (req, res) => {
+  try {
+    if (!checkSecret(req)) return res.status(401).json({ ok: false, error: 'توکن دسترسی نامعتبر است.' });
+    const {
+      action = 'start',
+      level = 'national',
+      axisTitle = 'ایمنی بیمار و اهداف IPSG',
+      scenario = '',
+      nurseAnswer = '',
+      clientGeminiKeys = []
+    } = req.body || {};
+
+    const geminiKeys = getGeminiKeys(Array.isArray(clientGeminiKeys) ? clientGeminiKeys : []);
+    if (!geminiKeys.length) {
+      return res.status(503).json({
+        ok: false,
+        error: 'کلید Gemini API روی سرور تنظیم نشده است. می‌توانید از بانک آزمون آفلاین استفاده کنید.'
+      });
+    }
+
+    const levelFa = level === 'internal'
+      ? 'ارزیابی درون‌بیمارستانی (سوپروایزر و کمیته بهبود کیفیت)'
+      : (level === 'provincial'
+        ? 'ارزیابی استانی (بازرس دانشگاه علوم پزشکی)'
+        : 'ارزیابی کشوری (ویرایش پنجم سنجه‌های اعتباربخشی وزارت بهداشت)');
+
+    const sysInstruction = [
+      'تو ارزیاب رسمی و دقیق اعتباربخشی بیمارستانی ایران (ویرایش پنجم وزارت بهداشت) متخصص بخش‌های قلب، CCU و Post-Cath هستی.',
+      'تمام پاسخ‌ها باید به فارسی رسمی، بالینی، دقیق و منطبق بر استانداردهای وزارت بهداشت و اهداف شش‌گانه IPSG باشد.',
+      'از بیان مطالب عمومی بی‌ربط پرهیز کن و دقیقاً روی شواهد عینی، مستندسازی پرونده، داروهای پرخطر قلبی و اقدامات پرستاری تمرکز کن.'
+    ].join(' ');
+
+    if (action === 'start') {
+      const startSchema = {
+        type: Type.OBJECT,
+        properties: {
+          inspectorPersona: { type: Type.STRING },
+          standardRef: { type: Type.STRING },
+          scenario: { type: Type.STRING }
+        },
+        required: ['inspectorPersona', 'standardRef', 'scenario']
+      };
+
+      const userText = `یک سناریوی واقعی و چالش‌برانگیز مصاحبه بالینی کنار تخت یا ایستگاه پرستاری بخش CCU/قلب طرح کن.
+سطح ارزیابی: ${levelFa}
+محور انتخاب‌شده: ${String(axisTitle || '').slice(0, 140)}
+سناریو باید ۲ تا ۳ جمله کوتاه، مشخص و عملی باشد و از پرستار یک پاسخ دقیق بالینی و مستند بخواهد.`;
+
+      const aiOut = await callGeminiFast({
+        keys: geminiKeys,
+        userText,
+        systemInstruction: sysInstruction,
+        jsonMode: true,
+        responseSchema: startSchema,
+        maxOutputTokens: 700
+      });
+      const parsed = parseLooseJSON(aiOut.text);
+      return res.json({
+        ok: true,
+        via: aiOut.provider,
+        data: {
+          inspectorPersona: String(parsed.inspectorPersona || levelFa).slice(0, 140),
+          standardRef: String(parsed.standardRef || 'اعتباربخشی ویرایش ۵ — بخش قلب').slice(0, 140),
+          scenario: String(parsed.scenario || '').slice(0, 1200)
+        }
+      });
+    }
+
+    const cleanAnswer = String(nurseAnswer || '').trim().slice(0, 2000);
+    if (cleanAnswer.length < 3) {
+      return res.status(400).json({ ok: false, error: 'پاسخ پرستار برای ارزیابی خیلی کوتاه است.' });
+    }
+
+    const evalSchema = {
+      type: Type.OBJECT,
+      properties: {
+        score: { type: Type.INTEGER },
+        verdict: { type: Type.STRING },
+        strengths: { type: Type.ARRAY, items: { type: Type.STRING } },
+        missingPoints: { type: Type.ARRAY, items: { type: Type.STRING } },
+        goldenAnswer: { type: Type.STRING },
+        followUpQuestion: { type: Type.STRING }
+      },
+      required: ['score', 'verdict', 'strengths', 'missingPoints', 'goldenAnswer', 'followUpQuestion']
+    };
+
+    const evalPrompt = `پاسخ پرستار بخش قلب را بر اساس سنجه اعتباربخشی ارزیابی کن و نمره ۰ تا ۱۰۰ بده.
+سطح ارزیابی: ${levelFa}
+محور: ${String(axisTitle || '').slice(0, 140)}
+سناریو و سؤال ارزیاب:
+${String(scenario || '').slice(0, 1000)}
+
+پاسخ پرستار:
+${cleanAnswer}
+
+در خروجی JSON:
+- score: عدد صحیح بین 0 تا 100
+- verdict: یک عنوان کوتاه فارسی (مثلاً «منطبق و مسلط»، «نیازمند تکمیل جزئی»، یا «عدم انطباق مهم»)
+- strengths: حداکثر ۳ مورد از نکات درست پاسخ پرستار
+- missingPoints: حداکثر ۳ مورد کلیدی که پرستار فراموش کرده یا باید اصلاح کند
+- goldenAnswer: پاسخ طلایی، مختصر و رسمی آماده بیان در حضور ارزیاب (۲ تا ۴ جمله)
+- followUpQuestion: یک سؤال پیگیری کوتاه بعدی از همین پرونده یا محور برای ادامه مصاحبه`;
+
+    const aiOut = await callGeminiFast({
+      keys: geminiKeys,
+      userText: evalPrompt,
+      systemInstruction: sysInstruction,
+      jsonMode: true,
+      responseSchema: evalSchema,
+      maxOutputTokens: 1200
+    });
+    const parsed = parseLooseJSON(aiOut.text);
+    const numScore = Math.max(0, Math.min(100, Math.round(Number(parsed.score) || 0)));
+
+    return res.json({
+      ok: true,
+      via: aiOut.provider,
+      data: {
+        score: numScore,
+        verdict: String(parsed.verdict || (numScore >= 75 ? 'منطبق' : 'نیازمند اصلاح')).slice(0, 120),
+        strengths: Array.isArray(parsed.strengths) ? parsed.strengths.slice(0, 4).map(s => String(s).slice(0, 260)) : [],
+        missingPoints: Array.isArray(parsed.missingPoints) ? parsed.missingPoints.slice(0, 4).map(s => String(s).slice(0, 260)) : [],
+        goldenAnswer: String(parsed.goldenAnswer || '').slice(0, 1200),
+        followUpQuestion: String(parsed.followUpQuestion || '').slice(0, 600)
+      }
+    });
+  } catch (err) {
+    return res.status(502).json({
+      ok: false,
+      error: (err && err.message) ? err.message : 'خطا در ارتباط با ارزیاب هوشمند Gemini AI'
+    });
   }
 });
 

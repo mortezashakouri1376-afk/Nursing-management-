@@ -75,6 +75,64 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAccreditationState(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'activeLevel', 'checklistStatus', 'checklistNotes',
+          'weakQuestionIds', 'bookmarkedPolicyIds', 'simStats',
+          'lastAuditDate', 'readinessPct', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'activeLevel', 'checklistStatus', 'checklistNotes',
+          'weakQuestionIds', 'bookmarkedPolicyIds', 'simStats',
+          'lastAuditDate', 'readinessPct', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.activeLevel in ['all', 'internal', 'provincial', 'national']
+        && data.checklistStatus is map
+        && data.checklistNotes is map
+        && isBoundedList(data.weakQuestionIds, 80)
+        && isBoundedList(data.bookmarkedPolicyIds, 120)
+        && data.simStats is map
+        && isStr(data.lastAuditDate, 0, 40)
+        && data.readinessPct is number && data.readinessPct >= 0 && data.readinessPct <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomHospitalPolicy(data, userId, policyId) {
+      return data.keys().hasAll([
+          'uid', 'policyId', 'code', 'titleFa', 'axisId', 'levels',
+          'keywords', 'oneLiner', 'threeActions', 'evidenceChecked',
+          'fullProtocol', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'policyId', 'code', 'titleFa', 'axisId', 'levels',
+          'keywords', 'oneLiner', 'threeActions', 'evidenceChecked',
+          'fullProtocol', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.policyId == policyId
+        && isValidId(data.uid)
+        && isValidId(data.policyId)
+        && isStr(data.code, 1, 40)
+        && isStr(data.titleFa, 2, 200)
+        && data.axisId in [
+          'clinical_care', 'patient_safety_ipsg', 'meds_equipment',
+          'infection_control', 'patient_rights', 'management_leadership'
+        ]
+        && data.levels is list && data.levels.size() >= 1 && data.levels.size() <= 3 && data.levels[0] is string
+        && isBoundedList(data.keywords, 20)
+        && isStr(data.oneLiner, 2, 600)
+        && isBoundedList(data.threeActions, 6)
+        && isStr(data.evidenceChecked, 0, 500)
+        && isStr(data.fullProtocol, 0, 4000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidNursePrivateSettings(data, userId) {
       return data.keys().hasAll(['uid', 'theme', 'fontScale', 'motionMode', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
@@ -402,6 +460,52 @@ service cloud.firestore {
           'ipsgGoal', 'summary', 'correctiveAction', 'status', 'updatedAt'
         ]);
       allow delete: if isOwner(userId) && isValidId(userId) && isValidId(errorId) && existing().status != 'closed';
+    }
+
+    match /users/{userId}/accreditation/state {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidAccreditationState(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidAccreditationState(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'activeLevel', 'checklistStatus', 'checklistNotes',
+          'weakQuestionIds', 'bookmarkedPolicyIds', 'simStats',
+          'lastAuditDate', 'readinessPct', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    match /users/{userId}/customPolicies/{policyId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(policyId);
+      allow list: if isOwner(userId) && isValidId(userId);
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(policyId)
+        && isValidCustomHospitalPolicy(incoming(), userId, policyId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(policyId)
+        && isValidCustomHospitalPolicy(incoming(), userId, policyId)
+        && incoming().uid == existing().uid
+        && incoming().policyId == existing().policyId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'code', 'titleFa', 'axisId', 'levels', 'keywords',
+          'oneLiner', 'threeActions', 'evidenceChecked', 'fullProtocol', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidId(policyId);
     }
 
     // ------------------------------------------------------------------------

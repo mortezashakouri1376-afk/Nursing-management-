@@ -542,6 +542,117 @@
         }
       },
       "required": ["alertId", "wardId", "authorUid", "authorName", "title", "body", "severity", "pinned", "status", "createdAt", "updatedAt"]
+    },
+    "AccreditationState": {
+      "title": "Private Nurse Accreditation Readiness & Weak-Point State",
+      "description": "Owner-only synced accreditation checklist statuses, corrective notes, weak simulator question IDs, bookmarked policies, and readiness score.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "activeLevel": {
+          "type": "string",
+          "maxLength": 24,
+          "enum": ["all", "internal", "provincial", "national"]
+        },
+        "checklistStatus": {
+          "type": "object"
+        },
+        "checklistNotes": {
+          "type": "object"
+        },
+        "weakQuestionIds": {
+          "type": "array"
+        },
+        "bookmarkedPolicyIds": {
+          "type": "array"
+        },
+        "simStats": {
+          "type": "object"
+        },
+        "lastAuditDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "readinessPct": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "activeLevel", "checklistStatus", "checklistNotes", "weakQuestionIds", "bookmarkedPolicyIds", "simStats", "lastAuditDate", "readinessPct", "createdAt", "updatedAt"]
+    },
+    "CustomHospitalPolicy": {
+      "title": "Private Custom Hospital Accreditation Policy",
+      "description": "Owner-only custom hospital-specific cardiac policy or SOP with 30-second golden summary.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "policyId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "titleFa": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "axisId": {
+          "type": "string",
+          "maxLength": 40,
+          "enum": ["clinical_care", "patient_safety_ipsg", "meds_equipment", "infection_control", "patient_rights", "management_leadership"]
+        },
+        "levels": {
+          "type": "array"
+        },
+        "keywords": {
+          "type": "array"
+        },
+        "oneLiner": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 600
+        },
+        "threeActions": {
+          "type": "array"
+        },
+        "evidenceChecked": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "fullProtocol": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "policyId", "code", "titleFa", "axisId", "levels", "keywords", "oneLiner", "threeActions", "evidenceChecked", "fullProtocol", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -564,6 +675,14 @@
     "/users/{userId}/errors/{errorId}": {
       "schema": { "$ref": "#/entities/HospitalErrorReport" },
       "description": "Owner-only confidential NCC MERP, Never Events, and IPSG error archive."
+    },
+    "/users/{userId}/accreditation/state": {
+      "schema": { "$ref": "#/entities/AccreditationState" },
+      "description": "Owner-only synced accreditation checklist state, notes, weak-point IDs, and bookmarks."
+    },
+    "/users/{userId}/customPolicies/{policyId}": {
+      "schema": { "$ref": "#/entities/CustomHospitalPolicy" },
+      "description": "Owner-only custom hospital accreditation policies and SOPs."
     },
     "/wardCodes/{joinCode}": {
       "schema": { "$ref": "#/entities/WardJoinCode" },
