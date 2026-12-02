@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cardiac-ward-v45-0';
+const CACHE_NAME = 'cardiac-ward-v46-0';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -25,6 +25,9 @@ const CORE_ASSETS = [
   './lib/v45-three-core.js',
   './lib/v45-code99-pump.js',
   './lib/v45-3d-labs.js',
+  './lib/v46-specialties-styles.css',
+  './lib/v46-specialties-config.js',
+  './lib/v46-workspaces.js',
   './vendor/three/three.module.js',
   './vendor/three/three.core.js',
   './vendor/three/OrbitControls.js',

@@ -423,7 +423,7 @@ function getHealthPayload() {
   return {
     ok: true,
     status: 'running',
-    version: 'v45',
+    version: 'v46',
     geminiConfigured: getGeminiKeys().length > 0,
     tavilyConfigured: getTavilyKeys().length > 0,
     exaConfigured: getExaKeys().length > 0,
@@ -433,7 +433,8 @@ function getHealthPayload() {
       'serial-ecg', 'ccu-command-center', 'drug-safety-shield', 'qr-handover',
       'gemini-chatbot', 'gemini-live-voice', 'fluent-motion', 'bento-home-redesign',
       'threejs-3d-heart-v2', 'google-search-grounding', 'firebase-cloud-sync',
-      'accreditation-simulator', 'code99-acls', 'smart-ccu-pump', 'ccu-3d-twin', 'lung-3d-ventilator'
+      'accreditation-simulator', 'code99-acls', 'smart-ccu-pump', 'ccu-3d-twin-30beds',
+      'lung-3d-ventilator', 'multi-specialty-hub'
     ]
   };
 }
@@ -465,6 +466,9 @@ const PUBLIC_FILES = {
   '/lib/v45-three-core.js': { file: path.join('lib', 'v45-three-core.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
   '/lib/v45-code99-pump.js': { file: path.join('lib', 'v45-code99-pump.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
   '/lib/v45-3d-labs.js': { file: path.join('lib', 'v45-3d-labs.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
+  '/lib/v46-specialties-styles.css': { file: path.join('lib', 'v46-specialties-styles.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
+  '/lib/v46-specialties-config.js': { file: path.join('lib', 'v46-specialties-config.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
+  '/lib/v46-workspaces.js': { file: path.join('lib', 'v46-workspaces.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
   '/vendor/three/three.module.js': { file: path.join('vendor', 'three', 'three.module.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
   '/vendor/three/three.core.js': { file: path.join('vendor', 'three', 'three.core.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
   '/vendor/three/OrbitControls.js': { file: path.join('vendor', 'three', 'OrbitControls.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
