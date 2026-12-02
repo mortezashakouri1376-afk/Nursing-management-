@@ -133,6 +133,32 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSpecialtyWorkspaceState(data, userId, specialtyId) {
+      return data.keys().hasAll([
+          'uid', 'specialtyId', 'bedCount', 'wardBeds',
+          'handoverNote', 'workspaceData', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'specialtyId', 'bedCount', 'wardBeds',
+          'handoverNote', 'workspaceData', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.specialtyId == specialtyId
+        && isValidId(data.uid)
+        && data.specialtyId in [
+          'cardio', 'icu', 'er', 'medsurg', 'peds',
+          'or', 'obgyn', 'dialysis', 'oncology', 'neuro',
+          'ortho', 'psych', 'infectious'
+        ]
+        && data.bedCount is number && data.bedCount >= 1 && data.bedCount <= 30
+        && isBoundedList(data.wardBeds, 30)
+        && isStr(data.handoverNote, 0, 4000)
+        && data.workspaceData is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidNursePrivateSettings(data, userId) {
       return data.keys().hasAll(['uid', 'theme', 'fontScale', 'motionMode', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
@@ -506,6 +532,29 @@ service cloud.firestore {
           'oneLiner', 'threeActions', 'evidenceChecked', 'fullProtocol', 'updatedAt'
         ]);
       allow delete: if isOwner(userId) && isValidId(userId) && isValidId(policyId);
+    }
+
+    match /users/{userId}/specialtyStates/{specialtyId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(specialtyId);
+      allow list: if isOwner(userId) && isValidId(userId);
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(specialtyId)
+        && isValidSpecialtyWorkspaceState(incoming(), userId, specialtyId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(specialtyId)
+        && isValidSpecialtyWorkspaceState(incoming(), userId, specialtyId)
+        && incoming().uid == existing().uid
+        && incoming().specialtyId == existing().specialtyId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'bedCount', 'wardBeds', 'handoverNote', 'workspaceData', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidId(specialtyId);
     }
 
     // ------------------------------------------------------------------------

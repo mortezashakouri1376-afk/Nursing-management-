@@ -653,6 +653,46 @@
         }
       },
       "required": ["uid", "policyId", "code", "titleFa", "axisId", "levels", "keywords", "oneLiner", "threeActions", "evidenceChecked", "fullProtocol", "createdAt", "updatedAt"]
+    },
+    "SpecialtyWorkspaceState": {
+      "title": "SpecialtyWorkspaceState",
+      "description": "Owner-only isolated state, bed configuration (1-30), shift handover note, and structured workspace data for each of the 13 nursing specialties.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "specialtyId": {
+          "type": "string",
+          "maxLength": 32,
+          "enum": ["cardio", "icu", "er", "medsurg", "peds", "or", "obgyn", "dialysis", "oncology", "neuro", "ortho", "psych", "infectious"]
+        },
+        "bedCount": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "wardBeds": {
+          "type": "array"
+        },
+        "handoverNote": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "workspaceData": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "specialtyId", "bedCount", "wardBeds", "handoverNote", "workspaceData", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -683,6 +723,10 @@
     "/users/{userId}/customPolicies/{policyId}": {
       "schema": { "$ref": "#/entities/CustomHospitalPolicy" },
       "description": "Owner-only custom hospital accreditation policies and SOPs."
+    },
+    "/users/{userId}/specialtyStates/{specialtyId}": {
+      "schema": { "$ref": "#/entities/SpecialtyWorkspaceState" },
+      "description": "Owner-only per-specialty ward beds (1-30), handover notes, and bespoke workspace tools state across all 13 nursing specialties."
     },
     "/wardCodes/{joinCode}": {
       "schema": { "$ref": "#/entities/WardJoinCode" },

@@ -47,6 +47,14 @@
 :root[data-v46-specialty="medsurg"] { --v41-accent: #0284c7; --v41-accent-2: #38bdf8; --v41-accent-soft: rgba(2, 132, 199, 0.18); --v41-border-strong: rgba(56, 189, 248, 0.42); }
 :root[data-v46-specialty="peds"] { --v41-accent: #7c3aed; --v41-accent-2: #a78bfa; --v41-accent-soft: rgba(124, 58, 237, 0.18); --v41-border-strong: rgba(167, 139, 250, 0.45); }
 :root[data-v46-specialty="cardio"] { --v41-accent: #e11d48; --v41-accent-2: #fb7185; --v41-accent-soft: rgba(225, 29, 72, 0.18); --v41-border-strong: rgba(251, 113, 133, 0.42); }
+:root[data-v46-specialty="or"] { --v41-accent: #059669; --v41-accent-2: #34d399; --v41-accent-soft: rgba(5, 150, 105, 0.18); --v41-border-strong: rgba(52, 211, 153, 0.45); }
+:root[data-v46-specialty="obgyn"] { --v41-accent: #db2777; --v41-accent-2: #f472b6; --v41-accent-soft: rgba(219, 39, 119, 0.18); --v41-border-strong: rgba(244, 114, 182, 0.45); }
+:root[data-v46-specialty="dialysis"] { --v41-accent: #0891b2; --v41-accent-2: #22d3ee; --v41-accent-soft: rgba(8, 145, 178, 0.18); --v41-border-strong: rgba(34, 211, 238, 0.45); }
+:root[data-v46-specialty="oncology"] { --v41-accent: #9333ea; --v41-accent-2: #c084fc; --v41-accent-soft: rgba(147, 51, 234, 0.18); --v41-border-strong: rgba(192, 132, 252, 0.45); }
+:root[data-v46-specialty="neuro"] { --v41-accent: #2563eb; --v41-accent-2: #60a5fa; --v41-accent-soft: rgba(37, 99, 235, 0.18); --v41-border-strong: rgba(96, 165, 250, 0.45); }
+:root[data-v46-specialty="ortho"] { --v41-accent: #b45309; --v41-accent-2: #f59e0b; --v41-accent-soft: rgba(180, 83, 9, 0.18); --v41-border-strong: rgba(245, 158, 11, 0.45); }
+:root[data-v46-specialty="psych"] { --v41-accent: #4d7c0f; --v41-accent-2: #84cc16; --v41-accent-soft: rgba(77, 124, 15, 0.18); --v41-border-strong: rgba(132, 204, 22, 0.45); }
+:root[data-v46-specialty="infectious"] { --v41-accent: #b91c1c; --v41-accent-2: #f87171; --v41-accent-soft: rgba(185, 28, 28, 0.18); --v41-border-strong: rgba(248, 113, 113, 0.45); }
 
 /* Bottom Dock active pill & Hero Primary CTA match active specialty accent */
 #v41DockIndicator {
@@ -85,6 +93,12 @@ body.v46-launcher-active #v45HomePulseBg {
 body.v46-launcher-active #v8FabMain,
 body.v46-launcher-active #v9-fab {
   display: none !important;
+}
+
+/* Preserve legacy floating buttons without overlapping the bottom thumb dock */
+body:not(.v46-launcher-active) #v8FabMain,
+body:not(.v46-launcher-active) #v9-fab {
+  bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important;
 }
 
 /* Compact Top-Header Specialty Switcher Button */

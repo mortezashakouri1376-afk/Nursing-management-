@@ -423,7 +423,7 @@ function getHealthPayload() {
   return {
     ok: true,
     status: 'running',
-    version: 'v46',
+    version: 'v47',
     geminiConfigured: getGeminiKeys().length > 0,
     tavilyConfigured: getTavilyKeys().length > 0,
     exaConfigured: getExaKeys().length > 0,
@@ -469,6 +469,7 @@ const PUBLIC_FILES = {
   '/lib/v46-specialties-styles.css': { file: path.join('lib', 'v46-specialties-styles.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
   '/lib/v46-specialties-config.js': { file: path.join('lib', 'v46-specialties-config.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
   '/lib/v46-workspaces.js': { file: path.join('lib', 'v46-workspaces.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
+  '/lib/v47-extended-workspaces.js': { file: path.join('lib', 'v47-extended-workspaces.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
   '/vendor/three/three.module.js': { file: path.join('vendor', 'three', 'three.module.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
   '/vendor/three/three.core.js': { file: path.join('vendor', 'three', 'three.core.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
   '/vendor/three/OrbitControls.js': { file: path.join('vendor', 'three', 'OrbitControls.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
