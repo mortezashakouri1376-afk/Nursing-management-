@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cardiac-ward-v48-0';
+const CACHE_NAME = 'cardiac-ward-v51-1';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -79,6 +79,30 @@ async function matchFromCache(req, fallbackIndex) {
   return undefined;
 }
 
+async function networkFirstWithTimeout(req, fallbackIndex, timeoutMs) {
+  const cachedPromise = matchFromCache(req, fallbackIndex);
+  const netPromise = fetch(req)
+    .then((res) => {
+      if (res && res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+      }
+      return res;
+    })
+    .catch(() => null);
+
+  const timeoutPromise = new Promise((resolve) => setTimeout(() => resolve(null), timeoutMs));
+  const raced = await Promise.race([netPromise, timeoutPromise]);
+  if (raced) return raced;
+
+  const cached = await cachedPromise;
+  if (cached) return cached;
+
+  const lateNet = await netPromise;
+  if (lateNet) return lateNet;
+  return new Response('Offline', { status: 503, statusText: 'Offline' });
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -113,25 +137,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first for HTML pages, navigation, manifest, and /lib/ modules so TWA & GitHub Pages updates arrive immediately
+  // Network-first with 3s timeout race for HTML, manifest, config, and /lib/ modules so flaky H+/offline boots immediately from cache
   if (
     req.mode === 'navigate' ||
     url.pathname.endsWith('.html') ||
     url.pathname.endsWith('/') ||
     url.pathname.endsWith('/manifest.json') ||
+    url.pathname.endsWith('/firebase-applet-config.json') ||
     /\/lib\//.test(url.pathname)
   ) {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => matchFromCache(req, req.mode === 'navigate'))
-    );
+    event.respondWith(networkFirstWithTimeout(req, req.mode === 'navigate', 3000));
     return;
   }
 

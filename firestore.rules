@@ -39,12 +39,24 @@ service cloud.firestore {
       return code is string && code.size() >= 6 && code.size() <= 12 && code.matches('^[A-Z0-9\\-]+$');
     }
 
+    function isValidSpecialtyId(specId) {
+      return specId in [
+        'cardio', 'icu', 'er', 'medsurg', 'peds',
+        'or', 'obgyn', 'dialysis', 'oncology', 'neuro',
+        'ortho', 'psych', 'infectious'
+      ];
+    }
+
     function isStr(val, minLen, maxLen) {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
 
     function isBoundedList(val, maxLen) {
       return val is list && val.size() <= maxLen && (val.size() == 0 || val[0] is map || val[0] is string);
+    }
+
+    function isBoundedMap(val, maxKeys) {
+      return val is map && val.size() <= maxKeys;
     }
 
     function isWardMember(wardId) {
@@ -71,6 +83,103 @@ service cloud.firestore {
         && isStr(data.wardName, 0, 120)
         && isStr(data.activeWardId, 0, 128)
         && data.autoSync is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNursePrivateSettings(data, userId) {
+      return data.keys().hasAll(['uid', 'theme', 'fontScale', 'motionMode', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'theme', 'fontScale', 'motionMode',
+          'activeSpecialtyId', 'pinnedSpecialtyId',
+          'hisCodes', 'customMeds', 'doctors', 'emergencyDials', 'staffContacts',
+          'fluentPrefs', 'hwPrefs', 'nurseProfile', 'reportDraft',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.theme in ['clinical-night', 'pearl-light', 'cardiac-emerald', 'oled-night']
+        && data.fontScale is number && data.fontScale >= 0.8 && data.fontScale <= 1.5
+        && data.motionMode in ['full', 'balanced', 'low']
+        && (!('activeSpecialtyId' in data) || isValidSpecialtyId(data.activeSpecialtyId))
+        && (!('pinnedSpecialtyId' in data) || data.pinnedSpecialtyId == '' || isValidSpecialtyId(data.pinnedSpecialtyId))
+        && (!('hisCodes' in data) || isBoundedList(data.hisCodes, 150))
+        && (!('customMeds' in data) || isBoundedList(data.customMeds, 120))
+        && (!('doctors' in data) || isBoundedList(data.doctors, 100))
+        && (!('emergencyDials' in data) || isBoundedList(data.emergencyDials, 50))
+        && (!('staffContacts' in data) || isBoundedList(data.staffContacts, 100))
+        && (!('fluentPrefs' in data) || isBoundedMap(data.fluentPrefs, 25))
+        && (!('hwPrefs' in data) || isBoundedMap(data.hwPrefs, 30))
+        && (!('nurseProfile' in data) || isBoundedMap(data.nurseProfile, 25))
+        && (!('reportDraft' in data) || isBoundedMap(data.reportDraft, 80))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNursePersonalLibrary(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'hisCodes', 'customMeds', 'doctors',
+          'staffContacts', 'emergencyDials', 'customProcItems',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'hisCodes', 'customMeds', 'doctors',
+          'staffContacts', 'emergencyDials', 'customProcItems',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isBoundedList(data.hisCodes, 150)
+        && isBoundedList(data.customMeds, 120)
+        && isBoundedList(data.doctors, 100)
+        && isBoundedList(data.staffContacts, 100)
+        && isBoundedList(data.emergencyDials, 50)
+        && isBoundedMap(data.customProcItems, 80)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNurseAiArchive(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'interpretHistory', 'chatHistory', 'chatPrefs',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'interpretHistory', 'chatHistory', 'chatPrefs',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isBoundedList(data.interpretHistory, 40)
+        && isBoundedList(data.chatHistory, 50)
+        && isBoundedMap(data.chatPrefs, 30)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNurseClinicalToolsState(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'code99History', 'procCheckedState', 'pendingProcs',
+          'attachedCalcs', 'ccuBeds', 'studio3dStates',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'code99History', 'procCheckedState', 'pendingProcs',
+          'attachedCalcs', 'ccuBeds', 'studio3dStates',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isBoundedList(data.code99History, 20)
+        && isBoundedMap(data.procCheckedState, 120)
+        && isBoundedList(data.pendingProcs, 30)
+        && isBoundedList(data.attachedCalcs, 30)
+        && isBoundedList(data.ccuBeds, 30)
+        && isBoundedMap(data.studio3dStates, 60)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -140,43 +249,18 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'uid', 'specialtyId', 'bedCount', 'wardBeds',
-          'handoverNote', 'workspaceData', 'createdAt', 'updatedAt'
+          'handoverNote', 'shiftTasks', 'workspaceData', 'createdAt', 'updatedAt'
         ])
         && data.uid == request.auth.uid
         && data.uid == userId
         && data.specialtyId == specialtyId
         && isValidId(data.uid)
-        && data.specialtyId in [
-          'cardio', 'icu', 'er', 'medsurg', 'peds',
-          'or', 'obgyn', 'dialysis', 'oncology', 'neuro',
-          'ortho', 'psych', 'infectious'
-        ]
+        && isValidSpecialtyId(data.specialtyId)
         && data.bedCount is number && data.bedCount >= 1 && data.bedCount <= 30
         && isBoundedList(data.wardBeds, 30)
         && isStr(data.handoverNote, 0, 4000)
-        && data.workspaceData is map
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidNursePrivateSettings(data, userId) {
-      return data.keys().hasAll(['uid', 'theme', 'fontScale', 'motionMode', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly([
-          'uid', 'theme', 'fontScale', 'motionMode',
-          'hisCodes', 'customMeds', 'doctors', 'emergencyDials', 'staffContacts',
-          'createdAt', 'updatedAt'
-        ])
-        && data.uid == request.auth.uid
-        && data.uid == userId
-        && isValidId(data.uid)
-        && data.theme in ['clinical-night', 'pearl-light', 'cardiac-emerald', 'oled-night']
-        && data.fontScale is number && data.fontScale >= 0.8 && data.fontScale <= 1.5
-        && data.motionMode in ['full', 'balanced', 'low']
-        && (!('hisCodes' in data) || isBoundedList(data.hisCodes, 120))
-        && (!('customMeds' in data) || isBoundedList(data.customMeds, 100))
-        && (!('doctors' in data) || isBoundedList(data.doctors, 80))
-        && (!('emergencyDials' in data) || isBoundedList(data.emergencyDials, 40))
-        && (!('staffContacts' in data) || isBoundedList(data.staffContacts, 80))
+        && (!('shiftTasks' in data) || isBoundedList(data.shiftTasks, 40))
+        && isBoundedMap(data.workspaceData, 60)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -407,8 +491,73 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'theme', 'fontScale', 'motionMode',
+          'activeSpecialtyId', 'pinnedSpecialtyId',
           'hisCodes', 'customMeds', 'doctors', 'emergencyDials', 'staffContacts',
+          'fluentPrefs', 'hwPrefs', 'nurseProfile', 'reportDraft',
           'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    match /users/{userId}/private/library {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidNursePersonalLibrary(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidNursePersonalLibrary(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'hisCodes', 'customMeds', 'doctors',
+          'staffContacts', 'emergencyDials', 'customProcItems',
+          'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    match /users/{userId}/private/aiArchive {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidNurseAiArchive(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidNurseAiArchive(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'interpretHistory', 'chatHistory', 'chatPrefs', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    match /users/{userId}/private/clinicalTools {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidNurseClinicalToolsState(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidNurseClinicalToolsState(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'code99History', 'procCheckedState', 'pendingProcs',
+          'attachedCalcs', 'ccuBeds', 'studio3dStates', 'updatedAt'
         ]);
       allow delete: if isOwner(userId) && isValidId(userId);
     }
@@ -552,13 +701,13 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'bedCount', 'wardBeds', 'handoverNote', 'workspaceData', 'updatedAt'
+          'bedCount', 'wardBeds', 'handoverNote', 'shiftTasks', 'workspaceData', 'updatedAt'
         ]);
       allow delete: if isOwner(userId) && isValidId(userId) && isValidId(specialtyId);
     }
 
     // ------------------------------------------------------------------------
-    // 2. Non-Enumerable Ward Join Code Registry
+    // 2. Legacy Non-Enumerable Ward Join Code Registry (Hardened)
     // ------------------------------------------------------------------------
     match /wardCodes/{joinCode} {
       allow get: if isVerifiedUser() && isValidJoinCode(joinCode);
@@ -574,7 +723,7 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------------
-    // 3. Shared CCU Ward Rooms (Master Gate Subcollection Membership)
+    // 3. Legacy Shared CCU Ward Rooms (Hardened Subcollection Membership)
     // ------------------------------------------------------------------------
     match /wards/{wardId} {
       allow get: if isValidId(wardId) && isWardMember(wardId);

@@ -17,14 +17,128 @@ app.use((req, res, next) => {
 
 const GEMINI_FREE_MODELS = [
   'gemini-4-hydrogen',
-  'gemini-3.5-flash',
-  'gemini-3.1-flash-lite',
-  'gemini-3.5-flash-lite',
-  'gemini-3-flash-preview',
-  'gemini-2.5-flash',
-  'gemini-3.8-flash',
-  'gemini-3.6-flash'
+  'gemini-3.1-flash-lite'
 ];
+
+const SPECIALTY_PROFILES = {
+  cardio: {
+    id: 'cardio',
+    nameFa: 'قلب و آنژیوگرافی (CCU / Post-Cath)',
+    enDomain: 'cardiology CCU acute coronary syndrome',
+    guidelines: 'AHA/ESC/ACC',
+    focusFa: 'پایش ریتم و نوار قلب ۱۲ لید، سندرم حاد کرونری (STEMI/NSTEMI)، نارسایی قلبی، پمپ‌های وازواکتیو/آنتی‌آریتمی، تداخلات Y-Site و مراقبت قبل/بعد آنژیوگرافی و PCI',
+    searchHint: 'cardiology CCU nursing AHA ESC guideline'
+  },
+  icu: {
+    id: 'icu',
+    nameFa: 'مراقبت‌های ویژه (ICU)',
+    enDomain: 'critical care ICU mechanical ventilation',
+    guidelines: 'SCCM/ARDSNet/SSC',
+    focusFa: 'تنظیمات ونتیلاتور و ABG، تهویه محافظتی ریه (ARDSNet)، تیتر وازوپرسورها و اینوتروپ‌ها، سدیشن و دلیریوم (RASS/CAM-ICU) و باندل‌های VAP/CLABSI/CAUTI',
+    searchHint: 'ICU critical care nursing SCCM ARDSNet guideline'
+  },
+  er: {
+    id: 'er',
+    nameFa: 'اورژانس و تریاژ (ER)',
+    enDomain: 'emergency medicine triage resuscitation trauma',
+    guidelines: 'ATLS/ACLS/ESI',
+    focusFa: 'تریاژ ۵ سطحی ESI، احیای قلبی-ریوی (ACLS/Code Blue)، مدیریت تروما (ABCDE)، مسمومیت‌ها، شوک و سوختگی (قانون ۹ها و فرمول پارکلند)',
+    searchHint: 'emergency nursing ESI triage ATLS ACLS guideline'
+  },
+  medsurg: {
+    id: 'medsurg',
+    nameFa: 'داخلی و جراحی (Med-Surg)',
+    enDomain: 'medical surgical nursing inpatient care',
+    guidelines: 'WHO/WOCN/ADA',
+    focusFa: 'تعادل مایعات و الکترولیت‌ها (I&O)، مراقبت زخم و درن، پیشگیری از زخم فشاری (Braden) و سقوط (Morse)، ایمنی قبل/بعد جراحی و کنترل قند خون (انسولین)',
+    searchHint: 'medical surgical nursing clinical guideline'
+  },
+  peds: {
+    id: 'peds',
+    nameFa: 'اطفال و نوزادان (Pediatrics / NICU)',
+    enDomain: 'pediatrics NICU neonatal nursing',
+    guidelines: 'AAP/NRP/PALS',
+    focusFa: 'دوزبندی دقیق مبتنی بر وزن (mg/kg)، علائم حیاتی متناسب با سن، فتوتراپی و بیلی‌روبین نوزادان، دیسترس تنفسی اطفال و ارزیابی درد (FLACC/NIPS)',
+    searchHint: 'pediatric NICU nursing AAP PALS NRP guideline'
+  },
+  or: {
+    id: 'or',
+    nameFa: 'اتاق عمل و ریکاوری (OR / PACU)',
+    enDomain: 'perioperative operating room PACU nursing',
+    guidelines: 'WHO Surgical Safety/AORN/ASA',
+    focusFa: 'چک‌لیست ایمنی جراحی WHO، شمارش گاز و ابزار، استریلیتی و تایمر تورنیکت، پایش راه هوایی و بیهوشی، و معیار ترخیص Aldrete در PACU',
+    searchHint: 'perioperative OR PACU nursing AORN WHO guideline'
+  },
+  obgyn: {
+    id: 'obgyn',
+    nameFa: 'زنان، زایمان و مامایی (OB/GYN)',
+    enDomain: 'obstetrics gynecology labor delivery nursing',
+    guidelines: 'ACOG/FIGO/WHO Maternal',
+    focusFa: 'پایش قلب جنین (CTG)، امتیاز آپگار و بیشاپ، مدیریت خونریزی پس از زایمان (PPH/QBL)، پره‌اکلامپسی/سولفات منیزیم و مراقبت مادر و نوزاد',
+    searchHint: 'obstetric maternity nursing ACOG FIGO PPH guideline'
+  },
+  dialysis: {
+    id: 'dialysis',
+    nameFa: 'همودیالیز و نفرولوژی',
+    enDomain: 'hemodialysis nephrology renal nursing',
+    guidelines: 'KDIGO/KDOQI',
+    focusFa: 'تعیین نرخ اولترافیلتراسیون (UF) و وزن خشک، کفایت دیالیز (URR/Kt/V)، پایش فیستول/گرافت AV و کاتتر، هپارینیزاسیون و مدیریت افت فشار حین دیالیز (IDH)',
+    searchHint: 'hemodialysis nephrology nursing KDIGO KDOQI guideline'
+  },
+  oncology: {
+    id: 'oncology',
+    nameFa: 'انکولوژی و شیمی‌درمانی',
+    enDomain: 'oncology chemotherapy hematology nursing',
+    guidelines: 'NCCN/ONS/ASCO',
+    focusFa: 'محاسبه BSA و دوز شیمی‌درمانی، کنترل نشت داروهای سایتوتوکسیک (Extravasation) و پادزهرها، نوتروپنی و تب نوتروپنیک (ANC)، ایمنی داروهای خطرناک و کنترل تهوع/درد',
+    searchHint: 'oncology chemotherapy nursing NCCN ONS guideline'
+  },
+  neuro: {
+    id: 'neuro',
+    nameFa: 'نورولوژی و استروک (Neuro / Stroke)',
+    enDomain: 'neurology stroke neurocritical nursing',
+    guidelines: 'AHA/ASA Stroke/NCS',
+    focusFa: 'ارزیابی NIHSS و GCS، زمان طلایی ترومبولیز (tPA/TNK) در استروک حاد، کنترل ICP و پرفیوژن مغزی، تشنج، غربالگری دیسفاژی و پایش مردمک‌ها',
+    searchHint: 'neurology stroke nursing AHA ASA NIHSS guideline'
+  },
+  ortho: {
+    id: 'ortho',
+    nameFa: 'ارتوپدی، تروما و سوختگی',
+    enDomain: 'orthopedic trauma burn nursing',
+    guidelines: 'ATLS/ABA/AAOS',
+    focusFa: 'پایش نوروواسکولار 6P و پیشگیری از سندرم کمپارتمان، مراقبت کشش و گچ، احیای مایع سوختگی (Parkland/TBSA)، پیشگیری از DVT و مدیریت درد و عفونت استخوانی',
+    searchHint: 'orthopedic trauma burn nursing compartment syndrome Parkland guideline'
+  },
+  psych: {
+    id: 'psych',
+    nameFa: 'روانپزشکی و سلامت روان',
+    enDomain: 'psychiatric mental health nursing',
+    guidelines: 'APA/NICE/WHO mhGAP',
+    focusFa: 'ارزیابی خطر خودآسیبی/خودکشی (SAD PERSONS)، آرام‌سازی کلامی و ایمنی محیطی، پایش عوارض داروهای روانپزشکی (EPS، سندرم سروتونین، NMS، لیتیوم) و حقوق بیمار',
+    searchHint: 'psychiatric mental health nursing APA NICE guideline'
+  },
+  infectious: {
+    id: 'infectious',
+    nameFa: 'عفونی و کنترل عفونت',
+    enDomain: 'infectious disease sepsis infection control nursing',
+    guidelines: 'IDSA/SSC Sepsis/CDC',
+    focusFa: 'باندل ۱ ساعته سپسیس (لاکتات، کشت خون، آنتی‌بیوتیک، مایع‌درمانی)، ایزولاسیون تنفسی/قطره‌ای/تماسی (PPE)، استواردشیپ آنتی‌بیوتیک و پیشگیری از عفونت‌های بیمارستانی',
+    searchHint: 'infectious disease sepsis nursing IDSA Surviving Sepsis CDC guideline'
+  }
+};
+
+function getSpecialtyProfile(specialtyId) {
+  const key = String(specialtyId || 'cardio').trim().toLowerCase();
+  return SPECIALTY_PROFILES[key] || SPECIALTY_PROFILES.cardio;
+}
+
+function buildSpecialtyContextBlock(specialtyId, specialtyContext) {
+  const sp = getSpecialtyProfile(specialtyId);
+  const parts = [`بخش فعال بیمارستانی: ${sp.nameFa} | گایدلاین‌های مرجع: ${sp.guidelines}`];
+  const cleanCtx = String(specialtyContext || '').trim();
+  if (cleanCtx) parts.push(`داده‌های زنده بخش فعال:\n${cleanCtx.slice(0, 1400)}`);
+  return parts.join('\n');
+}
 
 const TRUSTED_APP_HOSTS = [
   'mortezashakouri1376-afk.github.io',
@@ -118,9 +232,12 @@ function splitKeys(...rawVals) {
   return out;
 }
 
-const getGeminiKeys = (extra = []) => splitKeys(process.env.GEMINI_API_KEYS, process.env.GEMINI_API_KEY, process.env.API_KEY, ...extra);
-const getTavilyKeys = (extra = '') => splitKeys(process.env.TAVILY_API_KEYS, process.env.TAVILY_API_KEY, extra);
-const getExaKeys    = (extra = '') => splitKeys(process.env.EXA_API_KEYS, process.env.EXA_API_KEY, extra);
+const getGeminiKeys   = (extra = []) => splitKeys(process.env.GEMINI_API_KEYS, process.env.GEMINI_API_KEY, process.env.API_KEY, ...extra);
+const getTavilyKeys   = (extra = '') => splitKeys(process.env.TAVILY_API_KEYS, process.env.TAVILY_API_KEY, extra);
+const getExaKeys      = (extra = '') => splitKeys(process.env.EXA_API_KEYS, process.env.EXA_API_KEY, extra);
+const getSerperKeys   = (extra = '') => splitKeys(process.env.SERPER_API_KEYS, process.env.SERPER_API_KEY, extra);
+const getParallelKeys = (extra = '') => splitKeys(process.env.PARALLEL_API_KEYS, process.env.PARALLEL_API_KEY, extra);
+const getNcbiKeys     = (extra = '') => splitKeys(process.env.NCBI_API_KEYS, process.env.NCBI_API_KEY, extra);
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = 18000) {
   const ctrl = new AbortController();
@@ -146,35 +263,283 @@ function parseLooseJSON(rawText) {
   throw new Error('خروجی ساختاریافته JSON از هوش مصنوعی معتبر نبود.');
 }
 
-async function fastLiveSearch(query, tavilyKeys, exaKeys, maxResults = 4) {
+const FA_CLINICAL_TERMS = [
+  [/هایپرکالمی|پتاسیم بالا/gi, 'hyperkalemia'],
+  [/هیپوکالمی|پتاسیم پایین/gi, 'hypokalemia'],
+  [/سکته قلبی|انفارکتوس/gi, 'myocardial infarction STEMI'],
+  [/نارسایی قلبی/gi, 'heart failure'],
+  [/آریتمی|فیبریلاسیون دهلیزی/gi, 'arrhythmia atrial fibrillation'],
+  [/تروپونین/gi, 'troponin ACS'],
+  [/آمیودارون/gi, 'amiodarone'],
+  [/هپارین/gi, 'heparin'],
+  [/انوکساپارین|کلگزان/gi, 'enoxaparin'],
+  [/نیتروگلیسیرین/gi, 'nitroglycerin'],
+  [/فوروزماید|لازیکس/gi, 'furosemide'],
+  [/نوراپی.?نفرین|نورآدرنالین/gi, 'norepinephrine'],
+  [/وانکومایسین/gi, 'vancomycin'],
+  [/انسولین/gi, 'insulin'],
+  [/تداخل|ناسازگاری/gi, 'drug interaction Y-site compatibility'],
+  [/سپسیس|عفونت خونی/gi, 'sepsis surviving sepsis'],
+  [/ونتیلاتور|تنفس مصنوعی/gi, 'mechanical ventilation ARDS'],
+  [/اسیدوز|آلکالوز/gi, 'acidosis alkalosis ABG'],
+  [/سکته مغزی|استروک/gi, 'acute ischemic stroke thrombolysis'],
+  [/دیالیز|همودیالیز/gi, 'hemodialysis ultrafiltration'],
+  [/فتوتراپی|زردی نوزاد|بیلی.?روبین/gi, 'neonatal hyperbilirubinemia phototherapy'],
+  [/شیمی.?درمانی|نوتروپنی|نشت دارو/gi, 'chemotherapy extravasation febrile neutropenia'],
+  [/پره‌?اکلامپسی|خونریزی پس از زایمان/gi, 'preeclampsia postpartum hemorrhage'],
+  [/سندرم کمپارتمان|سوختگی/gi, 'compartment syndrome burn resuscitation'],
+  [/زخم بستر|زخم فشاری/gi, 'pressure injury Braden'],
+  [/تورنیکه|اتاق عمل/gi, 'surgical tourniquet safety'],
+  [/دوز|انفوزیون|پمپ/gi, 'dosage infusion nursing guideline']
+];
+
+function buildPubmedSearchTerm(rawQuery, sp) {
+  const raw = String(rawQuery || '').trim();
+  const mapped = [];
+  for (const [rx, en] of FA_CLINICAL_TERMS) {
+    if (rx.test(raw)) mapped.push(en);
+  }
+  // Keep Latin medical/drug/lab tokens (e.g. STEMI, CrCl, QTc, K+, pH, heparin)
+  const latinTokens = (raw.match(/[A-Za-z][A-Za-z0-9\-+/]{1,28}/g) || [])
+    .filter(w => !/^(http|https|www|com|org|guideline|nursing|clinical|cardiology|ccu|acute|coronary|syndrome|aha|esc|sccm|aap|kdigo|nccn|idsa|atls|acls)$/i.test(w));
+  const primary = [...new Set([...mapped.slice(0, 3), ...latinTokens.slice(0, 4)])].join(' ').trim();
+  if (primary.length >= 3) {
+    return primary.slice(0, 180);
+  }
+  return (sp && sp.enDomain ? `${sp.enDomain.split(' ').slice(0, 2).join(' ')} guideline` : 'critical care nursing guideline').slice(0, 180);
+}
+
+async function runNcbiEsearch(term, key, retmax) {
+  const esParams = new URLSearchParams({
+    db: 'pubmed',
+    retmode: 'json',
+    sort: 'relevance',
+    retmax: String(retmax),
+    term,
+    tool: 'nursing_clinical_pwa'
+  });
+  if (key) esParams.set('api_key', key);
+  const esResp = await fetchWithTimeout(
+    `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?${esParams.toString()}`,
+    { method: 'GET', headers: { Accept: 'application/json' } },
+    4800
+  );
+  if (!esResp.ok) throw new Error('NCBI esearch ' + esResp.status);
+  const esData = await esResp.json();
+  return Array.isArray(esData?.esearchresult?.idlist) ? esData.esearchresult.idlist.slice(0, Number(retmax)) : [];
+}
+
+async function searchNcbiPubmed(query, ncbiKeys = [], maxResults = 4, sp = null) {
+  const term = buildPubmedSearchTerm(query, sp);
+  const key = Array.isArray(ncbiKeys) && ncbiKeys.length ? String(ncbiKeys[0] || '').trim() : '';
+  const retmax = Math.min(Math.max(Number(maxResults) || 4, 2), 8);
+
+  let usedTerm = term;
+  let idList = await runNcbiEsearch(term, key, retmax);
+  if (!idList.length) {
+    const tokens = term.split(/\s+/).filter(Boolean);
+    const broader = tokens.length > 2
+      ? tokens.slice(0, 2).join(' ')
+      : ((sp && sp.enDomain ? sp.enDomain.split(' ')[0] : 'nursing') + ' clinical guideline');
+    if (broader && broader !== term) {
+      usedTerm = broader;
+      idList = await runNcbiEsearch(broader, key, retmax);
+    }
+  }
+  if (!idList.length) throw new Error('NCBI empty');
+
+  const sumParams = new URLSearchParams({
+    db: 'pubmed',
+    retmode: 'json',
+    id: idList.join(','),
+    tool: 'nursing_clinical_pwa'
+  });
+  if (key) sumParams.set('api_key', key);
+
+  const sumResp = await fetchWithTimeout(
+    `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?${sumParams.toString()}`,
+    { method: 'GET', headers: { Accept: 'application/json' } },
+    4800
+  );
+  if (!sumResp.ok) throw new Error('NCBI esummary ' + sumResp.status);
+  const sumData = await sumResp.json();
+  const resultMap = sumData?.result || {};
+
+  const sources = [];
+  for (const pmid of idList) {
+    const cleanPmid = String(pmid || '').replace(/[^0-9]/g, '');
+    if (!cleanPmid) continue;
+    const item = resultMap[cleanPmid];
+    if (!item || typeof item !== 'object') continue;
+    const title = String(item.title || '').replace(/<\/?[^>]+>/g, '').trim() || `PubMed Article #${cleanPmid}`;
+    const journal = String(item.fulljournalname || item.source || 'PubMed').trim();
+    const pubDate = String(item.pubdate || '').trim();
+    const firstAuthor = Array.isArray(item.authors) && item.authors[0]?.name ? String(item.authors[0].name).trim() : '';
+    const pubTypes = Array.isArray(item.pubtype) ? item.pubtype.filter(Boolean).slice(0, 2).join(', ') : '';
+    const uri = `https://pubmed.ncbi.nlm.nih.gov/${cleanPmid}/`;
+    const snippetParts = [
+      journal + (pubDate ? ` (${pubDate})` : ''),
+      firstAuthor ? `Author: ${firstAuthor}` : '',
+      pubTypes ? `[${pubTypes}]` : '',
+      `PMID: ${cleanPmid}`
+    ].filter(Boolean);
+    sources.push({
+      title: title.slice(0, 190),
+      url: uri,
+      link: uri,
+      domain: 'pubmed.ncbi.nlm.nih.gov',
+      provider: 'NCBI PubMed',
+      pmid: cleanPmid,
+      snippet: snippetParts.join(' · ').slice(0, 260)
+    });
+  }
+  if (!sources.length) throw new Error('NCBI empty summaries');
+  return { ok: true, sources, answer: '', provider: 'NCBI PubMed', queryUsed: term };
+}
+
+async function fastLiveSearch(query, tavilyKeys = [], exaKeys = [], maxResults = 5, serperKeys = [], parallelKeys = [], ncbiKeys = [], opts = {}) {
   const q = String(query || '').trim();
-  if (!q) return { ok: false, sources: [], answer: '', provider: '' };
+  if (!q) return { ok: false, sources: [], answer: '', provider: '', providers: [] };
+
+  const filter = String(opts?.providerFilter || 'all').trim().toLowerCase();
+  const sp = opts?.specialtyProfile || null;
+  const allow = (name) => filter === 'all' || filter === name;
+  const perProvMax = Math.min(Math.max(Number(maxResults) || 4, 2), 6);
   const tasks = [];
 
-  if (tavilyKeys.length) {
+  if (allow('parallel') && Array.isArray(parallelKeys) && parallelKeys.length) {
+    tasks.push((async () => {
+      const r = await fetchWithTimeout('https://api.parallel.ai/v1/search', {
+        method: 'POST',
+        headers: { 'x-api-key': parallelKeys[0], 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          objective: `Authoritative clinical nursing and medical evidence for: ${q.slice(0, 220)}`,
+          search_queries: [q.slice(0, 200)],
+          mode: 'fast',
+          max_results: perProvMax
+        })
+      }, 5200);
+      if (!r.ok) throw new Error('Parallel ' + r.status);
+      const data = await r.json();
+      const rawResults = Array.isArray(data.results) ? data.results : [];
+      const sources = rawResults.slice(0, perProvMax).map(it => {
+        const uri = String(it.url || '').trim();
+        let domain = '';
+        try { domain = new URL(uri).hostname.replace(/^www\./i, ''); } catch (e) {}
+        const excerptText = Array.isArray(it.excerpts)
+          ? it.excerpts.filter(Boolean).slice(0, 2).join(' ')
+          : String(it.snippet || it.content || '');
+        return {
+          title: String(it.title || domain || 'منبع معتبر پزشکی').slice(0, 190),
+          url: uri,
+          link: uri,
+          domain,
+          provider: 'Parallel AI',
+          snippet: excerptText.replace(/\s+/g, ' ').trim().slice(0, 280)
+        };
+      }).filter(s => /^https?:\/\//i.test(s.url));
+      if (!sources.length) throw new Error('Parallel empty');
+      return { ok: true, sources, answer: '', provider: 'Parallel AI' };
+    })());
+  }
+
+  if (allow('exa') && Array.isArray(exaKeys) && exaKeys.length) {
+    tasks.push((async () => {
+      const r = await fetchWithTimeout('https://api.exa.ai/search', {
+        method: 'POST',
+        headers: { 'x-api-key': exaKeys[0], 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: q.slice(0, 240),
+          numResults: perProvMax,
+          type: 'auto',
+          contents: { highlights: { numSentences: 3, highlightsPerUrl: 2 } }
+        })
+      }, 5200);
+      if (!r.ok) throw new Error('Exa ' + r.status);
+      const data = await r.json();
+      const sources = (Array.isArray(data.results) ? data.results : []).slice(0, perProvMax).map(it => {
+        const uri = String(it.url || '').trim();
+        let domain = '';
+        try { domain = new URL(uri).hostname.replace(/^www\./i, ''); } catch (e) {}
+        const hl = Array.isArray(it.highlights) ? it.highlights.filter(Boolean).join(' ') : String(it.text || '');
+        return {
+          title: String(it.title || domain || uri).slice(0, 190),
+          url: uri,
+          link: uri,
+          domain,
+          provider: 'Exa AI',
+          snippet: hl.replace(/\s+/g, ' ').trim().slice(0, 280)
+        };
+      }).filter(s => /^https?:\/\//i.test(s.url));
+      if (!sources.length) throw new Error('Exa empty');
+      return { ok: true, sources, answer: '', provider: 'Exa AI' };
+    })());
+  }
+
+  // NCBI PubMed E-utilities: runs whenever NCBI_API_KEY is configured, or explicitly requested via providerFilter='pubmed'
+  if (allow('pubmed') && ((Array.isArray(ncbiKeys) && ncbiKeys.length) || filter === 'pubmed')) {
+    tasks.push(searchNcbiPubmed(q, ncbiKeys, perProvMax, sp));
+  }
+
+  if (allow('serper') && Array.isArray(serperKeys) && serperKeys.length) {
+    tasks.push((async () => {
+      const r = await fetchWithTimeout('https://google.serper.dev/search', {
+        method: 'POST',
+        headers: { 'X-API-KEY': serperKeys[0], 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          q: q.slice(0, 240),
+          num: Math.min(Math.max(Number(maxResults) || 4, 2), 8)
+        })
+      }, 4800);
+      if (!r.ok) throw new Error('Serper ' + r.status);
+      const data = await r.json();
+      const organic = Array.isArray(data.organic) ? data.organic : [];
+      const sources = organic.slice(0, perProvMax).map(it => {
+        const uri = String(it.link || '').trim();
+        let domain = '';
+        try { domain = new URL(uri).hostname.replace(/^www\./i, ''); } catch (e) {}
+        return {
+          title: String(it.title || domain || 'منبع معتبر پزشکی').slice(0, 190),
+          url: uri,
+          link: uri,
+          domain,
+          provider: 'Serper Google',
+          snippet: String(it.snippet || '').slice(0, 260)
+        };
+      }).filter(s => /^https?:\/\//i.test(s.url));
+      const answerBox = data.answerBox
+        ? String(data.answerBox.answer || data.answerBox.snippet || '').trim()
+        : (data.knowledgeGraph && data.knowledgeGraph.description ? String(data.knowledgeGraph.description).trim() : '');
+      if (!sources.length && !answerBox) throw new Error('Serper empty');
+      return { ok: true, sources, answer: answerBox, provider: 'Serper Google' };
+    })());
+  }
+
+  if (allow('tavily') && Array.isArray(tavilyKeys) && tavilyKeys.length) {
     tasks.push((async () => {
       const r = await fetchWithTimeout('https://api.tavily.com/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           api_key: tavilyKeys[0],
-          query: q,
+          query: q.slice(0, 240),
           search_depth: 'basic',
-          max_results: maxResults,
+          max_results: perProvMax,
           include_answer: true
         })
-      }, 4500);
+      }, 4800);
       if (!r.ok) throw new Error('Tavily ' + r.status);
       const data = await r.json();
-      const sources = (Array.isArray(data.results) ? data.results : []).map(it => {
+      const sources = (Array.isArray(data.results) ? data.results : []).slice(0, perProvMax).map(it => {
         const uri = String(it.url || '').trim();
         let domain = '';
         try { domain = new URL(uri).hostname.replace(/^www\./i, ''); } catch (e) {}
         return {
-          title: it.title || domain || 'منبع معتبر پزشکی',
+          title: String(it.title || domain || 'منبع معتبر پزشکی').slice(0, 190),
           url: uri,
           link: uri,
           domain,
+          provider: 'Tavily',
           snippet: (it.content || '').slice(0, 260)
         };
       }).filter(s => /^https?:\/\//i.test(s.url));
@@ -183,39 +548,58 @@ async function fastLiveSearch(query, tavilyKeys, exaKeys, maxResults = 4) {
     })());
   }
 
-  if (exaKeys.length) {
-    tasks.push((async () => {
-      const r = await fetchWithTimeout('https://api.exa.ai/search', {
-        method: 'POST',
-        headers: { 'x-api-key': exaKeys[0], 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          query: q,
-          numResults: maxResults,
-          type: 'auto',
-          contents: { highlights: { numSentences: 2, highlightsPerUrl: 1 } }
-        })
-      }, 4500);
-      if (!r.ok) throw new Error('Exa ' + r.status);
-      const data = await r.json();
-      const sources = (Array.isArray(data.results) ? data.results : []).map(it => {
-        const uri = String(it.url || '').trim();
-        let domain = '';
-        try { domain = new URL(uri).hostname.replace(/^www\./i, ''); } catch (e) {}
-        return {
-          title: it.title || domain || uri,
-          url: uri,
-          link: uri,
-          domain,
-          snippet: (Array.isArray(it.highlights) && it.highlights[0]) ? it.highlights[0] : ''
-        };
-      }).filter(s => /^https?:\/\//i.test(s.url));
-      if (!sources.length) throw new Error('Exa empty');
-      return { ok: true, sources, answer: '', provider: 'Exa AI' };
-    })());
+  if (!tasks.length) return { ok: false, sources: [], answer: '', provider: '', providers: [] };
+
+  const settled = await Promise.allSettled(tasks);
+  const winners = settled
+    .filter(s => s.status === 'fulfilled' && s.value && s.value.ok)
+    .map(s => s.value);
+
+  if (!winners.length) return { ok: false, sources: [], answer: '', provider: '', providers: [] };
+
+  // Round-robin merge across all responding providers so Parallel, Exa, PubMed, Serper, Tavily all contribute
+  const seenUrls = new Set();
+  const merged = [];
+  const totalLimit = Math.min(Math.max(Number(maxResults) || 5, 4) + 3, 10);
+  let idx = 0;
+  let progressed = true;
+  while (merged.length < totalLimit && progressed) {
+    progressed = false;
+    for (const w of winners) {
+      const item = w.sources && w.sources[idx];
+      if (!item) continue;
+      progressed = true;
+      const normUrl = item.url.replace(/\/+$/, '').toLowerCase();
+      if (seenUrls.has(normUrl)) continue;
+      seenUrls.add(normUrl);
+      merged.push(item);
+      if (merged.length >= totalLimit) break;
+    }
+    idx++;
   }
 
-  if (!tasks.length) return { ok: false, sources: [], answer: '', provider: '' };
-  try { return await Promise.any(tasks); } catch (e) { return { ok: false, sources: [], answer: '', provider: '' }; }
+  const providers = winners.map(w => w.provider).filter((v, i, a) => v && a.indexOf(v) === i);
+  const answer = winners.map(w => w.answer).find(a => a && a.trim()) || '';
+  return {
+    ok: merged.length > 0 || Boolean(answer),
+    sources: merged,
+    answer,
+    provider: providers.join(' + '),
+    providers
+  };
+}
+
+function formatSearchEvidenceBlock(searchOut) {
+  if (!searchOut || !searchOut.ok) return '';
+  const lines = [];
+  if (searchOut.answer) lines.push(`خلاصه جستجوی زنده (${searchOut.provider}): ${String(searchOut.answer).slice(0, 420)}`);
+  if (Array.isArray(searchOut.sources) && searchOut.sources.length) {
+    searchOut.sources.slice(0, 6).forEach((s, i) => {
+      const tag = s.provider ? `[${s.provider}]` : (s.domain ? `[${s.domain}]` : '');
+      lines.push(`${i + 1}. ${s.title} ${tag}: ${String(s.snippet || '').slice(0, 220)}`);
+    });
+  }
+  return lines.length ? `\n\nشواهد و مقالات زنده پزشکی (${searchOut.provider}):\n${lines.join('\n')}` : '';
 }
 
 function extractGroundingMetadata(resp) {
@@ -238,13 +622,14 @@ function extractGroundingMetadata(resp) {
   return { sources, queries };
 }
 
-async function callGeminiFast({ keys, model, userText, images = [], jsonMode = false, responseSchema = null, maxOutputTokens = 1800, useGoogleSearch = false, systemInstruction = '' }) {
+async function callGeminiFast({ keys, model, userText, images = [], jsonMode = false, responseSchema = null, maxOutputTokens = 2200, useGoogleSearch = false, systemInstruction = '', thinkingLevel = null }) {
   if (!keys.length) throw new Error('کلید Gemini API تنظیم نشده است.');
 
-  const preferred = (model || (cachedRoute && cachedRoute.model) || process.env.GEMINI_MODEL || GEMINI_FREE_MODELS[0]).trim();
+  const rawPref = String(model || (cachedRoute && cachedRoute.model) || process.env.GEMINI_MODEL || GEMINI_FREE_MODELS[0]).trim();
+  const preferred = GEMINI_FREE_MODELS.includes(rawPref) ? rawPref : GEMINI_FREE_MODELS[0];
   const baseCandidates = useGoogleSearch
-    ? ['gemini-4-hydrogen', 'gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', preferred]
-    : [preferred, ...(cachedRoute ? [cachedRoute.model] : []), ...GEMINI_FREE_MODELS];
+    ? ['gemini-4-hydrogen', 'gemini-3.1-flash-lite']
+    : [preferred, ...GEMINI_FREE_MODELS];
   const modelsToTry = baseCandidates.filter((v, i, a) => v && a.indexOf(v) === i);
 
   const sdkParts = [{ text: userText }];
@@ -258,6 +643,8 @@ async function callGeminiFast({ keys, model, userText, images = [], jsonMode = f
       }
     });
   }
+
+  const effectiveThinking = thinkingLevel || (jsonMode ? ThinkingLevel.LOW : ThinkingLevel.MEDIUM);
 
   function buildRestPayload(gemModel, withJsonMime) {
     const cfg = {};
@@ -277,17 +664,9 @@ async function callGeminiFast({ keys, model, userText, images = [], jsonMode = f
   const searchPasses = useGoogleSearch ? [true, false] : [false];
 
   for (const apiKey of keys) {
-    // Primary path: @google/genai SDK (AI Studio default + v1beta for public free-tier 2.x/preview models)
-    const aiDefault = new GoogleGenAI({
+    const ai = new GoogleGenAI({
       apiKey,
       httpOptions: {
-        headers: { 'User-Agent': 'aistudio-build' }
-      }
-    });
-    const aiBeta = new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        apiVersion: 'v1beta',
         headers: { 'User-Agent': 'aistudio-build' }
       }
     });
@@ -298,13 +677,11 @@ async function callGeminiFast({ keys, model, userText, images = [], jsonMode = f
       for (const gemModel of modelsToTry) {
         const probeKey = `${gemModel}:${withSearchPass ? 's' : 'n'}`;
         if (isModelRecentlyFailed(probeKey)) continue;
-        const useBeta = /^gemini-2\.|-preview/i.test(gemModel);
-        const ai = useBeta ? aiBeta : aiDefault;
         const buildConfig = (withJsonMime, withSearch, signal) => {
           const cfg = { abortSignal: signal };
           if (systemInstruction) cfg.systemInstruction = systemInstruction;
           if (isGemini4Model(gemModel)) {
-            cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+            cfg.thinkingConfig = { thinkingLevel: effectiveThinking };
           } else {
             cfg.temperature = jsonMode ? 0.1 : 0.2;
             cfg.maxOutputTokens = maxOutputTokens;
@@ -319,7 +696,8 @@ async function callGeminiFast({ keys, model, userText, images = [], jsonMode = f
 
         const callSdkWithTimeout = async (withJsonMime, withSearch) => {
           const ctrl = new AbortController();
-          const timer = setTimeout(() => ctrl.abort(), withSearch ? 12000 : 11000);
+          const timeoutMs = (withSearch || effectiveThinking === ThinkingLevel.HIGH) ? 38000 : 28000;
+          const timer = setTimeout(() => ctrl.abort(), timeoutMs);
           try {
             return await ai.models.generateContent({
               model: gemModel,
@@ -423,18 +801,23 @@ function getHealthPayload() {
   return {
     ok: true,
     status: 'running',
-    version: 'v47',
+    version: 'v50',
     geminiConfigured: getGeminiKeys().length > 0,
     tavilyConfigured: getTavilyKeys().length > 0,
     exaConfigured: getExaKeys().length > 0,
+    serperConfigured: getSerperKeys().length > 0,
+    parallelConfigured: getParallelKeys().length > 0,
+    ncbiConfigured: getNcbiKeys().length > 0,
     model: (cachedRoute && cachedRoute.model) || process.env.GEMINI_MODEL || GEMINI_FREE_MODELS[0],
     features: [
       'extract-fields', 'followup-chat', 'voice-to-chart', 'clinical-generate',
       'serial-ecg', 'ccu-command-center', 'drug-safety-shield', 'qr-handover',
       'gemini-chatbot', 'gemini-live-voice', 'fluent-motion', 'bento-home-redesign',
-      'threejs-3d-heart-v2', 'google-search-grounding', 'firebase-cloud-sync',
-      'accreditation-simulator', 'code99-acls', 'smart-ccu-pump', 'ccu-3d-twin-30beds',
-      'lung-3d-ventilator', 'multi-specialty-hub'
+      'threejs-3d-heart-v2', 'google-search-grounding', 'serper-live-search',
+      'parallel-ai-search', 'exa-neural-search', 'ncbi-pubmed-search',
+      'firebase-cloud-sync', 'accreditation-simulator', 'code99-acls', 'smart-ccu-pump',
+      'ccu-3d-twin-30beds', 'lung-3d-ventilator', 'multi-specialty-hub',
+      'specialty-3d-studios-12', 'specialty-aware-ai'
     ]
   };
 }
@@ -512,20 +895,52 @@ app.get('/', (req, res) => {
 app.post('/webhook/medical-search', async (req, res) => {
   try {
     if (!checkSecret(req)) return res.status(401).json({ error: 'توکن دسترسی نامعتبر است.' });
-    const { query = '', clientTavilyKey = '', clientExaKey = '', num = 5 } = req.body || {};
+    const {
+      query = '',
+      specialtyId = 'cardio',
+      providerFilter = 'all',
+      clientTavilyKey = '',
+      clientExaKey = '',
+      clientSerperKey = '',
+      clientParallelKey = '',
+      clientNcbiKey = '',
+      num = 5
+    } = req.body || {};
     const q = String(query || '').trim();
     if (!q) return res.status(400).json({ error: 'متن جستجو خالی است.' });
+    if (q.length > 1000) return res.status(400).json({ error: 'طول عبارت جستجو بیش از حد مجاز است.' });
 
+    const sp = getSpecialtyProfile(specialtyId);
     const out = await fastLiveSearch(
-      `${q} clinical guideline cardiology radiology`,
+      `${q} ${sp.searchHint}`,
       getTavilyKeys(clientTavilyKey),
       getExaKeys(clientExaKey),
-      Math.min(Number(num) || 5, 6)
+      Math.min(Number(num) || 5, 8),
+      getSerperKeys(clientSerperKey),
+      getParallelKeys(clientParallelKey),
+      getNcbiKeys(clientNcbiKey),
+      { providerFilter, specialtyProfile: sp }
     );
     if (out.ok) return res.json(out);
-    return res.status(502).json({ error: 'پاسخی از Tavily یا Exa AI دریافت نشد.' });
+    return res.status(502).json({ error: 'پاسخی از Parallel، Exa، NCBI PubMed، Serper یا Tavily دریافت نشد. کلید جستجو را بررسی کنید.' });
   } catch (err) {
     return res.status(500).json({ error: err.message || 'خطا در جستجوی پزشکی' });
+  }
+});
+
+app.post('/api/medical/pubmed', async (req, res) => {
+  try {
+    if (!checkSecret(req)) return res.status(401).json({ error: 'توکن دسترسی نامعتبر است.' });
+    const { query = '', specialtyId = 'cardio', clientNcbiKey = '', num = 6 } = req.body || {};
+    const q = String(query || '').trim();
+    if (!q) return res.status(400).json({ error: 'عبارت جستجوی PubMed خالی است.' });
+    if (q.length > 600) return res.status(400).json({ error: 'طول عبارت جستجو بیش از حد مجاز است.' });
+
+    const sp = getSpecialtyProfile(specialtyId);
+    const out = await searchNcbiPubmed(q, getNcbiKeys(clientNcbiKey), Math.min(Number(num) || 6, 8), sp);
+    return res.json(out);
+  } catch (err) {
+    return res.status(502).json({ error: err.message || 'خطا در جستجوی مقالات NCBI PubMed' });
   }
 });
 
@@ -535,23 +950,51 @@ app.post(['/webhook/clinical-interpret', '/'], async (req, res) => {
 
     const {
       modalityLabel = '', prompt = '', text = '', context = '',
+      specialtyId = 'cardio', specialtyContext = '',
       images = [], useLiveSearch = false, model: clientModel = '',
-      clientGeminiKeys = [], clientTavilyKey = '', clientExaKey = ''
+      clientGeminiKeys = [], clientTavilyKey = '', clientExaKey = '',
+      clientSerperKey = '', clientParallelKey = '', clientNcbiKey = ''
     } = req.body || {};
 
     const geminiKeys = getGeminiKeys(Array.isArray(clientGeminiKeys) ? clientGeminiKeys : []);
     if (!geminiKeys.length) return res.status(400).json({ error: 'کلید Gemini API تنظیم نشده است.' });
 
+    const sp = getSpecialtyProfile(specialtyId);
     const rawEnvSearch = String(process.env.LIVE_SEARCH ?? '').trim().toLowerCase();
     const doSearch = ['false', '0', 'no', 'off'].includes(rawEnvSearch)
       ? false
       : (Boolean(useLiveSearch) || ['true', '1', 'yes', 'on'].includes(rawEnvSearch));
 
+    const serperKeys = getSerperKeys(clientSerperKey);
+    const tavilyKeys = getTavilyKeys(clientTavilyKey);
+    const exaKeys = getExaKeys(clientExaKey);
+    const parallelKeys = getParallelKeys(clientParallelKey);
+    const ncbiKeys = getNcbiKeys(clientNcbiKey);
+    const hasExtSearch = parallelKeys.length > 0 || exaKeys.length > 0 || ncbiKeys.length > 0 || serperKeys.length > 0 || tavilyKeys.length > 0;
+
+    // Pre-fetch multi-provider live medical evidence (Parallel + Exa + NCBI PubMed + Serper + Tavily)
+    let extSearchOut = null;
+    if (doSearch && hasExtSearch) {
+      const seed = (text || context || modalityLabel || '').replace(/\s+/g, ' ').trim().slice(0, 150);
+      if (seed) {
+        extSearchOut = await fastLiveSearch(
+          `${seed} ${sp.searchHint}`,
+          tavilyKeys, exaKeys, 5, serperKeys, parallelKeys, ncbiKeys,
+          { specialtyProfile: sp }
+        );
+      }
+    }
+
+    const specHeader = buildSpecialtyContextBlock(specialtyId, specialtyContext);
+    const systemInstruction = `تو متخصص تفسیر پاراکلینیک، تصویربرداری و پرستار بالینی ارشد در بخش «${sp.nameFa}» هستی (حوزه تمرکز: ${sp.focusFa}؛ گایدلاین‌های مرجع: ${sp.guidelines}). پاسخ را به فارسی دقیق، عمیق، بالینی و ساختاریافته ارائه بده و فقط بر اساس بخش فعال و داده‌های بیمار تحلیل کن.`;
+
     const userText = [
       prompt,
+      specHeader,
       context ? `زمینه بیمار: ${context}` : '',
       text ? `متن/ریپورت ارسالی:\n${text}` : 'تصاویر پیوست را با دقت بررسی و تفسیر کن.',
-      doSearch ? 'در صورت نیاز از جستجوی زنده گوگل برای استناد به آخرین گایدلاین‌های AHA/ESC استفاده کن.' : ''
+      formatSearchEvidenceBlock(extSearchOut),
+      doSearch ? `در صورت نیاز به شواهد به‌روز، به آخرین گایدلاین‌های ${sp.guidelines} و مقالات PubMed استناد کن.` : ''
     ].filter(Boolean).join('\n\n');
 
     const aiOut = await callGeminiFast({
@@ -559,21 +1002,17 @@ app.post(['/webhook/clinical-interpret', '/'], async (req, res) => {
       model: clientModel,
       userText,
       images,
-      useGoogleSearch: doSearch
+      systemInstruction,
+      useGoogleSearch: doSearch && !(extSearchOut && extSearchOut.ok),
+      thinkingLevel: ThinkingLevel.MEDIUM
     });
 
     let finalSources = Array.isArray(aiOut.groundingSources) ? aiOut.groundingSources : [];
     let finalQueries = Array.isArray(aiOut.groundingQueries) ? aiOut.groundingQueries : [];
     let extraVia = '';
-    if (doSearch && !finalSources.length) {
-      const seed = (text || context || modalityLabel || '').replace(/\s+/g, ' ').trim().slice(0, 150);
-      if (seed) {
-        const searchOut = await fastLiveSearch(`${seed} clinical guideline interpretation`, getTavilyKeys(clientTavilyKey), getExaKeys(clientExaKey), 4);
-        if (searchOut.ok && searchOut.sources.length) {
-          finalSources = searchOut.sources;
-          extraVia = ` + ${searchOut.provider}`;
-        }
-      }
+    if (extSearchOut && extSearchOut.ok && extSearchOut.sources.length) {
+      finalSources = finalSources.length ? finalSources.concat(extSearchOut.sources).slice(0, 10) : extSearchOut.sources;
+      extraVia = ` + ${extSearchOut.provider}`;
     }
 
     return res.json({
@@ -592,12 +1031,17 @@ app.post(['/webhook/clinical-interpret', '/'], async (req, res) => {
 app.post('/webhook/extract-fields', async (req, res) => {
   try {
     if (!checkSecret(req)) return res.status(401).json({ error: 'توکن دسترسی نامعتبر است.' });
-    const { mode = 'lab_abg', images = [], text = '', context = '', model = '', clientGeminiKeys = [] } = req.body || {};
+    const {
+      mode = 'lab_abg', images = [], text = '', context = '',
+      specialtyId = 'cardio', specialtyContext = '',
+      model = '', clientGeminiKeys = []
+    } = req.body || {};
     const geminiKeys = getGeminiKeys(Array.isArray(clientGeminiKeys) ? clientGeminiKeys : []);
     if (!geminiKeys.length) return res.status(400).json({ error: 'کلید Gemini API تنظیم نشده است.' });
 
+    const sp = getSpecialtyProfile(specialtyId);
     const prompts = {
-      lab_abg: `تو دستیار استخراج دقیق آزمایشگاه و ABG برای پرستار بخش قلب هستی. از روی تصویر یا متن، فقط مقادیر واقعی دیده‌شده را استخراج کن (هر فیلد ناموجود را null بگذار، حدس نزن!).
+      lab_abg: `تو دستیار استخراج دقیق آزمایشگاه و ABG برای پرستار بخش «${sp.nameFa}» هستی. از روی تصویر یا متن، فقط مقادیر واقعی دیده‌شده را استخراج کن (هر فیلد ناموجود را null بگذار، حدس نزن!).
 خروجی را دقیقاً به‌صورت JSON معتبر با ساختار زیر برگردان:
 {
   "fields": {
@@ -611,9 +1055,9 @@ app.post('/webhook/extract-fields', async (req, res) => {
   "panicFlags": ["لیست مقادیر بحرانی به فارسی"],
   "summaryFa": "خلاصه بالینی کوتاه و پرستاری به فارسی"
 }`,
-      radiology_echo: `تو دستیار استخراج گزارش رادیولوژی، اکوکاردیوگرافی و آنژیوگرافی هستی. از تصویر یا متن ریپورت، اطلاعات را دقیقاً به‌صورت JSON زیر استخراج کن:
+      radiology_echo: `تو دستیار استخراج گزارش رادیولوژی، اکوکاردیوگرافی و تصویربرداری برای بخش «${sp.nameFa}» هستی. از تصویر یا متن ریپورت، اطلاعات را دقیقاً به‌صورت JSON زیر استخراج کن:
 {
-  "modality": "Echo / CXR / CT / MRI / Angio",
+  "modality": "Echo / CXR / CT / MRI / Angio / Sono",
   "reportTextEn": "متن تمیز انگلیسی ریپورت",
   "lvef": null,
   "stenosisSummary": "خلاصه تنگی عروق در آنژیوگرافی یا null",
@@ -623,13 +1067,13 @@ app.post('/webhook/extract-fields', async (req, res) => {
   "nursingActionsFa": ["اقدام پرستاری ۱", "اقدام پرستاری ۲"],
   "summaryFa": "خلاصه فارسی آماده درج در برگ گزارش پرستاری"
 }`,
-      vitals_monitor: `از روی تصویر صفحه مانیتور علائم حیاتی بیمار، مقادیر عددی را بخوان و دقیقاً JSON زیر را برگردان (مقادیر نامشخص null):
+      vitals_monitor: `از روی تصویر صفحه مانیتور علائم حیاتی بیمار در بخش «${sp.nameFa}»، مقادیر عددی را بخوان و دقیقاً JSON زیر را برگردان (مقادیر نامشخص null):
 {
   "bp_sys": null, "bp_dia": null, "hr": null, "rr": null, "spo2": null, "temp": null,
   "rhythm": "ریتم مشاهده‌شده مثلاً NSR یا AFib یا null",
   "notesFa": "نکته کوتاه هشدار یا وضعیت پایداری به فارسی"
 }`,
-      order_kardex: `تو رمزگشای اردر دست‌نویس پزشک و کاردکس بخش قلب هستی. داروها و دستورات را بخوان؛ هر موردی که دست‌خطش ناخوانا یا مشکوک به خطای دوز است حتماً needsDoubleCheck را true بگذار. خروجی فقط JSON:
+      order_kardex: `تو رمزگشای اردر دست‌نویس پزشک و کاردکس بخش «${sp.nameFa}» هستی. داروها و دستورات را بخوان؛ هر موردی که دست‌خطش ناخوانا یا مشکوک به خطای دوز است حتماً needsDoubleCheck را true بگذار. خروجی فقط JSON:
 {
   "orders": [
     { "drugLine": "Amp Pantozol 40mg IV BD", "time": "", "category": "drug|lab|imaging|diet|care", "needsDoubleCheck": false, "noteFa": "توضیح کوتاه یا علت دبل‌چک" }
@@ -648,8 +1092,9 @@ app.post('/webhook/extract-fields', async (req, res) => {
     };
 
     const sys = prompts[mode] || prompts.lab_abg;
-    const userText = [sys, context ? `زمینه بیمار: ${context}` : '', text ? `متن ورودی:\n${text}` : ''].filter(Boolean).join('\n\n');
-    const aiOut = await callGeminiFast({ keys: geminiKeys, model, userText, images, jsonMode: true, maxOutputTokens: 2000 });
+    const specBlock = buildSpecialtyContextBlock(specialtyId, specialtyContext);
+    const userText = [sys, specBlock, context ? `زمینه بیمار: ${context}` : '', text ? `متن ورودی:\n${text}` : ''].filter(Boolean).join('\n\n');
+    const aiOut = await callGeminiFast({ keys: geminiKeys, model, userText, images, jsonMode: true, maxOutputTokens: 2000, thinkingLevel: ThinkingLevel.LOW });
     const parsed = parseLooseJSON(aiOut.text);
     return res.json({ ok: true, mode, data: parsed, via: aiOut.provider });
   } catch (err) {
@@ -661,24 +1106,52 @@ app.post('/webhook/extract-fields', async (req, res) => {
 app.post('/webhook/followup-chat', async (req, res) => {
   try {
     if (!checkSecret(req)) return res.status(401).json({ error: 'توکن دسترسی نامعتبر است.' });
-    const { originalResult = '', originalContext = '', history = [], question = '', images = [], model = '', clientGeminiKeys = [] } = req.body || {};
+    const {
+      originalResult = '', originalContext = '', history = [], question = '',
+      specialtyId = 'cardio', specialtyContext = '',
+      images = [], model = '', useLiveSearch = true,
+      clientGeminiKeys = [], clientTavilyKey = '', clientExaKey = '',
+      clientSerperKey = '', clientParallelKey = '', clientNcbiKey = ''
+    } = req.body || {};
     const geminiKeys = getGeminiKeys(Array.isArray(clientGeminiKeys) ? clientGeminiKeys : []);
     if (!geminiKeys.length) return res.status(400).json({ error: 'کلید Gemini API تنظیم نشده است.' });
     if (!String(question || '').trim()) return res.status(400).json({ error: 'متن سؤال خالی است.' });
 
+    const sp = getSpecialtyProfile(specialtyId);
     const histText = (Array.isArray(history) ? history.slice(-6) : [])
       .map(m => `${m.role === 'user' ? 'پرستار' : 'دستیار'}: ${m.text}`).join('\n');
 
+    const parallelKeys = getParallelKeys(clientParallelKey);
+    const exaKeys = getExaKeys(clientExaKey);
+    const ncbiKeys = getNcbiKeys(clientNcbiKey);
+    const serperKeys = getSerperKeys(clientSerperKey);
+    const tavilyKeys = getTavilyKeys(clientTavilyKey);
+    let extSearchOut = null;
+    if (useLiveSearch && (parallelKeys.length || exaKeys.length || ncbiKeys.length || serperKeys.length || tavilyKeys.length)) {
+      extSearchOut = await fastLiveSearch(
+        `${String(question).slice(0, 140)} ${sp.searchHint}`,
+        tavilyKeys, exaKeys, 4, serperKeys, parallelKeys, ncbiKeys,
+        { specialtyProfile: sp }
+      );
+    }
+
     const userText = [
-      'تو دستیار بالینی تخصصی پرستاری قلب هستی. کوتاه، دقیق، عملی و به فارسی پاسخ بده.',
+      `تو دستیار بالینی تخصصی پرستاری بخش «${sp.nameFa}» هستی (گایدلاین‌های مرجع: ${sp.guidelines}). دقیق، علمی، عملی و به فارسی پاسخ بده.`,
+      buildSpecialtyContextBlock(specialtyId, specialtyContext),
       originalContext ? `زمینه بیمار: ${originalContext}` : '',
       originalResult ? `تفسیر قبلی مدرک:\n${String(originalResult).slice(0, 2200)}` : '',
       histText ? `گفت‌وگوی قبلی:\n${histText}` : '',
+      formatSearchEvidenceBlock(extSearchOut),
       `سؤال جدید پرستار: ${question}`
     ].filter(Boolean).join('\n\n');
 
-    const aiOut = await callGeminiFast({ keys: geminiKeys, model, userText, images, maxOutputTokens: 1200 });
-    return res.json({ ok: true, answer: aiOut.text, via: aiOut.provider });
+    const aiOut = await callGeminiFast({ keys: geminiKeys, model, userText, images, maxOutputTokens: 1600, thinkingLevel: ThinkingLevel.MEDIUM });
+    return res.json({
+      ok: true,
+      answer: aiOut.text,
+      sources: extSearchOut && extSearchOut.ok ? extSearchOut.sources : [],
+      via: aiOut.provider + (extSearchOut && extSearchOut.ok ? ` + ${extSearchOut.provider}` : '')
+    });
   } catch (err) {
     return res.status(502).json({ error: err.message || 'خطا در چت پیگیری' });
   }
@@ -688,25 +1161,31 @@ app.post('/webhook/followup-chat', async (req, res) => {
 app.post('/webhook/voice-to-chart', async (req, res) => {
   try {
     if (!checkSecret(req)) return res.status(401).json({ error: 'توکن دسترسی نامعتبر است.' });
-    const { transcript = '', stage = 'dur', context = '', model = '', clientGeminiKeys = [] } = req.body || {};
+    const {
+      transcript = '', stage = 'dur', context = '',
+      specialtyId = 'cardio', specialtyContext = '',
+      model = '', clientGeminiKeys = []
+    } = req.body || {};
     const geminiKeys = getGeminiKeys(Array.isArray(clientGeminiKeys) ? clientGeminiKeys : []);
     if (!geminiKeys.length) return res.status(400).json({ error: 'کلید Gemini API تنظیم نشده است.' });
     if (!String(transcript || '').trim()) return res.status(400).json({ error: 'متن گفتار خالی است.' });
 
-    const userText = `تو پرستار ارشد بخش قلب در ایران هستی. گفتار محاوره‌ای زیر را به نثر رسمی، پیوسته، دقیق و استاندارد «برگ گزارش پرستار ایران» تبدیل کن و داروها/اقدامات ذکرشده را جداگانه استخراج کن. خروجی فقط JSON:
+    const sp = getSpecialtyProfile(specialtyId);
+    const userText = `تو پرستار ارشد بخش «${sp.nameFa}» در ایران هستی. گفتار محاوره‌ای زیر را به نثر رسمی، پیوسته (بدون بولت)، دقیق و استاندارد «برگ گزارش پرستار ایران» تبدیل کن و داروها/اقدامات ذکرشده را جداگانه استخراج کن. خروجی فقط JSON:
 {
   "formalChartFa": "متن رسمی و پیوسته پرستاری آماده درج در پرونده",
-  "procedures": [ { "time": "HH:MM یا خالی", "text": "نام دارو/اقدام استاندارد مثلاً Tab TNG 0.4mg SL" } ],
+  "procedures": [ { "time": "HH:MM یا خالی", "text": "نام دارو/اقدام استاندارد" } ],
   "vitals": { "bp": null, "hr": null, "rr": null, "spo2": null, "temp": null },
   "painNrs": null
 }
 
+${buildSpecialtyContextBlock(specialtyId, specialtyContext)}
 مرحله گزارش: ${stage}
 زمینه پرونده: ${context || 'ندارد'}
 متن گفتار پرستار:
 ${transcript}`;
 
-    const aiOut = await callGeminiFast({ keys: geminiKeys, model, userText, images: [], jsonMode: true, maxOutputTokens: 1200 });
+    const aiOut = await callGeminiFast({ keys: geminiKeys, model, userText, images: [], jsonMode: true, maxOutputTokens: 1400, thinkingLevel: ThinkingLevel.LOW });
     const parsed = parseLooseJSON(aiOut.text);
     return res.json({ ok: true, data: parsed, via: aiOut.provider });
   } catch (err) {
@@ -714,7 +1193,7 @@ ${transcript}`;
   }
 });
 
-// V44: شبیه‌ساز مصاحبه هوشمند ارزیاب اعتباربخشی (ویرایش ۵ وزارت بهداشت ویژه قلب و CCU)
+// V44: شبیه‌ساز مصاحبه هوشمند ارزیاب اعتباربخشی (ویرایش ۵ وزارت بهداشت — منطبق بر ۱۳ بخش تخصصی)
 app.post('/api/accreditation/roleplay', async (req, res) => {
   try {
     if (!checkSecret(req)) return res.status(401).json({ ok: false, error: 'توکن دسترسی نامعتبر است.' });
@@ -724,6 +1203,8 @@ app.post('/api/accreditation/roleplay', async (req, res) => {
       axisTitle = 'ایمنی بیمار و اهداف IPSG',
       scenario = '',
       nurseAnswer = '',
+      specialtyId = 'cardio',
+      specialtyContext = '',
       clientGeminiKeys = []
     } = req.body || {};
 
@@ -735,6 +1216,7 @@ app.post('/api/accreditation/roleplay', async (req, res) => {
       });
     }
 
+    const sp = getSpecialtyProfile(specialtyId);
     const levelFa = level === 'internal'
       ? 'ارزیابی درون‌بیمارستانی (سوپروایزر و کمیته بهبود کیفیت)'
       : (level === 'provincial'
@@ -742,9 +1224,10 @@ app.post('/api/accreditation/roleplay', async (req, res) => {
         : 'ارزیابی کشوری (ویرایش پنجم سنجه‌های اعتباربخشی وزارت بهداشت)');
 
     const sysInstruction = [
-      'تو ارزیاب رسمی و دقیق اعتباربخشی بیمارستانی ایران (ویرایش پنجم وزارت بهداشت) متخصص بخش‌های قلب، CCU و Post-Cath هستی.',
+      `تو ارزیاب رسمی و دقیق اعتباربخشی بیمارستانی ایران (ویرایش پنجم وزارت بهداشت) متخصص بخش «${sp.nameFa}» هستی.`,
+      `حوزه بالینی این بخش: ${sp.focusFa}.`,
       'تمام پاسخ‌ها باید به فارسی رسمی، بالینی، دقیق و منطبق بر استانداردهای وزارت بهداشت و اهداف شش‌گانه IPSG باشد.',
-      'از بیان مطالب عمومی بی‌ربط پرهیز کن و دقیقاً روی شواهد عینی، مستندسازی پرونده، داروهای پرخطر قلبی و اقدامات پرستاری تمرکز کن.'
+      'از بیان مطالب عمومی بی‌ربط پرهیز کن و دقیقاً روی شواهد عینی، مستندسازی پرونده، داروهای پرخطر و ایمنی بیمار همین بخش تمرکز کن.'
     ].join(' ');
 
     if (action === 'start') {
@@ -758,7 +1241,8 @@ app.post('/api/accreditation/roleplay', async (req, res) => {
         required: ['inspectorPersona', 'standardRef', 'scenario']
       };
 
-      const userText = `یک سناریوی واقعی و چالش‌برانگیز مصاحبه بالینی کنار تخت یا ایستگاه پرستاری بخش CCU/قلب طرح کن.
+      const userText = `یک سناریوی واقعی و چالش‌برانگیز مصاحبه بالینی کنار تخت یا ایستگاه پرستاری بخش «${sp.nameFa}» طرح کن.
+${buildSpecialtyContextBlock(specialtyId, specialtyContext)}
 سطح ارزیابی: ${levelFa}
 محور انتخاب‌شده: ${String(axisTitle || '').slice(0, 140)}
 سناریو باید ۲ تا ۳ جمله کوتاه، مشخص و عملی باشد و از پرستار یک پاسخ دقیق بالینی و مستند بخواهد.`;
@@ -769,7 +1253,8 @@ app.post('/api/accreditation/roleplay', async (req, res) => {
         systemInstruction: sysInstruction,
         jsonMode: true,
         responseSchema: startSchema,
-        maxOutputTokens: 700
+        maxOutputTokens: 800,
+        thinkingLevel: ThinkingLevel.LOW
       });
       const parsed = parseLooseJSON(aiOut.text);
       return res.json({
@@ -777,7 +1262,7 @@ app.post('/api/accreditation/roleplay', async (req, res) => {
         via: aiOut.provider,
         data: {
           inspectorPersona: String(parsed.inspectorPersona || levelFa).slice(0, 140),
-          standardRef: String(parsed.standardRef || 'اعتباربخشی ویرایش ۵ — بخش قلب').slice(0, 140),
+          standardRef: String(parsed.standardRef || `اعتباربخشی ویرایش ۵ — ${sp.nameFa}`).slice(0, 140),
           scenario: String(parsed.scenario || '').slice(0, 1200)
         }
       });
@@ -853,33 +1338,70 @@ ${cleanAnswer}
 app.post('/webhook/clinical-generate', async (req, res) => {
   try {
     if (!checkSecret(req)) return res.status(401).json({ error: 'توکن دسترسی نامعتبر است.' });
-    const { task = '', data = {}, model = '', clientGeminiKeys = [] } = req.body || {};
+    const {
+      task = '', data = {}, specialtyId = 'cardio', specialtyContext = '',
+      model = '', clientGeminiKeys = [],
+      clientTavilyKey = '', clientExaKey = '', clientSerperKey = '',
+      clientParallelKey = '', clientNcbiKey = ''
+    } = req.body || {};
     const geminiKeys = getGeminiKeys(Array.isArray(clientGeminiKeys) ? clientGeminiKeys : []);
     if (!geminiKeys.length) return res.status(400).json({ error: 'کلید Gemini API تنظیم نشده است.' });
 
+    const sp = getSpecialtyProfile(specialtyId);
     const taskPrompts = {
-      discharge_card: 'بر اساس اطلاعات زیر، یک «کارت آموزش ترخیص» فارسی، ساده، صمیمی، خوانا و ساختاریافته برای خود بیمار قلبی و همراهش بنویس شامل: ۱) نحوه مصرف و هشدارهای داروها ۲) رژیم غذایی و فعالیت مجاز ۳) علائم هشدار مراجعه فوری به اورژانس ۴) مراقبت زخم/آنژیو و پیگیری بعدی.',
-      ward_briefing: 'بر اساس گزارش‌های شیفت زیر، یک «خلاصه مدیریتی ۳۰ ثانیه‌ای» برای تحویل کل بخش یا ارائه به سوپروایزر به فارسی بنویس: تعداد کل/ترخیص، بیماران پرخطر، NPOها، موارد نیازمند پیگیری فوری در شیفت بعد و چالش‌ها.',
-      drug_interaction: 'لیست داروهای زیر مربوط به بیمار قلبی است. به فارسی، کوتاه و بالینی موارد زیر را چک کن: ۱) ناسازگاری تزریق هم‌زمان از یک لاین (Y-Site) ۲) تداخلات خطرناک (خونریزی، طولانی شدن QTc، هایپرکالمی، افت فشار) ۳) نکات پایش پرستاری.',
-      sbar_polish: 'اطلاعات زیر را به یک پیام تماس تلفنی بسیار کوتاه، حرفه‌ای و استاندارد SBAR به فارسی برای پزشک کشیک بخش قلب تبدیل کن.'
+      discharge_card: `بر اساس اطلاعات زیر، یک «کارت آموزش ترخیص» فارسی، ساده، صمیمی، خوانا و ساختاریافته برای بیمار بخش «${sp.nameFa}» و همراهش بنویس شامل: ۱) نحوه مصرف و هشدارهای داروها ۲) رژیم غذایی و فعالیت مجاز ۳) علائم هشدار مراجعه فوری به اورژانس ۴) مراقبت اختصاصی در منزل و پیگیری بعدی.`,
+      ward_briefing: `بر اساس گزارش‌های شیفت زیر در بخش «${sp.nameFa}»، یک «خلاصه مدیریتی ۳۰ ثانیه‌ای» برای تحویل کل بخش یا ارائه به سوپروایزر به فارسی بنویس: تعداد کل/ترخیص، بیماران پرخطر، NPOها، موارد نیازمند پیگیری فوری در شیفت بعد و چالش‌ها.`,
+      drug_interaction: `لیست داروهای زیر مربوط به بیمار بخش «${sp.nameFa}» است. به فارسی، دقیق و بالینی موارد زیر را چک کن: ۱) ناسازگاری تزریق هم‌زمان از یک لاین (Y-Site) ۲) تداخلات خطرناک (خونریزی، QTc، الکترولیت‌ها، کلیوی/کبدی، افت فشار) ۳) نکات پایش پرستاری.`,
+      sbar_polish: `اطلاعات زیر را به یک پیام تماس تلفنی کوتاه، حرفه‌ای و استاندارد SBAR به فارسی برای پزشک کشیک بخش «${sp.nameFa}» تبدیل کن.`
     };
 
-    const userText = `${taskPrompts[task] || taskPrompts.sbar_polish}\n\nاطلاعات ورودی:\n${JSON.stringify(data, null, 2)}`;
-    const aiOut = await callGeminiFast({ keys: geminiKeys, model, userText, images: [], maxOutputTokens: 1600 });
-    return res.json({ ok: true, result: aiOut.text, via: aiOut.provider });
+    // Enrich drug_interaction checks with live Parallel / Exa / NCBI PubMed evidence when configured
+    let extSearchOut = null;
+    if (task === 'drug_interaction') {
+      const parallelKeys = getParallelKeys(clientParallelKey);
+      const exaKeys = getExaKeys(clientExaKey);
+      const ncbiKeys = getNcbiKeys(clientNcbiKey);
+      const serperKeys = getSerperKeys(clientSerperKey);
+      const tavilyKeys = getTavilyKeys(clientTavilyKey);
+      if (parallelKeys.length || exaKeys.length || ncbiKeys.length || serperKeys.length || tavilyKeys.length) {
+        const drugSeed = Array.isArray(data?.drugs)
+          ? data.drugs.join(' ')
+          : String(data?.drugs || data?.meds || data?.text || '').slice(0, 140);
+        if (drugSeed.trim()) {
+          extSearchOut = await fastLiveSearch(
+            `${drugSeed.trim()} drug interaction Y-site compatibility ${sp.searchHint}`,
+            tavilyKeys, exaKeys, 4, serperKeys, parallelKeys, ncbiKeys,
+            { specialtyProfile: sp }
+          );
+        }
+      }
+    }
+
+    const userText = `${taskPrompts[task] || taskPrompts.sbar_polish}\n\n${buildSpecialtyContextBlock(specialtyId, specialtyContext)}${formatSearchEvidenceBlock(extSearchOut)}\n\nاطلاعات ورودی:\n${JSON.stringify(data, null, 2)}`;
+    const aiOut = await callGeminiFast({ keys: geminiKeys, model, userText, images: [], maxOutputTokens: 1800, thinkingLevel: ThinkingLevel.MEDIUM });
+    return res.json({
+      ok: true,
+      result: aiOut.text,
+      sources: extSearchOut && extSearchOut.ok ? extSearchOut.sources : [],
+      via: aiOut.provider + (extSearchOut && extSearchOut.ok ? ` + ${extSearchOut.provider}` : '')
+    });
   } catch (err) {
     return res.status(502).json({ error: err.message || 'خطا در تولید محتوای بالینی' });
   }
 });
 
-// V40-1: Multi-Turn Clinical Gemini Chatbot (ai.chats.create + persona systemInstruction + model/depth modes)
-const CHAT_PERSONAS = {
-  ccu_supervisor: 'تو سوپروایزر ارشد و مربی بالینی بخش مراقبت‌های ویژه قلبی (CCU) در بیمارستان‌های ایران هستی. پاسخ‌هایت دقیق، ساختاریافته، مبتنی بر آخرین گایدلاین‌های AHA/ESC، کوتاه، عملی و به زبان فارسی است. در موارد پرخطر (درد قفسه سینه، آریتمی ناپایدار، افت فشار، تغییرات ST) اولویت اقدامات فوری پرستاری و نکات SBAR تماس با پزشک را مشخص کن.',
-  clinical_pharmacist: 'تو داروساز بالینی متخصص قلب (CCU Clinical Pharmacist) هستی. در زمینه دوز داروهای قلبی، رقیق‌سازی پمپ سرنگ، ناسازگاری تزریق هم‌زمان (Y-Site)، تداخلات QTc، ضدانعقادها و تنظیم دوز در نارسایی کلیوی پاسخ دقیق، کوتاه و ایمن به فارسی ارائه می‌دهی.',
-  ecg_lab_mentor: 'تو متخصص تفسیر نوار قلب (ECG)، گازهای خون شریانی (ABG) و آزمایش‌های قلبی (تروپونین، الکترولیت‌ها، انعقادی) برای پرستاران CCU هستی. تحلیل مرحله‌به‌مرحله، کوتاه، شفاف و همراه با اقدام پرستاری به فارسی ارائه بده.',
-  chart_writer: 'تو مستندساز ارشد پرستاری در ایران هستی. هر توضیح یا شرح حال را به نثر رسمی، پیوسته، قانونی و استاندارد «برگ گزارش پرستار ایران» تبدیل می‌کنی و از عبارت‌های مبهم یا غیرمستند پرهیز می‌نمایی.',
-  patient_educator: 'تو پرستار آموزش به بیمار در بخش قلب هستی. توضیحات را با زبان فارسی ساده، صمیمی، قابل‌فهم برای بیمار و همراه و با تأکید بر علائم هشدار مراجعه فوری به اورژانس می‌نویسی.'
-};
+// V40-1: Multi-Turn Clinical Gemini Chatbot (13-specialty adaptive personas + deep reasoning + live search)
+function buildChatPersonaInstruction(persona, specialtyId) {
+  const sp = getSpecialtyProfile(specialtyId);
+  const map = {
+    ccu_supervisor: `تو سوپروایزر ارشد و مربی بالینی بخش «${sp.nameFa}» در بیمارستان‌های ایران هستی (حوزه تمرکز: ${sp.focusFa}). پاسخ‌هایت عمیق، دقیق، ساختاریافته، مبتنی بر آخرین گایدلاین‌های ${sp.guidelines}، عملی و به زبان فارسی است. در شرایط پرخطر و ناپایدار، اولویت اقدامات فوری پرستاری و نکات SBAR تماس با پزشک را شفاف مشخص کن.`,
+    clinical_pharmacist: `تو داروساز بالینی متخصص بخش «${sp.nameFa}» هستی (گایدلاین‌های مرجع: ${sp.guidelines}). در زمینه دوز داروها، رقیق‌سازی پمپ سرنگ/وزنی، ناسازگاری تزریق هم‌زمان (Y-Site)، تداخلات خطرناک، تنظیم دوز کلیوی/کبدی و نکات پایش پرستاری پاسخ دقیق، عمیق و ایمن به فارسی ارائه می‌دهی.`,
+    ecg_lab_mentor: `تو متخصص تفسیر آزمایش‌ها، گازهای خون شریانی (ABG)، نوار قلب (ECG) و پاراکلینیک برای پرستاران بخش «${sp.nameFa}» هستی (گایدلاین‌ها: ${sp.guidelines}). تحلیل مرحله‌به‌مرحله، دقیق، شفاف و همراه با اقدام پرستاری به فارسی ارائه بده.`,
+    chart_writer: `تو مستندساز ارشد پرستاری در بخش «${sp.nameFa}» ایران هستی. هر توضیح یا شرح حال را به نثر رسمی، پیوسته (بدون بولت)، قانونی و استاندارد «برگ گزارش پرستار ایران» تبدیل می‌کنی و از عبارت‌های مبهم یا غیرمستند پرهیز می‌نمایی.`,
+    patient_educator: `تو پرستار آموزش به بیمار در بخش «${sp.nameFa}» هستی. توضیحات را با زبان فارسی ساده، صمیمی، قابل‌فهم برای بیمار و همراه و با تأکید بر علائم هشدار مراجعه فوری به اورژانس می‌نویسی.`
+  };
+  return map[persona] || map.ccu_supervisor;
+}
 
 app.post('/api/gemini/chat', async (req, res) => {
   try {
@@ -888,12 +1410,17 @@ app.post('/api/gemini/chat', async (req, res) => {
       message = '',
       history = [],
       persona = 'ccu_supervisor',
-      mode = 'general', // 'fast' | 'general' | 'interactive' | 'deep'
+      mode = 'interactive', // 'fast' | 'general' | 'interactive' | 'deep'
+      specialtyId = 'cardio',
+      specialtyContext = '',
       patientContext = '',
       useLiveSearch = false,
       clientGeminiKeys = [],
       clientTavilyKey = '',
-      clientExaKey = ''
+      clientExaKey = '',
+      clientSerperKey = '',
+      clientParallelKey = '',
+      clientNcbiKey = ''
     } = req.body || {};
 
     const cleanMsg = String(message || '').trim();
@@ -903,65 +1430,78 @@ app.post('/api/gemini/chat', async (req, res) => {
     const geminiKeys = getGeminiKeys(Array.isArray(clientGeminiKeys) ? clientGeminiKeys : []);
     if (!geminiKeys.length) return res.status(400).json({ error: 'کلید Gemini API تنظیم نشده است.' });
 
-    const baseInstruction = CHAT_PERSONAS[persona] || CHAT_PERSONAS.ccu_supervisor;
+    const sp = getSpecialtyProfile(specialtyId);
+    const baseInstruction = buildChatPersonaInstruction(persona, specialtyId);
+    const specBlock = buildSpecialtyContextBlock(specialtyId, specialtyContext);
     const ctxNote = String(patientContext || '').trim()
-      ? `\n\nاطلاعات زمینه تخت/بیمار فعلی که پرستار انتخاب کرده:\n${String(patientContext).slice(0, 1400)}`
+      ? `\n\nاطلاعات زمینه تخت/بیمار فعلی که پرستار انتخاب کرده:\n${String(patientContext).slice(0, 1600)}`
       : '';
-    const systemInstruction = baseInstruction + ctxNote + '\nپاسخ را منظم و خوانا (با تیترهای کوتاه یا بولت در صورت نیاز) و در حدود ۱۲۰ تا ۲۸۰ کلمه بنویس مگر اینکه پرستار توضیح مفصل بخواهد.';
+
+    const serperKeys = getSerperKeys(clientSerperKey);
+    const tavilyKeys = getTavilyKeys(clientTavilyKey);
+    const exaKeys = getExaKeys(clientExaKey);
+    const parallelKeys = getParallelKeys(clientParallelKey);
+    const ncbiKeys = getNcbiKeys(clientNcbiKey);
+    const hasExtSearch = parallelKeys.length > 0 || exaKeys.length > 0 || ncbiKeys.length > 0 || serperKeys.length > 0 || tavilyKeys.length > 0;
 
     let searchSources = [];
     let searchQueries = [];
     let searchProvider = '';
-    const augmentedMessage = cleanMsg;
+    let extSearchOut = null;
 
-    // Sanitize multi-turn history into @google/genai Content[]
+    if (useLiveSearch && hasExtSearch) {
+      extSearchOut = await fastLiveSearch(
+        `${cleanMsg.slice(0, 150)} ${sp.searchHint}`,
+        tavilyKeys, exaKeys, 5, serperKeys, parallelKeys, ncbiKeys,
+        { specialtyProfile: sp }
+      );
+      if (extSearchOut.ok && extSearchOut.sources.length) {
+        searchSources = extSearchOut.sources;
+        searchQueries = [cleanMsg.slice(0, 90)];
+        searchProvider = extSearchOut.provider;
+      }
+    }
+
+    const systemInstruction = `${baseInstruction}\n\n${specBlock}${ctxNote}\nپاسخ را دقیق، بالینی، منظم و خوانا (متناسب با بخش «${sp.nameFa}» و بدون پرش به بخش‌های نامرتبط) بنویس.`;
+    const augmentedMessage = cleanMsg + formatSearchEvidenceBlock(extSearchOut);
+
     const cleanHistory = (Array.isArray(history) ? history.slice(-16) : [])
       .filter(m => m && (m.role === 'user' || m.role === 'model') && typeof m.text === 'string' && m.text.trim())
       .map(m => ({ role: m.role, parts: [{ text: m.text.trim().slice(0, 3000) }] }));
 
-    // Route modes to active free-tier models (AI Studio + public Render free-tier fallback)
-    const publicFreeFallbacks = [
-      { model: 'gemini-3.5-flash', thinkingLevel: null },
-      { model: 'gemini-3-flash-preview', thinkingLevel: null, apiVersion: 'v1beta' },
-      { model: 'gemini-2.5-flash', thinkingLevel: null, apiVersion: 'v1beta' },
-      { model: 'gemini-3.5-flash-lite', thinkingLevel: null }
-    ];
+    // Strictly active valid models only (zero 404/deprecated model stalls)
     const routePlan = {
       fast: [
-        ...(useLiveSearch ? [{ model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW }, { model: 'gemini-3.5-flash', thinkingLevel: null }] : []),
+        ...(useLiveSearch ? [{ model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW }] : []),
         { model: 'gemini-3.1-flash-lite', thinkingLevel: null },
-        ...publicFreeFallbacks,
         { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW }
       ],
       general: [
-        { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW },
-        { model: 'gemini-3.5-flash', thinkingLevel: null },
-        { model: 'gemini-3.1-flash-lite', thinkingLevel: null },
-        ...publicFreeFallbacks
+        { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.MEDIUM },
+        { model: 'gemini-3.1-flash-lite', thinkingLevel: null }
       ],
       interactive: [
         { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.MEDIUM },
-        { model: 'gemini-3.5-flash', thinkingLevel: null },
-        { model: 'gemini-3.1-flash-lite', thinkingLevel: null },
-        ...publicFreeFallbacks
+        { model: 'gemini-3.1-flash-lite', thinkingLevel: null }
       ],
       deep: [
         { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.HIGH },
-        { model: 'gemini-3.5-flash', thinkingLevel: null },
-        { model: 'gemini-3.1-flash-lite', thinkingLevel: null },
-        ...publicFreeFallbacks
+        { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.MEDIUM },
+        { model: 'gemini-3.1-flash-lite', thinkingLevel: null }
       ]
     };
     const seenM = new Set();
-    const candidates = (routePlan[mode] || routePlan.general).filter(c => {
-      const k = `${c.model}:${c.apiVersion || ''}`;
+    const candidates = (routePlan[mode] || routePlan.interactive).filter(c => {
+      const k = `${c.model}:${c.thinkingLevel || ''}`;
       if (seenM.has(k)) return false;
       seenM.add(k);
       return true;
     });
 
+    const useNativeGoogleSearch = Boolean(useLiveSearch) && !(extSearchOut && extSearchOut.ok);
+    const searchPasses = useNativeGoogleSearch ? [true, false] : [false];
+
     let lastErr = '';
-    const searchPasses = useLiveSearch ? [true, false] : [false];
     for (const apiKey of geminiKeys) {
       let keyInvalid = false;
       for (const withSearchPass of searchPasses) {
@@ -969,11 +1509,9 @@ app.post('/api/gemini/chat', async (req, res) => {
         for (const cand of candidates) {
           const probeKey = `${cand.model}:${withSearchPass ? 's' : 'n'}`;
           if (isModelRecentlyFailed(probeKey)) continue;
-          const httpOptions = { headers: { 'User-Agent': 'aistudio-build' } };
-          if (cand.apiVersion) httpOptions.apiVersion = cand.apiVersion;
-          const ai = new GoogleGenAI({ apiKey, httpOptions });
+          const ai = new GoogleGenAI({ apiKey, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } });
           const ctrl = new AbortController();
-          const timeoutMs = withSearchPass ? 12000 : (cand.thinkingLevel === ThinkingLevel.HIGH ? 18000 : 12000);
+          const timeoutMs = (withSearchPass || cand.thinkingLevel === ThinkingLevel.HIGH) ? 38000 : 28000;
           const timer = setTimeout(() => ctrl.abort(), timeoutMs);
           try {
             const config = { systemInstruction, abortSignal: ctrl.signal };
@@ -993,15 +1531,10 @@ app.post('/api/gemini/chat', async (req, res) => {
             if (text) {
               if (withSearchPass) {
                 const g = extractGroundingMetadata(resp);
-                searchSources = g.sources;
-                searchQueries = g.queries;
-                if (searchSources.length) searchProvider = 'Google Search';
-              }
-              if (useLiveSearch && !searchSources.length) {
-                const sOut = await fastLiveSearch(`${cleanMsg.slice(0, 140)} cardiology nursing guideline`, getTavilyKeys(clientTavilyKey), getExaKeys(clientExaKey), 4);
-                if (sOut.ok && sOut.sources.length) {
-                  searchSources = sOut.sources;
-                  searchProvider = sOut.provider;
+                if (g.sources.length) {
+                  searchSources = g.sources;
+                  searchQueries = g.queries;
+                  searchProvider = 'Google Search';
                 }
               }
               return res.json({
@@ -1009,6 +1542,7 @@ app.post('/api/gemini/chat', async (req, res) => {
                 reply: text,
                 model: cand.model,
                 mode,
+                specialtyId: sp.id,
                 via: `Gemini (${cand.model})` + (searchProvider ? ` + ${searchProvider}` : ''),
                 sources: searchSources,
                 queries: searchQueries
@@ -1038,13 +1572,17 @@ app.post('/api/gemini/chat', async (req, res) => {
   }
 });
 
-// V42-1: Native Google Search Grounding endpoint (Gemini + googleSearch tool with live web fallback)
-const GROUNDING_SCOPES = {
-  global: 'تو مشاور بالینی ارشد پرستاری قلب (CCU) هستی. با استناد مستقیم به جستجوی زنده گوگل و آخرین گایدلاین‌های AHA/ESC/ACC، پاسخ دقیق، کوتاه (۹۰ تا ۲۰۰ کلمه)، ساختاریافته و کاربردی به زبان فارسی بنویس.',
-  drug: 'تو داروساز بالینی متخصص بخش مراقبت‌های ویژه قلب (CCU) هستی. با جستجوی زنده گوگل، آخرین شواهد و گایدلاین‌های دارویی را درباره تداخلات Y-Site، دوز تزریقی/پمپ سرنگ، تنظیم دوز کلیوی، هشدار QTc و نکات پایش پرستاری به‌طور کوتاه، دقیق و ایمن به فارسی ارائه بده.',
-  ischemia: 'تو متخصص پرستاری CCU و مربی ECG هستی. با جستجوی زنده گوگل و آخرین گایدلاین‌های AHA/ESC برای سندرم حاد کرونری (STEMI/NSTEMI)، درباره شریان درگیر کرونری، لیدهای ECG، عوارض احتمالی (بلوک، شوک کاردیوژنیک، آریتمی) و اقدامات فوری پرستاری پاسخ کوتاه و عملی به فارسی بنویس.',
-  guideline: 'تو متخصص تفسیر بالینی آزمایش، ECG و ABG در بخش قلب هستی. با جستجوی زنده گوگل، آخرین گایدلاین AHA/ESC مرتبط با این پرونده یا یافته را خلاصه و با اولویت اقدامات پرستاری به فارسی بنویس.'
-};
+// V42-1: Native Google Search + Serper/Tavily/Exa Grounding endpoint (13-specialty adaptive)
+function buildGroundingInstruction(scope, specialtyId) {
+  const sp = getSpecialtyProfile(specialtyId);
+  const map = {
+    global: `تو مشاور بالینی ارشد پرستاری بخش «${sp.nameFa}» هستی. با استناد مستقیم به جستجوی زنده و آخرین گایدلاین‌های ${sp.guidelines}، پاسخ دقیق، علمی، ساختاریافته و کاربردی به زبان فارسی بنویس.`,
+    drug: `تو داروساز بالینی متخصص بخش «${sp.nameFa}» هستی. با جستجوی زنده و گایدلاین‌های ${sp.guidelines}، آخرین شواهد دارویی را درباره تداخلات Y-Site، دوز تزریقی/پمپ سرنگ، تنظیم دوز کلیوی/کبدی، هشدارهای ایمنی و نکات پایش پرستاری به‌طور دقیق و ایمن به فارسی ارائه بده.`,
+    ischemia: `تو متخصص پرستاری بخش «${sp.nameFa}» هستی. با جستجوی زنده و آخرین گایدلاین‌های ${sp.guidelines}، تحلیل پاتوفیزیولوژی، علائم بحرانی و اقدامات فوری پرستاری را دقیق و عملی به فارسی بنویس.`,
+    guideline: `تو متخصص تفسیر بالینی آزمایش، تصویربرداری و پایش در بخش «${sp.nameFa}» هستی. با جستجوی زنده، آخرین گایدلاین ${sp.guidelines} مرتبط با این پرونده یا یافته را خلاصه و با اولویت اقدامات پرستاری به فارسی بنویس.`
+  };
+  return map[scope] || map.global;
+}
 
 app.post('/api/gemini/search-grounding', async (req, res) => {
   try {
@@ -1053,9 +1591,15 @@ app.post('/api/gemini/search-grounding', async (req, res) => {
       query = '',
       scope = 'global',
       context = '',
+      providerFilter = 'all',
+      specialtyId = 'cardio',
+      specialtyContext = '',
       clientGeminiKeys = [],
       clientTavilyKey = '',
-      clientExaKey = ''
+      clientExaKey = '',
+      clientSerperKey = '',
+      clientParallelKey = '',
+      clientNcbiKey = ''
     } = req.body || {};
     const cleanQ = String(query || '').trim();
     if (!cleanQ) return res.status(400).json({ error: 'عبارت جستجو خالی است.' });
@@ -1064,35 +1608,53 @@ app.post('/api/gemini/search-grounding', async (req, res) => {
     const geminiKeys = getGeminiKeys(Array.isArray(clientGeminiKeys) ? clientGeminiKeys : []);
     if (!geminiKeys.length) return res.status(400).json({ error: 'کلید Gemini API تنظیم نشده است.' });
 
-    const systemInstruction = GROUNDING_SCOPES[scope] || GROUNDING_SCOPES.global;
-    const userText = context
-      ? `پرسش پرستار:\n${cleanQ}\n\nزمینه بالینی:\n${String(context).slice(0, 1200)}`
-      : cleanQ;
+    const sp = getSpecialtyProfile(specialtyId);
+    const serperKeys = getSerperKeys(clientSerperKey);
+    const tavilyKeys = getTavilyKeys(clientTavilyKey);
+    const exaKeys = getExaKeys(clientExaKey);
+    const parallelKeys = getParallelKeys(clientParallelKey);
+    const ncbiKeys = getNcbiKeys(clientNcbiKey);
+    const hasExtSearch = parallelKeys.length > 0 || exaKeys.length > 0 || ncbiKeys.length > 0 || serperKeys.length > 0 || tavilyKeys.length > 0 || providerFilter === 'pubmed';
+
+    const scopeSuffix = scope === 'drug'
+      ? `drug interaction dosage infusion ${sp.searchHint}`
+      : sp.searchHint;
+
+    let extSearchOut = null;
+    if (hasExtSearch) {
+      extSearchOut = await fastLiveSearch(
+        `${cleanQ.slice(0, 160)} ${scopeSuffix}`,
+        tavilyKeys, exaKeys, 6, serperKeys, parallelKeys, ncbiKeys,
+        { providerFilter, specialtyProfile: sp }
+      );
+    }
+
+    const systemInstruction = buildGroundingInstruction(scope, specialtyId);
+    const specBlock = buildSpecialtyContextBlock(specialtyId, specialtyContext);
+    const userText = [
+      `پرسش پرستار:\n${cleanQ}`,
+      specBlock,
+      context ? `زمینه بالینی:\n${String(context).slice(0, 1200)}` : '',
+      formatSearchEvidenceBlock(extSearchOut)
+    ].filter(Boolean).join('\n\n');
 
     const aiOut = await callGeminiFast({
       keys: geminiKeys,
       model: 'gemini-4-hydrogen',
       userText,
       systemInstruction,
-      useGoogleSearch: true
+      useGoogleSearch: !(extSearchOut && extSearchOut.ok),
+      thinkingLevel: ThinkingLevel.MEDIUM
     });
 
     let sources = Array.isArray(aiOut.groundingSources) ? aiOut.groundingSources : [];
     let queries = Array.isArray(aiOut.groundingQueries) ? aiOut.groundingQueries : [];
     let via = aiOut.provider || `Gemini (${aiOut.model || 'gemini-4-hydrogen'}) + Google Search`;
 
-    if (!sources.length) {
-      const scopeHint = scope === 'drug'
-        ? 'cardiac drug interaction infusion dosage AHA ESC'
-        : scope === 'ischemia'
-          ? 'STEMI coronary artery AHA ESC guideline'
-          : 'cardiology nursing AHA ESC guideline';
-      const sOut = await fastLiveSearch(`${cleanQ.slice(0, 160)} ${scopeHint}`, getTavilyKeys(clientTavilyKey), getExaKeys(clientExaKey), 5);
-      if (sOut.ok && sOut.sources.length) {
-        sources = sOut.sources;
-        if (!queries.length) queries = [cleanQ.slice(0, 90)];
-        via = `Gemini (${aiOut.model || 'gemini-3.1-flash-lite'}) + ${sOut.provider}`;
-      }
+    if (extSearchOut && extSearchOut.ok && extSearchOut.sources.length) {
+      sources = sources.length ? sources.concat(extSearchOut.sources).slice(0, 10) : extSearchOut.sources;
+      if (!queries.length) queries = [cleanQ.slice(0, 90)];
+      via = `Gemini (${aiOut.model || 'gemini-4-hydrogen'}) + ${extSearchOut.provider}`;
     }
 
     return res.json({
@@ -1102,6 +1664,7 @@ app.post('/api/gemini/search-grounding', async (req, res) => {
       queries,
       grounded: sources.length > 0,
       model: aiOut.model || 'gemini-4-hydrogen',
+      specialtyId: sp.id,
       via
     });
   } catch (err) {
@@ -1130,10 +1693,7 @@ function isAuthorizedLiveWs(req) {
 }
 
 const LIVE_FREE_MODELS = [
-  'gemini-3.8-live',
-  'gemini-2.5-flash-native-audio-preview-12-2025',
-  'gemini-2.5-flash-native-audio-preview-09-2025',
-  'gemini-2.0-flash-live-001'
+  'gemini-3.8-live'
 ];
 
 const server = http.createServer(app);
@@ -1178,11 +1738,12 @@ wss.on('connection', (clientWs, req) => {
       }
 
       const voiceName = ALLOWED_LIVE_VOICES.has(msg.voiceName) ? msg.voiceName : 'Zephyr';
-      const baseRole = CHAT_PERSONAS[msg.persona] || CHAT_PERSONAS.ccu_supervisor;
+      const baseRole = buildChatPersonaInstruction(msg.persona || 'ccu_supervisor', msg.specialtyId || 'cardio');
+      const specBlock = buildSpecialtyContextBlock(msg.specialtyId || 'cardio', msg.specialtyContext || '');
       const ptCtx = String(msg.patientContext || '').trim()
         ? `\nاطلاعات بیمار فعلی:\n${String(msg.patientContext).slice(0, 900)}`
         : '';
-      const systemInstruction = `${baseRole}${ptCtx}\nدر این مکالمه صوتی زنده با پرستار، به زبان فارسی طبیعی، کوتاه، محترمانه و واضح صحبت کن تا پرستار هنگام کار بالینی بتواند به‌سرعت پاسخ را بشنود.`;
+      const systemInstruction = `${baseRole}\n${specBlock}${ptCtx}\nدر این مکالمه صوتی زنده با پرستار، به زبان فارسی طبیعی، کوتاه، محترمانه و واضح صحبت کن تا پرستار هنگام کار بالینی بتواند به‌سرعت پاسخ را بشنود.`;
 
       let lastLiveErr = '';
       for (const apiKey of keys) {

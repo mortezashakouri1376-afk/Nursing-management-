@@ -2737,17 +2737,29 @@
     }
 
     /* =========================================================================
-       ۸. یادداشت صوتی فارسی (Web Speech API fa-IR)
+       ۸. یادداشت صوتی فارسی (Edit-Safe, Infinite Keep-Alive Web Speech API fa-IR)
        ========================================================================= */
     let voiceSession = null;
 
-    function joinVoiceChunks(base, add) {
-      const b = String(base || '').trim();
-      const a = String(add || '').trim();
-      if (!a) return b;
-      if (!b) return a;
-      if (b.slice(-a.length) === a) return b;
-      return b + ' ' + a;
+    function extractVoiceDelta(prevFinal, nextFinal) {
+      const prev = String(prevFinal || '').replace(/\s+/g, ' ').trim();
+      const next = String(nextFinal || '').replace(/\s+/g, ' ').trim();
+      if (!next) return '';
+      if (!prev) return next;
+      if (next === prev) return '';
+      if (next.indexOf(prev) === 0) return next.slice(prev.length).trim();
+      if (prev.length >= next.length && prev.slice(-next.length) === next) return '';
+      return next;
+    }
+
+    function appendVoiceDeltaLive(currentText, deltaText) {
+      const delta = String(deltaText || '').replace(/\s+/g, ' ').trim();
+      if (!delta) return String(currentText || '');
+      const curRaw = String(currentText || '');
+      const curTrim = curRaw.trimEnd();
+      if (!curTrim) return delta;
+      if (curTrim.slice(-delta.length) === delta) return curRaw;
+      return curRaw + (/[\s\n]$/.test(curRaw) ? '' : ' ') + delta;
     }
 
     function stopVoiceRecording(silent = false) {
@@ -2755,6 +2767,23 @@
       const s = voiceSession;
       s.userStopped = true;
       clearTimeout(s.restartTimer);
+      clearTimeout(s.editTimer);
+      clearInterval(s.tickTimer);
+      if (s.area && s.onManualInput) {
+        try { s.area.removeEventListener('input', s.onManualInput); } catch (e) {}
+      }
+      if (s.wakeLock) {
+        try { s.wakeLock.release(); } catch (e) {}
+      }
+      if (s.pendingInterim && !s.restartingForEdit && s.area) {
+        const delta = extractVoiceDelta(s.lastFinal, s.pendingInterim);
+        if (delta) {
+          s.isInternalWrite = true;
+          s.area.value = appendVoiceDeltaLive(s.area.value, delta);
+          state.form.note = s.area.value;
+          s.isInternalWrite = false;
+        }
+      }
       voiceSession = null;
       state.isRecording = false;
       state.recognition = null;
@@ -2786,24 +2815,79 @@
 
       const session = {
         rec: null,
+        area,
         userStopped: false,
         fatalError: false,
         restartTimer: null,
-        emptyRestarts: 0,
-        committed: area ? area.value.trim() : ''
+        editTimer: null,
+        tickTimer: null,
+        startedAt: Date.now(),
+        isInternalWrite: false,
+        restartingForEdit: false,
+        pendingInterim: '',
+        lastFinal: '',
+        processedIdx: 0,
+        netErrors: 0,
+        wakeLock: null,
+        onManualInput: null
       };
       voiceSession = session;
       state.isRecording = true;
-      if (lbl) lbl.textContent = '⏹ توقف ضبط (در حال شنیدن...)';
+
+      const fmtElapsed = () => {
+        const sec = Math.max(0, Math.floor((Date.now() - session.startedAt) / 1000));
+        return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+      };
+
+      if (lbl) lbl.textContent = '⏹ توقف ضبط (00:00)';
       if (btn) btn.classList.add('voice-recording', 'bg-rose-600', 'text-white');
+
+      session.tickTimer = setInterval(() => {
+        if (voiceSession !== session) return;
+        if (lbl) lbl.textContent = '⏹ توقف ضبط (' + fmtElapsed() + ')';
+      }, 1000);
+
+      if (navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+        navigator.wakeLock.request('screen').then((wl) => {
+          if (voiceSession === session) session.wakeLock = wl;
+          else { try { wl.release(); } catch (e) {} }
+        }).catch(() => {});
+      }
+
+      // If user edits/deletes text while recording, flush buffer and restart SR cleanly
+      session.onManualInput = () => {
+        if (area) state.form.note = area.value;
+        if (session.isInternalWrite || voiceSession !== session) return;
+        session.pendingInterim = '';
+        session.lastFinal = '';
+        clearTimeout(session.editTimer);
+        session.editTimer = setTimeout(() => {
+          if (voiceSession !== session || !session.rec) return;
+          session.restartingForEdit = true;
+          try { session.rec.abort(); } catch (e) { try { session.rec.stop(); } catch (e2) {} }
+        }, 180);
+      };
+      if (area) area.addEventListener('input', session.onManualInput);
+
+      function commitDelta(delta) {
+        if (!area || !delta) return;
+        session.isInternalWrite = true;
+        try {
+          area.value = appendVoiceDeltaLive(area.value, delta);
+          state.form.note = area.value;
+          area.scrollTop = area.scrollHeight;
+        } finally {
+          session.isInternalWrite = false;
+        }
+      }
 
       function launchRec() {
         if (voiceSession !== session || session.userStopped || session.fatalError) return;
-        if (area) session.committed = area.value.trim();
+        session.processedIdx = 0;
+        session.lastFinal = '';
+        session.pendingInterim = '';
+        session.restartingForEdit = false;
 
-        let sessionFinal = '';
-        let lastInterim = '';
-        let gotResult = false;
         let rec;
         try {
           rec = new SR();
@@ -2821,69 +2905,68 @@
         rec.maxAlternatives = 1;
 
         rec.onresult = (e) => {
-          if (voiceSession !== session) return;
-          gotResult = true;
-          session.emptyRestarts = 0;
-          let finalAccum = '';
-          let interimAccum = '';
-          for (let i = 0; i < e.results.length; i++) {
+          if (voiceSession !== session || session.rec !== rec) return;
+          session.netErrors = 0;
+          let startIdx = typeof e.resultIndex === 'number' ? e.resultIndex : 0;
+          if (startIdx < session.processedIdx) startIdx = session.processedIdx;
+          const interimParts = [];
+          for (let i = startIdx; i < e.results.length; i++) {
             const res = e.results[i];
-            const tr = (res && res[0] && res[0].transcript) ? String(res[0].transcript).trim() : '';
+            const tr = (res && res[0] && res[0].transcript) ? String(res[0].transcript).replace(/\s+/g, ' ').trim() : '';
             if (!tr) continue;
             if (res.isFinal) {
-              if (!finalAccum) finalAccum = tr;
-              else if (tr.indexOf(finalAccum) === 0) finalAccum = tr;
-              else if (finalAccum.slice(-tr.length) !== tr) finalAccum += ' ' + tr;
+              const delta = extractVoiceDelta(session.lastFinal, tr);
+              session.processedIdx = i + 1;
+              session.lastFinal = tr;
+              if (delta) commitDelta(delta);
             } else {
-              interimAccum = interimAccum ? (interimAccum + ' ' + tr) : tr;
+              interimParts.push(tr);
             }
           }
-          sessionFinal = finalAccum;
-          lastInterim = interimAccum;
-          const combined = joinVoiceChunks(session.committed, joinVoiceChunks(sessionFinal, lastInterim));
-          if (area) area.value = combined;
-          state.form.note = combined;
+          session.pendingInterim = interimParts.join(' ').trim();
         };
 
         rec.onerror = (ev) => {
-          if (voiceSession !== session) return;
+          if (voiceSession !== session || session.rec !== rec) return;
           const err = ev && ev.error ? ev.error : '';
           if (err === 'no-speech' || err === 'aborted') return;
+          if (err === 'network') {
+            session.netErrors++;
+            if (session.netErrors <= 2) return;
+          }
           session.fatalError = true;
           stopVoiceRecording(true);
           const msg = (err === 'not-allowed' || err === 'service-not-allowed')
             ? 'دسترسی میکروفون مسدود است.'
-            : (err === 'network' ? 'تشخیص گفتار مرورگر به اینترنت نیاز دارد.' : 'خطا در تشخیص گفتار.');
+            : (err === 'network' ? 'تشخیص گفتار آنلاین مرورگر به اینترنت نیاز دارد؛ می‌توانید تایپ کنید.' : 'خطا در تشخیص گفتار.');
           showToast(msg, 'error');
         };
 
         rec.onend = () => {
-          if (voiceSession !== session) return;
-          const chunk = joinVoiceChunks(sessionFinal, lastInterim);
-          if (chunk) {
-            session.committed = joinVoiceChunks(session.committed, chunk);
-            if (area) area.value = session.committed;
-            state.form.note = session.committed;
+          if (voiceSession !== session || session.rec !== rec) return;
+          session.rec = null;
+          const wasEditReset = session.restartingForEdit;
+          session.restartingForEdit = false;
+          if (!wasEditReset && session.pendingInterim) {
+            const delta = extractVoiceDelta(session.lastFinal, session.pendingInterim);
+            session.pendingInterim = '';
+            if (delta) commitDelta(delta);
+          } else {
+            session.pendingInterim = '';
           }
           if (session.userStopped || session.fatalError) {
             stopVoiceRecording(true);
             return;
           }
-          if (!gotResult) {
-            session.emptyRestarts++;
-            if (session.emptyRestarts >= 12) {
-              stopVoiceRecording(true);
-              showToast('به دلیل سکوت طولانی، ضبط صوت متوقف شد.', 'info');
-              return;
-            }
-          }
+          // Seamless infinite auto-restart past Android's 1-minute cutoff
           clearTimeout(session.restartTimer);
-          session.restartTimer = setTimeout(launchRec, 160);
+          session.restartTimer = setTimeout(launchRec, wasEditReset ? 110 : 140);
         };
 
         try {
           rec.start();
         } catch (err) {
+          session.rec = null;
           clearTimeout(session.restartTimer);
           session.restartTimer = setTimeout(launchRec, 320);
         }
@@ -2892,8 +2975,8 @@
       launchRec();
     }
 
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden && voiceSession) stopVoiceRecording(true);
+    window.addEventListener('pagehide', () => {
+      if (voiceSession) stopVoiceRecording(true);
     });
 
     /* =========================================================================

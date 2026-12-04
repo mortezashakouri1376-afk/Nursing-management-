@@ -2,7 +2,7 @@
   "entities": {
     "NursePrivateProfile": {
       "title": "Nurse Private Profile",
-      "description": "Authenticated nurse personal profile and active CCU ward room pointer (strictly private to owner).",
+      "description": "Authenticated nurse personal profile and clinical workspace identity (strictly private to owner).",
       "type": "object",
       "properties": {
         "uid": {
@@ -41,8 +41,8 @@
       "required": ["uid", "displayName", "email", "wardName", "activeWardId", "autoSync", "createdAt", "updatedAt"]
     },
     "NursePrivateSettings": {
-      "title": "Nurse Private Settings & Templates Backup",
-      "description": "Automatic owner-only backup of 4 themes, typography scale, motion level, HIS codes, custom meds, doctors, emergency dials, and staff contacts.",
+      "title": "Nurse Private Settings & Workspace Preferences",
+      "description": "Owner-only automatic backup of themes, typography scale, motion mode, active/pinned specialty, handwriting prefs, fluent prefs, nurse print profile, report draft, and legacy library lists (zero API keys or PINs).",
       "type": "object",
       "properties": {
         "uid": {
@@ -63,6 +63,15 @@
           "maxLength": 24,
           "enum": ["full", "balanced", "low"]
         },
+        "activeSpecialtyId": {
+          "type": "string",
+          "maxLength": 32,
+          "enum": ["cardio", "icu", "er", "medsurg", "peds", "or", "obgyn", "dialysis", "oncology", "neuro", "ortho", "psych", "infectious"]
+        },
+        "pinnedSpecialtyId": {
+          "type": "string",
+          "maxLength": 32
+        },
         "hisCodes": {
           "type": "array"
         },
@@ -78,6 +87,18 @@
         "staffContacts": {
           "type": "array"
         },
+        "fluentPrefs": {
+          "type": "object"
+        },
+        "hwPrefs": {
+          "type": "object"
+        },
+        "nurseProfile": {
+          "type": "object"
+        },
+        "reportDraft": {
+          "type": "object"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -88,6 +109,114 @@
         }
       },
       "required": ["uid", "theme", "fontScale", "motionMode", "createdAt", "updatedAt"]
+    },
+    "NursePersonalLibrary": {
+      "title": "Nurse Personal Protocols, Drugs & HIS Library",
+      "description": "Owner-only synced library of HIS codes, custom medications, physicians directory, shift staff, emergency dials, and custom pre/post-procedure care protocol items.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hisCodes": {
+          "type": "array"
+        },
+        "customMeds": {
+          "type": "array"
+        },
+        "doctors": {
+          "type": "array"
+        },
+        "staffContacts": {
+          "type": "array"
+        },
+        "emergencyDials": {
+          "type": "array"
+        },
+        "customProcItems": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "hisCodes", "customMeds", "doctors", "staffContacts", "emergencyDials", "customProcItems", "createdAt", "updatedAt"]
+    },
+    "NurseAiArchive": {
+      "title": "Nurse Personal AI Interpreter & Clinical Chatbot Archive",
+      "description": "Owner-only synced archive of text-only AI Interpreter results (raw images stripped), clinical chatbot history, and AI assistant persona preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "interpretHistory": {
+          "type": "array"
+        },
+        "chatHistory": {
+          "type": "array"
+        },
+        "chatPrefs": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "interpretHistory", "chatHistory", "chatPrefs", "createdAt", "updatedAt"]
+    },
+    "NurseClinicalToolsState": {
+      "title": "Nurse Clinical Tools, Code 99 & 3D Studios Archive",
+      "description": "Owner-only synced state for Code 99 ACLS history, pre/post-procedure checked states, pending procedures, attached calculators, legacy CCU bed board, and saved states for all 13 specialty 3D studios.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code99History": {
+          "type": "array"
+        },
+        "procCheckedState": {
+          "type": "object"
+        },
+        "pendingProcs": {
+          "type": "array"
+        },
+        "attachedCalcs": {
+          "type": "array"
+        },
+        "ccuBeds": {
+          "type": "array"
+        },
+        "studio3dStates": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "code99History", "procCheckedState", "pendingProcs", "attachedCalcs", "ccuBeds", "studio3dStates", "createdAt", "updatedAt"]
     },
     "NursingReport": {
       "title": "Private Nursing Shift Report",
@@ -280,7 +409,7 @@
     },
     "WardRoom": {
       "title": "Shared CCU Ward Room",
-      "description": "Collaborative CCU ward room metadata (zero patient PII).",
+      "description": "Legacy collaborative CCU ward room metadata (kept protected by security rules).",
       "type": "object",
       "properties": {
         "wardId": {
@@ -322,7 +451,7 @@
     },
     "WardJoinCode": {
       "title": "Ward Join Code Index",
-      "description": "Non-enumerable lookup mapping short uppercase join codes (e.g. CCU7K2M) to a ward room.",
+      "description": "Legacy non-enumerable join code lookup.",
       "type": "object",
       "properties": {
         "joinCode": {
@@ -355,7 +484,7 @@
     },
     "WardMember": {
       "title": "Ward Room Member",
-      "description": "Subcollection membership record gating live CCU beds, chat, and alerts.",
+      "description": "Legacy subcollection membership record.",
       "type": "object",
       "properties": {
         "uid": {
@@ -391,7 +520,7 @@
     },
     "WardBed": {
       "title": "Live Shared CCU Bed",
-      "description": "De-identified live CCU bed telemetry (bed number, case code, vitals, NEWS2, rhythm, drips, handoff summary).",
+      "description": "Legacy shared ward bed telemetry.",
       "type": "object",
       "properties": {
         "bedId": {
@@ -444,7 +573,7 @@
     },
     "WardMessage": {
       "title": "Ward Live Chat Message",
-      "description": "Real-time clinical team message or shift handoff note inside a shared CCU ward room.",
+      "description": "Legacy ward chat message.",
       "type": "object",
       "properties": {
         "messageId": {
@@ -486,7 +615,7 @@
     },
     "WardAlert": {
       "title": "Pinned Urgent Ward Alert",
-      "description": "Urgent CCU shift announcement with pinnable status and terminal resolved lock.",
+      "description": "Legacy ward urgent shift announcement.",
       "type": "object",
       "properties": {
         "alertId": {
@@ -593,7 +722,7 @@
     },
     "CustomHospitalPolicy": {
       "title": "Private Custom Hospital Accreditation Policy",
-      "description": "Owner-only custom hospital-specific cardiac policy or SOP with 30-second golden summary.",
+      "description": "Owner-only custom hospital-specific policy or SOP with 30-second golden summary.",
       "type": "object",
       "properties": {
         "uid": {
@@ -656,12 +785,13 @@
     },
     "SpecialtyWorkspaceState": {
       "title": "SpecialtyWorkspaceState",
-      "description": "Owner-only isolated state, bed configuration (1-30), shift handover note, and structured workspace data for each of the 13 nursing specialties.",
+      "description": "Owner-only isolated state, bed configuration (1-30), shift handover note, personal shift task checklist, and structured workspace data for each of the 13 nursing specialties.",
       "type": "object",
       "properties": {
         "uid": {
           "type": "string",
-          "maxLength": 128
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "specialtyId": {
           "type": "string",
@@ -669,9 +799,7 @@
           "enum": ["cardio", "icu", "er", "medsurg", "peds", "or", "obgyn", "dialysis", "oncology", "neuro", "ortho", "psych", "infectious"]
         },
         "bedCount": {
-          "type": "number",
-          "minimum": 1,
-          "maximum": 30
+          "type": "number"
         },
         "wardBeds": {
           "type": "array"
@@ -679,6 +807,9 @@
         "handoverNote": {
           "type": "string",
           "maxLength": 4000
+        },
+        "shiftTasks": {
+          "type": "array"
         },
         "workspaceData": {
           "type": "object"
@@ -698,11 +829,23 @@
   "firestore": {
     "/users/{userId}/private/profile": {
       "schema": { "$ref": "#/entities/NursePrivateProfile" },
-      "description": "Owner-only nurse profile and active CCU ward pointer."
+      "description": "Owner-only nurse profile and cloud sync preference."
     },
     "/users/{userId}/private/settings": {
       "schema": { "$ref": "#/entities/NursePrivateSettings" },
-      "description": "Owner-only automatic backup of themes, HIS codes, custom meds, doctors, emergency dials, and staff contacts."
+      "description": "Owner-only automatic backup of themes, active/pinned specialty, typography, handwriting prefs, nurse profile, and active report draft."
+    },
+    "/users/{userId}/private/library": {
+      "schema": { "$ref": "#/entities/NursePersonalLibrary" },
+      "description": "Owner-only unified personal library of HIS codes, custom meds, doctors, shift staff, emergency dials, and custom procedure protocol checklists."
+    },
+    "/users/{userId}/private/aiArchive": {
+      "schema": { "$ref": "#/entities/NurseAiArchive" },
+      "description": "Owner-only text-only AI Interpreter archive (up to 40 results), clinical chatbot threads (up to 50 messages), and assistant preferences."
+    },
+    "/users/{userId}/private/clinicalTools": {
+      "schema": { "$ref": "#/entities/NurseClinicalToolsState" },
+      "description": "Owner-only Code 99 ACLS logs, pre/post-procedure checked states, pending procedures, attached calculators, CCU beds, and 13-specialty 3D Studio saved states."
     },
     "/users/{userId}/reports/{reportId}": {
       "schema": { "$ref": "#/entities/NursingReport" },
@@ -726,31 +869,31 @@
     },
     "/users/{userId}/specialtyStates/{specialtyId}": {
       "schema": { "$ref": "#/entities/SpecialtyWorkspaceState" },
-      "description": "Owner-only per-specialty ward beds (1-30), handover notes, and bespoke workspace tools state across all 13 nursing specialties."
+      "description": "Owner-only per-specialty ward beds (1-30), shift handover notes, shift task checklists, and bespoke workspace tools state across all 13 nursing specialties."
     },
     "/wardCodes/{joinCode}": {
       "schema": { "$ref": "#/entities/WardJoinCode" },
-      "description": "Direct point-lookup join code registry (non-listable)."
+      "description": "Legacy non-listable join code registry."
     },
     "/wards/{wardId}": {
       "schema": { "$ref": "#/entities/WardRoom" },
-      "description": "Shared CCU ward room metadata."
+      "description": "Legacy shared CCU ward room metadata."
     },
     "/wards/{wardId}/members/{memberId}": {
       "schema": { "$ref": "#/entities/WardMember" },
-      "description": "Subcollection membership gating access to ward beds, chat, and alerts."
+      "description": "Legacy subcollection membership."
     },
     "/wards/{wardId}/beds/{bedId}": {
       "schema": { "$ref": "#/entities/WardBed" },
-      "description": "Live de-identified CCU bed telemetry and shift handoff board."
+      "description": "Legacy live bed telemetry."
     },
     "/wards/{wardId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/WardMessage" },
-      "description": "Real-time ward chat and shift handoff message stream."
+      "description": "Legacy ward chat message stream."
     },
     "/wards/{wardId}/alerts/{alertId}": {
       "schema": { "$ref": "#/entities/WardAlert" },
-      "description": "Pinnable urgent shift announcements for ward members."
+      "description": "Legacy ward shift alerts."
     }
   }
 }

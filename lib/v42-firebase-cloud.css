@@ -1,29 +1,30 @@
 /* ============================================================================
- * Cardiac Nursing System v42.4 — Firebase Cloud Vault & Live CCU Ward UI
+ * Cardiac Nursing System v51.0 — App-Wide Personal Cloud Vault UI
  * 4-Theme Compatible (clinical-night, pearl-light, cardiac-emerald, oled-night)
- * Zero-Pill Discipline, Mobile-First >=44px Touch Targets, Print-Safe
+ * Single-Elevation Flat Surfaces, Tabular Numerals, Zero-Pill Discipline,
+ * Mobile-First >=44px Touch Targets, Print-Safe
  * ============================================================================ */
 
 :root {
   --v42c-bg: #0b1324;
-  --v42c-surface: rgba(15, 23, 42, 0.92);
-  --v42c-card: rgba(30, 41, 59, 0.62);
+  --v42c-surface: rgba(15, 23, 42, 0.96);
+  --v42c-card: rgba(30, 41, 59, 0.56);
   --v42c-border: rgba(148, 163, 184, 0.22);
   --v42c-text: #f1f5f9;
   --v42c-muted: #94a3b8;
   --v42c-accent: #10b981;
-  --v42c-accent-2: #38bdf8;
-  --v42c-warn: #f59e0b;
-  --v42c-danger: #ef4444;
-  --v42c-shadow: 0 20px 50px rgba(2, 6, 23, 0.55);
+  --v42c-accent-2: #0284c7;
+  --v42c-warn: #d97706;
+  --v42c-danger: #dc2626;
+  --v42c-shadow: 0 22px 54px rgba(2, 6, 23, 0.56);
 }
 
 html[data-v41-theme="pearl-light"],
 html[data-theme="light"] {
   --v42c-bg: #f8fafc;
-  --v42c-surface: rgba(255, 255, 255, 0.97);
-  --v42c-card: rgba(241, 245, 249, 0.92);
-  --v42c-border: rgba(15, 23, 42, 0.14);
+  --v42c-surface: #ffffff;
+  --v42c-card: #f1f5f9;
+  --v42c-border: rgba(15, 23, 42, 0.13);
   --v42c-text: #0f172a;
   --v42c-muted: #475569;
   --v42c-accent: #0d9488;
@@ -35,8 +36,8 @@ html[data-theme="light"] {
 
 html[data-v41-theme="cardiac-emerald"] {
   --v42c-bg: #041311;
-  --v42c-surface: rgba(6, 28, 24, 0.95);
-  --v42c-card: rgba(13, 48, 42, 0.68);
+  --v42c-surface: rgba(6, 28, 24, 0.97);
+  --v42c-card: rgba(13, 48, 42, 0.66);
   --v42c-border: rgba(45, 212, 191, 0.22);
   --v42c-accent: #14b8a6;
   --v42c-accent-2: #34d399;
@@ -44,12 +45,12 @@ html[data-v41-theme="cardiac-emerald"] {
 
 html[data-v41-theme="oled-night"] {
   --v42c-bg: #000000;
-  --v42c-surface: rgba(8, 12, 20, 0.98);
-  --v42c-card: rgba(18, 24, 38, 0.85);
+  --v42c-surface: #070b14;
+  --v42c-card: #101726;
   --v42c-border: rgba(148, 163, 184, 0.2);
 }
 
-/* Header Cloud Button */
+/* Header Cloud Status Entry */
 #v42CloudHdrBtn {
   display: inline-flex;
   align-items: center;
@@ -105,7 +106,7 @@ html[data-v41-theme="oled-night"] {
 
 @keyframes v42cPulse {
   0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(0.82); }
+  50% { opacity: 0.42; transform: scale(0.82); }
 }
 
 .v42c-ico {
@@ -127,12 +128,12 @@ html[data-v41-theme="oled-night"] {
   stroke-linejoin: round;
 }
 
-/* Sheet Backdrop & Drawer */
+/* Sheet Backdrop & Streamlined Drawer */
 #v42CloudSheetBackdrop {
   position: fixed;
   inset: 0;
   z-index: 12050;
-  background: rgba(2, 6, 23, 0.64);
+  background: rgba(2, 6, 23, 0.66);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   display: none;
@@ -148,12 +149,12 @@ html[data-v41-theme="oled-night"] {
 
 #v42CloudSheet {
   width: 100%;
-  max-width: 680px;
+  max-width: 720px;
   max-height: 90dvh;
   background: var(--v42c-surface);
   color: var(--v42c-text);
   border: 1px solid var(--v42c-border);
-  border-radius: 18px 18px 0 0;
+  border-radius: 16px 16px 0 0;
   box-shadow: var(--v42c-shadow);
   display: flex;
   flex-direction: column;
@@ -168,7 +169,7 @@ html[data-v41-theme="oled-night"] {
   }
   #v42CloudSheet {
     max-height: 86vh;
-    border-radius: 16px;
+    border-radius: 14px;
   }
 }
 
@@ -177,7 +178,7 @@ html[data-v41-theme="oled-night"] {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 14px 16px 12px;
+  padding: 13px 16px 11px;
   border-bottom: 1px solid var(--v42c-border);
   background: var(--v42c-bg);
 }
@@ -191,7 +192,7 @@ html[data-v41-theme="oled-night"] {
 
 .v42c-sheet-title {
   margin: 0;
-  font-size: 15.5px;
+  font-size: 15px;
   font-weight: 800;
   display: flex;
   align-items: center;
@@ -206,6 +207,7 @@ html[data-v41-theme="oled-night"] {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .v42c-close-btn {
@@ -229,12 +231,12 @@ html[data-v41-theme="oled-night"] {
   color: var(--v42c-danger);
 }
 
-/* Segmented Tabs inside Sheet */
+/* Segmented 3-Tab Switcher */
 .v42c-tabs {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
-  padding: 10px 14px;
+  padding: 9px 14px;
   border-bottom: 1px solid var(--v42c-border);
   background: var(--v42c-bg);
 }
@@ -242,7 +244,7 @@ html[data-v41-theme="oled-night"] {
 .v42c-tab-btn {
   min-height: 44px;
   padding: 8px 6px;
-  border-radius: 10px;
+  border-radius: 9px;
   border: 1px solid var(--v42c-border);
   background: transparent;
   color: var(--v42c-muted);
@@ -250,8 +252,9 @@ html[data-v41-theme="oled-night"] {
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
   text-align: center;
+  white-space: nowrap;
 }
 
 .v42c-tab-btn.is-active {
@@ -269,8 +272,8 @@ html[data-v41-theme="oled-night"] {
   -webkit-overflow-scrolling: touch;
 }
 
-/* Cards & Sections */
-.v42c-box {
+/* Flat Single-Elevation Section Containers */
+.v42c-section {
   background: var(--v42c-card);
   border: 1px solid var(--v42c-border);
   border-radius: 12px;
@@ -290,7 +293,7 @@ html[data-v41-theme="oled-night"] {
 
 .v42c-box-title {
   margin: 0;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 800;
   color: var(--v42c-text);
   display: flex;
@@ -304,7 +307,11 @@ html[data-v41-theme="oled-night"] {
   font-variant-numeric: tabular-nums;
 }
 
-/* Buttons */
+.v42c-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Action Buttons */
 .v42c-btn-row {
   display: flex;
   flex-wrap: wrap;
@@ -315,7 +322,7 @@ html[data-v41-theme="oled-night"] {
 .v42c-btn {
   min-height: 44px;
   padding: 9px 14px;
-  border-radius: 10px;
+  border-radius: 9px;
   border: 1px solid var(--v42c-border);
   background: var(--v42c-bg);
   color: var(--v42c-text);
@@ -327,6 +334,8 @@ html[data-v41-theme="oled-night"] {
   align-items: center;
   justify-content: center;
   gap: 7px;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: border-color 0.16s ease, background-color 0.16s ease, opacity 0.16s ease;
 }
 
@@ -353,7 +362,7 @@ html[data-v41-theme="oled-night"] {
 
 .v42c-btn.is-danger {
   background: transparent;
-  border-color: rgba(239, 68, 68, 0.45);
+  border-color: rgba(220, 38, 38, 0.45);
   color: var(--v42c-danger);
 }
 
@@ -363,66 +372,14 @@ html[data-v41-theme="oled-night"] {
   font-size: 12px;
 }
 
-/* Form Controls */
-.v42c-grid-2 {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-@media (max-width: 520px) {
-  .v42c-grid-2 {
-    grid-template-columns: 1fr;
-  }
-}
-
-.v42c-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.v42c-field label {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--v42c-muted);
-}
-
-.v42c-input,
-.v42c-select,
-.v42c-textarea {
-  width: 100%;
-  min-height: 44px;
-  padding: 9px 11px;
-  border-radius: 10px;
-  border: 1px solid var(--v42c-border);
-  background: var(--v42c-bg);
-  color: var(--v42c-text);
-  font-family: inherit;
-  font-size: 13.5px;
-  box-sizing: border-box;
-}
-
-.v42c-textarea {
-  min-height: 76px;
-  resize: vertical;
-}
-
-.v42c-input:focus,
-.v42c-select:focus,
-.v42c-textarea:focus {
-  outline: none;
-  border-color: var(--v42c-accent);
-}
-
-/* KPI Strip */
+/* KPI Metric Strip */
 .v42c-kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
-@media (max-width: 520px) {
+@media (max-width: 540px) {
   .v42c-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -432,7 +389,7 @@ html[data-v41-theme="oled-night"] {
   background: var(--v42c-bg);
   border: 1px solid var(--v42c-border);
   border-radius: 10px;
-  padding: 10px;
+  padding: 10px 11px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -450,7 +407,62 @@ html[data-v41-theme="oled-night"] {
   color: var(--v42c-muted);
 }
 
-/* Account Card */
+/* High-Density Coverage Table (Single Elevation, Clean Dividers) */
+.v42c-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--v42c-bg);
+  border: 1px solid var(--v42c-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.v42c-table th,
+.v42c-table td {
+  padding: 9px 11px;
+  border-bottom: 1px solid var(--v42c-border);
+  font-size: 12.5px;
+  text-align: right;
+  vertical-align: middle;
+}
+
+.v42c-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.v42c-table th {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--v42c-muted);
+  background: var(--v42c-card);
+}
+
+.v42c-table td.v42c-col-num {
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.v42c-state-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-left: 6px;
+  background: var(--v42c-accent);
+  vertical-align: middle;
+}
+
+.v42c-state-dot.is-idle {
+  background: #64748b;
+}
+
+.v42c-state-dot.is-dirty {
+  background: var(--v42c-warn);
+}
+
+/* Account Row */
 .v42c-account-row {
   display: flex;
   align-items: center;
@@ -460,9 +472,9 @@ html[data-v41-theme="oled-night"] {
 }
 
 .v42c-avatar {
-  width: 42px;
-  height: 42px;
-  border-radius: 10px;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
   background: var(--v42c-accent);
   color: #ffffff;
   font-weight: 800;
@@ -480,16 +492,66 @@ html[data-v41-theme="oled-night"] {
   object-fit: cover;
 }
 
-/* Lists: Reports, Charts, Errors, Beds, Messages, Alerts */
+/* Inputs & Filters */
+.v42c-input,
+.v42c-textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--v42c-border);
+  background: var(--v42c-bg);
+  color: var(--v42c-text);
+  font-family: inherit;
+  font-size: 13px;
+  box-sizing: border-box;
+}
+
+.v42c-textarea {
+  min-height: 74px;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.v42c-input:focus,
+.v42c-textarea:focus {
+  outline: none;
+  border-color: var(--v42c-accent);
+}
+
+.v42c-seg-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.v42c-seg-btn {
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--v42c-border);
+  background: var(--v42c-bg);
+  color: var(--v42c-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.v42c-seg-btn.is-active {
+  background: var(--v42c-accent-2);
+  border-color: var(--v42c-accent-2);
+  color: #ffffff;
+}
+
+/* Specialty & Archive Lists */
 .v42c-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 280px;
-  overflow-y: auto;
 }
 
-.v42c-item {
+.v42c-row-item {
   background: var(--v42c-bg);
   border: 1px solid var(--v42c-border);
   border-radius: 10px;
@@ -499,61 +561,56 @@ html[data-v41-theme="oled-night"] {
   gap: 6px;
 }
 
-.v42c-item.is-crit {
-  border-right: 4px solid var(--v42c-danger);
-}
-
-.v42c-item.is-watch,
-.v42c-item.is-urgent {
-  border-right: 4px solid var(--v42c-warn);
-}
-
-.v42c-item.is-stable,
-.v42c-item.is-info {
-  border-right: 4px solid var(--v42c-accent);
-}
-
-.v42c-item-top {
+.v42c-row-top {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
-.v42c-item-title {
+.v42c-row-title {
   font-size: 13px;
   font-weight: 800;
   color: var(--v42c-text);
 }
 
-.v42c-item-body {
-  font-size: 12.5px;
+.v42c-row-body {
+  font-size: 12px;
   line-height: 1.65;
   color: var(--v42c-text);
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-.v42c-code-box {
+/* Shift Tasks Editor inside Specialty Detail */
+.v42c-task-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  background: var(--v42c-bg);
-  border: 1px dashed var(--v42c-accent);
-  border-radius: 10px;
-  padding: 10px 12px;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--v42c-border);
+  border-radius: 8px;
+  background: var(--v42c-card);
 }
 
-.v42c-join-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 18px;
-  font-weight: 800;
-  letter-spacing: 2px;
-  color: var(--v42c-accent);
-  direction: ltr;
+.v42c-task-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--v42c-text);
+  cursor: pointer;
+  flex: 1;
 }
 
+.v42c-task-label.is-done {
+  text-decoration: line-through;
+  color: var(--v42c-muted);
+}
+
+/* Notice & Skeleton */
 .v42c-notice {
   font-size: 12px;
   line-height: 1.65;
@@ -561,7 +618,7 @@ html[data-v41-theme="oled-night"] {
   background: var(--v42c-bg);
   border: 1px solid var(--v42c-border);
   border-right: 3px solid var(--v42c-accent-2);
-  border-radius: 10px;
+  border-radius: 9px;
   padding: 9px 11px;
 }
 
@@ -570,58 +627,30 @@ html[data-v41-theme="oled-night"] {
   color: var(--v42c-danger);
 }
 
-/* Settings & Chat Embedded Cards */
-#v42CloudSettingsCard,
-#v42WardChatCard {
+.v42c-skeleton {
+  height: 40px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--v42c-card) 25%, var(--v42c-border) 50%, var(--v42c-card) 75%);
+  background-size: 200% 100%;
+  animation: v42cShimmer 1.3s infinite linear;
+}
+
+@keyframes v42cShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Settings Embedded Card */
+#v42CloudSettingsCard {
   margin: 12px 0 14px;
   background: var(--v42c-surface);
   color: var(--v42c-text);
   border: 1px solid var(--v42c-border);
-  border-radius: 14px;
+  border-radius: 12px;
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-}
-
-.v42c-alert-strip {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.v42c-chat-feed {
-  max-height: 260px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 2px;
-}
-
-.v42c-msg {
-  background: var(--v42c-bg);
-  border: 1px solid var(--v42c-border);
-  border-radius: 10px;
-  padding: 9px 11px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.v42c-msg.is-mine {
-  border-right: 3px solid var(--v42c-accent);
-}
-
-.v42c-msg.is-handoff {
-  border-right: 3px solid var(--v42c-accent-2);
-}
-
-.v42c-divider {
-  height: 1px;
-  background: var(--v42c-border);
-  border: 0;
-  margin: 2px 0;
+  gap: 11px;
 }
 
 /* Strict Print Media Protection — Never pollute hospital printouts */
@@ -629,7 +658,6 @@ html[data-v41-theme="oled-night"] {
   #v42CloudHdrBtn,
   #v42CloudSheetBackdrop,
   #v42CloudSettingsCard,
-  #v42WardChatCard,
   .v42c-hide-print {
     display: none !important;
   }

@@ -11477,18 +11477,8 @@ else boot();
     updatePreviewNow(sec);
   });
 
-  /* ---- continuous voice input (Android-safe Start/Stop + Auto-Restart) ---- */
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  /* ---- continuous voice input (Edit-Safe, Infinite Keep-Alive via CardiacCore) ---- */
   var activeVoice = null;
-
-  function joinVoiceText(base, addition){
-    var b = String(base || '').trim();
-    var a = String(addition || '').trim();
-    if (!a) return b;
-    if (!b) return a;
-    if (b.slice(-a.length) === a) return b;
-    return b + ' ' + a;
-  }
 
   function resetMicBtnUI(btn){
     if (!btn) return;
@@ -11499,186 +11489,77 @@ else boot();
   function stopVoiceSession(msg){
     if (!activeVoice) return;
     var s = activeVoice;
-    s.userStopped = true;
-    clearTimeout(s.restartTimer);
-    resetMicBtnUI(s.btn);
-    if (s.rec) {
-      try { s.rec.stop(); } catch(e){}
-    }
     activeVoice = null;
+    if (s.ctrl) {
+      try { s.ctrl.destroy(); } catch(e){}
+    }
+    resetMicBtnUI(s.btn);
     if (s.statusEl) s.statusEl.textContent = msg || '✓ ضبط صدا متوقف شد';
   }
 
   function startVoice(btn, targetId, statusEl){
-    if (!SR){
+    var Core = window.CardiacCore;
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR || !Core || typeof Core.createVoiceDictation !== 'function'){
       var noMsg = 'مرورگر از تشخیص گفتار پشتیبانی نمی‌کند.';
       if (statusEl) statusEl.textContent = noMsg;
       if (typeof v8Toast === 'function') v8Toast('⚠️ ' + noMsg);
       return;
     }
 
-    // اگر همین دکمه در حال ضبط است، با لمس مجدد متوقف شود
     if (activeVoice && activeVoice.btn === btn) {
       stopVoiceSession('✓ ضبط صدا پایان یافت');
       if (typeof v8Toast === 'function') v8Toast('⏹ ضبط صدا متوقف شد');
       return;
     }
 
-    // اگر دکمه دیگری در حال ضبط بود، ابتدا آن را ببند
     if (activeVoice) {
       stopVoiceSession('');
     }
 
-    var tEl = $(targetId);
     if (btn && !btn.getAttribute('data-orig-label')) {
       btn.setAttribute('data-orig-label', btn.textContent.trim() || '🎙 صحبت کن');
     }
 
-    var session = {
-      btn: btn,
-      targetId: targetId,
-      statusEl: statusEl,
-      rec: null,
-      userStopped: false,
-      fatalError: false,
-      restartTimer: null,
-      emptyRestarts: 0,
-      committedText: tEl ? tEl.value.trim() : ''
-    };
+    var session = { btn: btn, targetId: targetId, statusEl: statusEl, ctrl: null };
     activeVoice = session;
 
-    if (btn) {
-      btn.classList.add('recording');
-      btn.textContent = '⏹ توقف ضبط...';
-    }
-    if (statusEl) statusEl.textContent = '🔴 در حال شنیدن مداوم... (برای پایان دوباره «توقف ضبط» را بزنید)';
-
-    function launchRecognizer(){
-      if (activeVoice !== session || session.userStopped || session.fatalError) return;
-      var el = $(targetId);
-      if (el) session.committedText = el.value.trim();
-
-      var sessionFinal = '';
-      var lastInterim = '';
-      var gotAnyResult = false;
-      var r;
-      try {
-        r = new SR();
-      } catch(e) {
-        session.fatalError = true;
-        stopVoiceSession('خطا در راه‌اندازی میکروفون: ' + e.message);
-        return;
-      }
-      session.rec = r;
-      r.lang = 'fa-IR';
-      r.continuous = true;
-      r.interimResults = true;
-      r.maxAlternatives = 1;
-
-      r.onresult = function(ev){
+    session.ctrl = Core.createVoiceDictation({
+      getTarget: function(){ return $(targetId); },
+      onInterim: function(txt){
+        if (activeVoice !== session || !statusEl) return;
+        statusEl.textContent = txt
+          ? ('🔴 شنیدن: «' + txt + '»')
+          : '🔴 در حال شنیدن مداوم... (امکان ویرایش هم‌زمان متن فعال است)';
+      },
+      onState: function(st, info){
         if (activeVoice !== session) return;
-        gotAnyResult = true;
-        session.emptyRestarts = 0;
-
-        var finalAccum = '';
-        var interimAccum = '';
-        for (var i = 0; i < ev.results.length; i++){
-          var res = ev.results[i];
-          var tr = (res && res[0] && res[0].transcript) ? String(res[0].transcript).trim() : '';
-          if (!tr) continue;
-          if (res.isFinal) {
-            // رفع باگ تکرار تجمعی کروم اندروید در نتایج نهایی
-            if (!finalAccum) {
-              finalAccum = tr;
-            } else if (tr.indexOf(finalAccum) === 0) {
-              finalAccum = tr;
-            } else if (finalAccum.slice(-tr.length) !== tr) {
-              finalAccum += ' ' + tr;
-            }
-          } else {
-            interimAccum = interimAccum ? (interimAccum + ' ' + tr) : tr;
+        if (st === 'recording') {
+          if (btn) {
+            btn.classList.add('recording');
+            btn.textContent = '⏹ توقف (' + ((info && info.elapsed) || '00:00') + ')';
           }
-        }
-        sessionFinal = finalAccum;
-        lastInterim = interimAccum;
-
-        var combined = joinVoiceText(session.committedText, joinVoiceText(sessionFinal, lastInterim));
-        var target = $(targetId);
-        if (target) {
-          target.value = combined;
-          target.dispatchEvent(new Event('input', {bubbles:true}));
-        }
-        if (statusEl) statusEl.textContent = '🔴 در حال شنیدن مداوم... (برای پایان دوباره «توقف ضبط» را بزنید)';
-      };
-
-      r.onerror = function(ev){
-        if (activeVoice !== session) return;
-        var err = ev && ev.error ? ev.error : '';
-        // خطاهای موقتی سکوت/تایم‌اوت اندروید باعث توقف نشوند (در onend خودکار وصل می‌شود)
-        if (err === 'no-speech' || err === 'aborted') {
-          return;
-        }
-        session.fatalError = true;
-        var errMsg = 'خطا در تشخیص گفتار';
-        if (err === 'not-allowed' || err === 'service-not-allowed') errMsg = 'دسترسی میکروفون مسدود است (در تنظیمات مرورگر اجازه دهید)';
-        else if (err === 'audio-capture') errMsg = 'میکروفون گوشی در دسترس نیست';
-        else if (err === 'network') errMsg = 'خطای شبکه — تشخیص گفتار مرورگر به اتصال اینترنت نیاز دارد';
-        stopVoiceSession('⚠️ ' + errMsg);
-        if (typeof v8Toast === 'function') v8Toast('⚠️ ' + errMsg);
-      };
-
-      r.onend = function(){
-        if (activeVoice !== session) return;
-        // ذخیره قطعی آخرین کلمات گفته‌شده قبل از ری‌استارت یا توقف
-        var finalizedChunk = joinVoiceText(sessionFinal, lastInterim);
-        if (finalizedChunk) {
-          session.committedText = joinVoiceText(session.committedText, finalizedChunk);
-          var target = $(targetId);
-          if (target) {
-            target.value = session.committedText;
-            target.dispatchEvent(new Event('input', {bubbles:true}));
+          if (statusEl && (!statusEl.textContent || statusEl.textContent.indexOf('شنیدن: «') === -1)) {
+            statusEl.textContent = '🔴 در حال شنیدن مداوم... (امکان ویرایش هم‌زمان متن فعال است)';
           }
-        }
-
-        if (session.userStopped || session.fatalError) {
-          resetMicBtnUI(session.btn);
+        } else if (st === 'reconnecting') {
+          if (statusEl) statusEl.textContent = '🔄 ' + ((info && info.message) || 'در حال اتصال مجدد...');
+        } else if (st === 'error' || st === 'unsupported') {
+          var errMsg = (info && info.message) || 'خطا در تشخیص گفتار';
+          stopVoiceSession('⚠️ ' + errMsg);
+          if (typeof v8Toast === 'function') v8Toast('⚠️ ' + errMsg);
+        } else if (st === 'stopped') {
+          resetMicBtnUI(btn);
           if (activeVoice === session) activeVoice = null;
-          return;
         }
-
-        // اگر چند بار متوالی هیچ صدایی نیامد (حدود ۱ دقیقه سکوت کامل)، خودکار متوقف شود
-        if (!gotAnyResult) {
-          session.emptyRestarts++;
-          if (session.emptyRestarts >= 12) {
-            stopVoiceSession('✓ به دلیل سکوت طولانی، ضبط خودکار متوقف شد');
-            return;
-          }
-        }
-
-        // راه‌اندازی مجدد خودکار و بی‌وقفه در اندروید تا وسط صحبت قطع نشود
-        clearTimeout(session.restartTimer);
-        session.restartTimer = setTimeout(function(){
-          launchRecognizer();
-        }, 160);
-      };
-
-      try {
-        r.start();
-      } catch(e) {
-        clearTimeout(session.restartTimer);
-        session.restartTimer = setTimeout(function(){
-          if (activeVoice === session && !session.userStopped && !session.fatalError) {
-            try { launchRecognizer(); } catch(err2){ stopVoiceSession('خطا در شروع مجدد میکروفون'); }
-          }
-        }, 350);
       }
-    }
+    });
 
-    launchRecognizer();
+    session.ctrl.start();
   }
 
-  document.addEventListener('visibilitychange', function(){
-    if (document.hidden && activeVoice) stopVoiceSession('✓ ضبط صدا متوقف شد');
+  window.addEventListener('pagehide', function(){
+    if (activeVoice) stopVoiceSession('✓ ضبط صدا متوقف شد');
   });
 
   [['v10q-adm-mic','v10q-adm-other'],['v10q-dur-mic','v10q-dur-other'],['v10q-dis-mic','v10q-dis-other'],['v10q-assist-mic','v10q-assist-input']].forEach(function(pair){
@@ -13984,7 +13865,7 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
     <!-- پنل تنظیمات اتصال خودکار Render + Gemini + Tavily و Exa AI (v29) -->
     <div class="int-cfg-box" id="intCfgBox">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
-            <b style="color:var(--accent);">⚙️ تنظیمات Gemini + جستجوی زنده (Tavily / Exa)</b>
+            <b style="color:var(--accent);">⚙️ تنظیمات Gemini + جستجوی زنده (Serper / Tavily / Exa)</b>
             <button type="button" class="nrs-clear-btn" onclick="intPingServer(false)">📡 تست سرور</button>
         </div>
 
@@ -14008,7 +13889,7 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
             </div>
         </div>
 
-        <!-- بخش کلیدهای دستی Gemini + Tavily + Exa AI -->
+        <!-- بخش کلیدهای دستی Gemini + Serper + Tavily + Exa AI -->
         <div id="intCfgPane_gemini" style="padding:8px; border-radius:10px; background:var(--card); border:1px solid var(--border); margin-bottom:8px;">
             <div style="font-size:11.5px; font-weight:bold; color:#c084fc; margin-bottom:6px;">✨ کلیدهای دستی Gemini API (با چرخش خودکار + سرچ گوگل)</div>
             <div style="display:flex; gap:5px; margin-bottom:6px;">
@@ -14018,14 +13899,10 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
             <div id="intGeminiKeysList" class="int-key-list"></div>
 
             <div class="form-group" style="margin-bottom:8px;">
-                <label>مدل رایگان Gemini (لیست جدید):</label>
+                <label>مدل فعال Gemini (پیشنهادی برای تحلیل عمیق بالینی):</label>
                 <select id="int_cfg_gemini_model" style="font-size:12px; padding:7px;" onchange="document.getElementById('int_cfg_custom_model_wrap').style.display = (this.value === '__custom__' ? 'block' : 'none')">
-                    <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (gemini-4-hydrogen)</option>
-                    <option value="gemini-3.8-flash">Gemini 3.8 Flash (gemini-3.8-flash)</option>
-                    <option value="gemini-3.6-flash">Gemini 3.6 Flash (gemini-3.6-flash)</option>
-                    <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (gemini-3.5-flash-lite)</option>
-                    <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite (gemini-3.1-flash-lite)</option>
-                    <option value="gemini-3-flash-preview">Gemini 3 Flash Preview (gemini-3-flash-preview)</option>
+                    <option value="gemini-4-hydrogen">Gemini 4 Hydrogen — تحلیل عمیق (gemini-4-hydrogen)</option>
+                    <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite — سریع (gemini-3.1-flash-lite)</option>
                     <option value="__custom__">✏️ وارد کردن نام مدل دلخواه...</option>
                 </select>
                 <div id="int_cfg_custom_model_wrap" style="display:none; margin-top:5px;">
@@ -14033,12 +13910,21 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
                 </div>
             </div>
 
-            <div style="font-size:11.5px; font-weight:bold; color:#38bdf8; margin:8px 0 5px; padding-top:7px; border-top:1px dashed var(--border);">🔎 کلیدهای جستجوی زنده پزشکی: Tavily + Exa AI</div>
+            <div style="font-size:11.5px; font-weight:bold; color:#38bdf8; margin:8px 0 5px; padding-top:7px; border-top:1px dashed var(--border);">🔎 کلیدهای جستجوی زنده پزشکی: Parallel + Exa + NCBI PubMed + Serper + Tavily</div>
             <div class="form-group" style="margin-bottom:6px;">
-                <input type="password" id="int_cfg_tavily_key" dir="ltr" style="text-align:left; font-size:12px; padding:8px;" placeholder="tvly-... (کلید Tavily — ۱۰۰۰ سرچ رایگان/ماه)">
+                <input type="password" id="int_cfg_parallel_key" dir="ltr" style="text-align:left; font-size:12px; padding:8px;" placeholder="PARALLEL_API_KEY (کلید Parallel AI برای جستجوی عمیق پزشکی)">
+            </div>
+            <div class="form-group" style="margin-bottom:6px;">
+                <input type="password" id="int_cfg_exa_key" dir="ltr" style="text-align:left; font-size:12px; padding:8px;" placeholder="EXA_API_KEY (کلید Exa AI — جستجوی معنایی و مقالات علمی)">
+            </div>
+            <div class="form-group" style="margin-bottom:6px;">
+                <input type="password" id="int_cfg_ncbi_key" dir="ltr" style="text-align:left; font-size:12px; padding:8px;" placeholder="NCBI_API_KEY (کلید NCBI / PubMed E-utilities برای مقالات پزشکی)">
+            </div>
+            <div class="form-group" style="margin-bottom:6px;">
+                <input type="password" id="int_cfg_serper_key" dir="ltr" style="text-align:left; font-size:12px; padding:8px;" placeholder="SERPER_API_KEY (کلید Serper.dev برای جستجوی زنده گوگل)">
             </div>
             <div style="display:flex; gap:5px;">
-                <input type="password" id="int_cfg_exa_key" dir="ltr" style="flex:1; text-align:left; font-size:12px; padding:8px;" placeholder="کلید Exa AI (از dashboard.exa.ai)">
+                <input type="password" id="int_cfg_tavily_key" dir="ltr" style="flex:1; text-align:left; font-size:12px; padding:8px;" placeholder="TAVILY_API_KEY (tvly-... — جستجوی زنده وب)">
                 <button type="button" class="nrs-clear-btn" style="color:#ef4444; padding:0 9px;" onclick="intClearSerperKey()" title="پاک کردن کلیدهای جستجو">✕</button>
             </div>
         </div>
@@ -14108,15 +13994,16 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
             <div class="int-serper-toggle">
                 <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer; color:var(--text) !important; font-size:11.5px;">
                     <input type="checkbox" id="int_use_serper" checked style="width:auto;">
-                    <span>🌐 سرچ زنده پزشکی (Tavily / Exa AI / Google Search)</span>
+                    <span>🌐 سرچ زنده پزشکی (Parallel / Exa / NCBI PubMed / Serper / Tavily)</span>
                 </label>
                 <span id="intSerperBadge" style="font-size:10px; color:#10b981;">🟢 فعال</span>
             </div>
 
             <div class="int-action-row-3">
                 <button type="button" id="intRunAiBtn" class="int-btn-main" style="grid-column:1 / -1;" onclick="intRunAiAnalysis()">🧠 تفسیر هوشمند (Gemini + سرچ زنده)</button>
-                <button type="button" id="intRunSerperBtn" class="int-btn-sec" onclick="intRunSerperSearch()">🔎 جستجوی زنده منابع پزشکی</button>
-                <button type="button" class="int-btn-sec" onclick="intRunOfflineReportDecoder('ai')">⚡ رمزگشایی آفلاین متن</button>
+                <button type="button" id="intRunSerperBtn" class="int-btn-sec" onclick="intRunSerperSearch()">🔎 سرچ زنده پزشکی</button>
+                <button type="button" id="intRunPubmedBtn" class="int-btn-sec" onclick="intRunPubmedSearch()">📚 مقالات PubMed</button>
+                <button type="button" class="int-btn-sec" style="grid-column:1 / -1;" onclick="intRunOfflineReportDecoder('ai')">⚡ رمزگشایی آفلاین متن</button>
             </div>
         </div>
 
@@ -14349,16 +14236,8 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
     ? (location.origin + '/webhook/clinical-interpret')
     : 'https://nursing-management.onrender.com/webhook/clinical-interpret';
   const GEMINI_FREE_MODELS = [
-    'gemini-3.1-flash-lite',
     'gemini-4-hydrogen',
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
-    'gemini-2.0-flash',
-    'gemini-3.8-flash',
-    'gemini-3.6-flash',
-    'gemini-3.5-flash-lite',
-    'gemini-3-flash-preview',
-    'gemini-2.0-flash-lite'
+    'gemini-3.1-flash-lite'
   ];
 
   let cfg = {
@@ -14367,14 +14246,17 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
     webhookSecret: '',
     geminiKeys: [],
     geminiKey: '',
-    geminiModel: 'gemini-3.1-flash-lite',
-    tavilyKey: '',
+    geminiModel: 'gemini-4-hydrogen',
+    parallelKey: '',
     exaKey: '',
+    ncbiKey: '',
+    serperKey: '',
+    tavilyKey: '',
     useSerper: true
   };
   let serverHealth = {
     checked: false, online: false,
-    hasGemini: false, hasTavily: false, hasExa: false
+    hasGemini: false, hasParallel: false, hasExa: false, hasNcbi: false, hasSerper: false, hasTavily: false
   };
   let activeModality = 'lab';
   let activeLabCat = 'cardiac';
@@ -14451,8 +14333,14 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
         ) {
           cfg.webhookUrl = DEFAULT_RENDER_WEBHOOK;
         }
-        // Migrate old legacy defaults to new list
-        if (!cfg.geminiModel || ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'].includes(cfg.geminiModel)) {
+        // Migrate old/invalid model defaults to active gemini-4-hydrogen
+        const legacyModels = [
+          'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.5-flash-lite',
+          'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-3.8-flash',
+          'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite',
+          'gemini-3-flash-preview'
+        ];
+        if (!cfg.geminiModel || legacyModels.includes(cfg.geminiModel)) {
           cfg.geminiModel = 'gemini-4-hydrogen';
         }
       }
@@ -14504,12 +14392,15 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
   };
 
   window.intClearSerperKey = function() {
-    cfg.tavilyKey = '';
+    cfg.parallelKey = '';
     cfg.exaKey = '';
-    const s1 = document.getElementById('int_cfg_exa_key');
-    const s2 = document.getElementById('int_cfg_tavily_key');
-    if (s1) s1.value = '';
-    if (s2) s2.value = '';
+    cfg.ncbiKey = '';
+    cfg.serperKey = '';
+    cfg.tavilyKey = '';
+    ['int_cfg_parallel_key', 'int_cfg_exa_key', 'int_cfg_ncbi_key', 'int_cfg_serper_key', 'int_cfg_tavily_key'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
     try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {}
     syncCfgUI();
     toast('🗑 کلیدهای دستی جستجو پاک شدند');
@@ -14519,8 +14410,11 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
     const wh = document.getElementById('int_cfg_webhook');
     const ws = document.getElementById('int_cfg_webhook_secret');
     const gm = document.getElementById('int_cfg_gemini_model');
-    const tk = document.getElementById('int_cfg_tavily_key');
+    const pk = document.getElementById('int_cfg_parallel_key');
     const ek = document.getElementById('int_cfg_exa_key');
+    const nk = document.getElementById('int_cfg_ncbi_key');
+    const sk = document.getElementById('int_cfg_serper_key');
+    const tk = document.getElementById('int_cfg_tavily_key');
     const us = document.getElementById('int_use_serper');
 
     if (wh) wh.value = cfg.webhookUrl || DEFAULT_RENDER_WEBHOOK;
@@ -14539,34 +14433,39 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
         if (ci) ci.value = cfg.geminiModel;
       }
     }
-    if (tk) tk.value = cfg.tavilyKey || '';
+    if (pk) pk.value = cfg.parallelKey || '';
     if (ek) ek.value = cfg.exaKey || '';
+    if (nk) nk.value = cfg.ncbiKey || '';
+    if (sk) sk.value = cfg.serperKey || '';
+    if (tk) tk.value = cfg.tavilyKey || '';
     if (us) us.checked = Boolean(cfg.useSerper);
 
     renderManualGeminiKeysList();
     intSetEngineMode(cfg.mode || 'auto', true);
 
     const gKeys = getAllManualGeminiKeys();
-    const hasLiveSearch = Boolean(cfg.tavilyKey) || Boolean(cfg.exaKey) || gKeys.length > 0
-      || serverHealth.hasTavily || serverHealth.hasExa || serverHealth.hasGemini;
+    const activeProvs = [];
+    if (cfg.parallelKey || serverHealth.hasParallel) activeProvs.push('Parallel');
+    if (cfg.exaKey || serverHealth.hasExa) activeProvs.push('Exa');
+    if (cfg.ncbiKey || serverHealth.hasNcbi) activeProvs.push('PubMed');
+    if (cfg.serperKey || serverHealth.hasSerper) activeProvs.push('Serper');
+    if (cfg.tavilyKey || serverHealth.hasTavily) activeProvs.push('Tavily');
+    if (gKeys.length || serverHealth.hasGemini) activeProvs.push('Google');
+    const hasLiveSearch = activeProvs.length > 0;
 
     const dot = document.getElementById('intAiDot');
     const lbl = document.getElementById('intAiStatusLbl');
     const sb = document.getElementById('intSerperBadge');
 
     if (sb) {
-      if ((cfg.tavilyKey || serverHealth.hasTavily) && (cfg.exaKey || serverHealth.hasExa)) sb.textContent = '🟢 Tavily + Exa + Google';
-      else if (cfg.tavilyKey || serverHealth.hasTavily) sb.textContent = '🟢 Tavily + Google';
-      else if (cfg.exaKey || serverHealth.hasExa) sb.textContent = '🟢 Exa AI + Google';
-      else if (gKeys.length || serverHealth.hasGemini) sb.textContent = '🟢 Google Search زنده';
-      else sb.textContent = '⚪ نیاز به کلید';
+      sb.textContent = hasLiveSearch ? ('🟢 ' + activeProvs.join(' + ')) : '⚪ نیاز به کلید';
       sb.style.color = hasLiveSearch ? '#10b981' : 'var(--muted)';
     }
 
     if (dot) dot.classList.toggle('ready', serverHealth.online || gKeys.length > 0);
     if (lbl) {
       if (serverHealth.online) {
-        lbl.textContent = '⚡ متصل به Render (Gemini)';
+        lbl.textContent = '⚡ متصل به سرور AI (Gemini 4)';
       } else if (gKeys.length > 0) {
         lbl.textContent = '🔑 آماده با کلید دستی (' + gKeys.length + ')';
       } else {
@@ -14617,11 +14516,14 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
             checked: true,
             online: true,
             hasGemini: Boolean(j.geminiConfigured),
-            hasTavily: Boolean(j.tavilyConfigured),
-            hasExa: Boolean(j.exaConfigured)
+            hasParallel: Boolean(j.parallelConfigured),
+            hasExa: Boolean(j.exaConfigured),
+            hasNcbi: Boolean(j.ncbiConfigured),
+            hasSerper: Boolean(j.serperConfigured),
+            hasTavily: Boolean(j.tavilyConfigured)
           };
           syncCfgUI();
-          if (!silent) toast('🟢 سرور تفسیر Render آنلاین است!');
+          if (!silent) toast('🟢 سرور تفسیر آنلاین است!');
           return true;
         }
       }
@@ -14629,7 +14531,7 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
     serverHealth.checked = true;
     serverHealth.online = false;
     syncCfgUI();
-    if (!silent) toast('🟡 سرور Render پاسخ نداد (یا لینک سرویس .onrender.com را بررسی کنید)');
+    if (!silent) toast('🟡 سرور پاسخ نداد (یا لینک سرویس .onrender.com را بررسی کنید)');
     return false;
   };
 
@@ -14652,8 +14554,11 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
     const selModel = document.getElementById('int_cfg_gemini_model')?.value || 'gemini-4-hydrogen';
     const customModelVal = (document.getElementById('int_cfg_custom_model')?.value || '').trim();
     cfg.geminiModel = (selModel === '__custom__' && customModelVal) ? customModelVal : (selModel === '__custom__' ? 'gemini-4-hydrogen' : selModel);
-    cfg.tavilyKey = (document.getElementById('int_cfg_tavily_key')?.value || '').trim();
+    cfg.parallelKey = (document.getElementById('int_cfg_parallel_key')?.value || '').trim();
     cfg.exaKey = (document.getElementById('int_cfg_exa_key')?.value || '').trim();
+    cfg.ncbiKey = (document.getElementById('int_cfg_ncbi_key')?.value || '').trim();
+    cfg.serperKey = (document.getElementById('int_cfg_serper_key')?.value || '').trim();
+    cfg.tavilyKey = (document.getElementById('int_cfg_tavily_key')?.value || '').trim();
     cfg.useSerper = Boolean(document.getElementById('int_use_serper')?.checked);
     try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {}
     syncCfgUI();
@@ -14954,7 +14859,7 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
       + '</div>'
       + bodyHtml
       + nursHtml
-      + (Array.isArray(sourcesList) && sourcesList.length ? ('<div class="int-sources-box"><b style="color:#38bdf8;">🔎 منابع علمی یافت‌شده (Serper):</b>' + sourcesList.map(s => '<div class="int-source-item"><a href="' + esc(s.link || '#') + '" target="_blank" rel="noopener">' + esc(s.title || s.link) + '</a><div style="color:var(--muted);font-size:11px;">' + esc(s.snippet || '') + '</div></div>').join('') + '</div>') : '')
+      + (Array.isArray(sourcesList) && sourcesList.length ? ('<div class="int-sources-box"><b style="color:#38bdf8;">🔎 منابع علمی یافت‌شده (جستجوی زنده):</b>' + sourcesList.map(s => '<div class="int-source-item"><a href="' + esc(s.link || s.url || '#') + '" target="_blank" rel="noopener">' + esc(s.title || s.link || s.url) + '</a><div style="color:var(--muted);font-size:11px;">' + esc(s.snippet || '') + '</div></div>').join('') + '</div>') : '')
       + '<div class="int-res-actions">'
       +   '<button type="button" style="background:var(--accent); color:var(--accent-contrast,#0b0f19); border-color:var(--accent);" onclick="intSendResultToReport(\'' + targetKey + '\')">📋 افزودن به گزارش پرستاری</button>'
       +   '<button type="button" style="background:#0284c7; color:#fff; border-color:#0284c7;" onclick="intSaveResultToHistory(\'' + targetKey + '\')">💾 ذخیره در آرشیو تفاسیر</button>'
@@ -15062,15 +14967,23 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
     }
   }
 
+  function getIntSpecialtyPayload() {
+    if (window.V46Specialties && typeof window.V46Specialties.getAiSpecialtyPayload === 'function') {
+      return window.V46Specialties.getAiSpecialtyPayload();
+    }
+    return { specialtyId: 'cardio', specialtyNameFa: 'قلب و آنژیوگرافی', specialtyNameEn: 'cardiology', specialtyContext: '' };
+  }
+
   function buildClinicalSystemPrompt(modInfo, ctxText) {
-    return 'شما یک متخصص تفسیر پاراکلینیک، رادیولوژی و پرستاری مراقبت‌های ویژه قلب (CCU) در بیمارستان‌های ایران هستید.\n'
+    const sp = getIntSpecialtyPayload();
+    return 'شما یک متخصص تفسیر پاراکلینیک، تصویربرداری و پرستار بالینی ارشد بخش «' + sp.specialtyNameFa + '» در بیمارستان‌های ایران هستید.\n'
       + 'نوع مدرک: ' + modInfo.label + '\n'
       + (ctxText ? ('زمینه بالینی مددجو: ' + ctxText + '\n') : '')
-      + 'پاسخ فارسی، دقیق، خلاصه و ساختاریافته در ۴ بخش بنویس:\n'
+      + 'پاسخ فارسی، دقیق، عمیق و ساختاریافته در ۴ بخش بنویس:\n'
       + '۱) یافته‌های اصلی و مقادیر غیرطبیعی\n'
       + '۲) هشدارهای بحرانی / Red Flags (با 🚨)\n'
       + '۳) تفسیر بالینی و تشخیص‌های افتراقی\n'
-      + '۴) اقدامات فوری پرستاری + یک جمله آماده برای برگ گزارش پرستاری.';
+      + '۴) اقدامات فوری پرستاری + یک جمله رسمی و پیوسته آماده برای برگ گزارش پرستاری.';
   }
 
   async function callRenderServer(modInfo, sysPrompt, rawText, ctxText, useLiveSearch, signal) {
@@ -15080,6 +14993,7 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
     const targetWh = normalizeWebhookEndpoint(cfg.webhookUrl);
     if (!targetWh) throw new Error('آدرس سرور Render تنظیم نشده است');
 
+    const sp = getIntSpecialtyPayload();
     const headers = { 'Content-Type': 'application/json' };
     if (cfg.webhookSecret) {
       headers['Authorization'] = 'Bearer ' + cfg.webhookSecret;
@@ -15094,14 +15008,19 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
         prompt: sysPrompt,
         text: rawText,
         context: ctxText,
+        specialtyId: sp.specialtyId,
+        specialtyContext: sp.specialtyContext,
         useLiveSearch: Boolean(useLiveSearch),
         model: cfg.geminiModel || 'gemini-4-hydrogen',
         clientGeminiKeys: getAllManualGeminiKeys(),
-        clientTavilyKey: cfg.tavilyKey || '',
+        clientParallelKey: cfg.parallelKey || '',
         clientExaKey: cfg.exaKey || '',
+        clientNcbiKey: cfg.ncbiKey || '',
+        clientSerperKey: cfg.serperKey || '',
+        clientTavilyKey: cfg.tavilyKey || '',
         images: uploadedImages.map(im => ({ name: im.name, mimeType: im.mimeType, base64: im.base64 }))
       })
-    }, 24000, signal);
+    }, 45000, signal);
 
     if (!resp.ok) {
       const eTxt = await resp.text().catch(() => '');
@@ -15126,52 +15045,137 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
     throw new Error('پاسخ غیرمعتبر از سرور Render');
   }
 
-  async function callDirectWebSearch(queryText, signal) {
+  async function callDirectWebSearch(queryText, signal, providerFilter) {
+    const sp = getIntSpecialtyPayload();
+    const filter = String(providerFilter || 'all').toLowerCase();
+    const allow = (n) => filter === 'all' || filter === n;
+    const qFull = queryText + ' clinical nursing guideline ' + (sp.specialtyNameEn || 'medicine');
     const tasks = [];
-    if (cfg.tavilyKey) {
+
+    if (allow('parallel') && cfg.parallelKey) {
+      tasks.push((async () => {
+        const r = await fetchFast('https://api.parallel.ai/v1/search', {
+          method: 'POST',
+          headers: { 'x-api-key': cfg.parallelKey.trim(), 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            objective: 'Clinical nursing and medical evidence for: ' + qFull.slice(0, 200),
+            search_queries: [qFull.slice(0, 180)],
+            mode: 'fast',
+            max_results: 4
+          })
+        }, 5500, signal);
+        if (!r.ok) throw new Error('Parallel ' + r.status);
+        const d = await r.json();
+        const srcs = (Array.isArray(d.results) ? d.results : []).slice(0, 4).map(it => ({
+          title: it.title || it.url || '', link: it.url || '', url: it.url || '', provider: 'Parallel AI',
+          snippet: (Array.isArray(it.excerpts) ? it.excerpts.slice(0, 2).join(' ') : (it.snippet || '')).slice(0, 260)
+        })).filter(s => /^https?:\/\//i.test(s.link));
+        if (!srcs.length) throw new Error('empty');
+        return { sources: srcs, answer: '', provider: 'Parallel AI' };
+      })());
+    }
+    if (allow('exa') && cfg.exaKey) {
+      tasks.push((async () => {
+        const r = await fetchFast('https://api.exa.ai/search', {
+          method: 'POST',
+          headers: { 'x-api-key': cfg.exaKey.trim(), 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            query: qFull,
+            numResults: 4, type: 'auto',
+            contents: { highlights: { numSentences: 3, highlightsPerUrl: 2 } }
+          })
+        }, 5500, signal);
+        if (!r.ok) throw new Error('Exa ' + r.status);
+        const d = await r.json();
+        const srcs = (Array.isArray(d.results) ? d.results : []).map(it => ({
+          title: it.title || it.url || '', link: it.url || '', url: it.url || '', provider: 'Exa AI',
+          snippet: (Array.isArray(it.highlights) ? it.highlights.join(' ') : '').slice(0, 260)
+        })).filter(s => /^https?:\/\//i.test(s.link));
+        if (!srcs.length) throw new Error('empty');
+        return { sources: srcs, answer: '', provider: 'Exa AI' };
+      })());
+    }
+    if (allow('pubmed') && (cfg.ncbiKey || filter === 'pubmed')) {
+      tasks.push((async () => {
+        const lat = (queryText.match(/[A-Za-z][A-Za-z0-9\-+/]{1,24}/g) || []).slice(0, 6).join(' ');
+        const term = (lat.length >= 3 ? (lat + ' ' + (sp.specialtyNameEn || 'nursing')) : (sp.specialtyNameEn || 'critical care nursing') + ' clinical guideline').trim();
+        const p1 = new URLSearchParams({ db: 'pubmed', retmode: 'json', sort: 'relevance', retmax: '4', term, tool: 'nursing_clinical_pwa' });
+        if (cfg.ncbiKey) p1.set('api_key', cfg.ncbiKey.trim());
+        const r1 = await fetchFast('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?' + p1.toString(), { method: 'GET' }, 5000, signal);
+        if (!r1.ok) throw new Error('NCBI ' + r1.status);
+        const d1 = await r1.json();
+        const ids = Array.isArray(d1?.esearchresult?.idlist) ? d1.esearchresult.idlist.slice(0, 4) : [];
+        if (!ids.length) throw new Error('empty');
+        const p2 = new URLSearchParams({ db: 'pubmed', retmode: 'json', id: ids.join(','), tool: 'nursing_clinical_pwa' });
+        if (cfg.ncbiKey) p2.set('api_key', cfg.ncbiKey.trim());
+        const r2 = await fetchFast('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?' + p2.toString(), { method: 'GET' }, 5000, signal);
+        if (!r2.ok) throw new Error('NCBI summary ' + r2.status);
+        const d2 = await r2.json();
+        const srcs = ids.map(id => {
+          const it = d2?.result?.[id];
+          if (!it) return null;
+          const u = 'https://pubmed.ncbi.nlm.nih.gov/' + encodeURIComponent(id) + '/';
+          return {
+            title: String(it.title || 'PubMed #' + id).replace(/<\/?[^>]+>/g, ''),
+            link: u, url: u, domain: 'pubmed.ncbi.nlm.nih.gov', provider: 'NCBI PubMed',
+            snippet: [it.source, it.pubdate ? '(' + it.pubdate + ')' : '', 'PMID: ' + id].filter(Boolean).join(' · ')
+          };
+        }).filter(Boolean);
+        if (!srcs.length) throw new Error('empty');
+        return { sources: srcs, answer: '', provider: 'NCBI PubMed' };
+      })());
+    }
+    if (allow('serper') && cfg.serperKey) {
+      tasks.push((async () => {
+        const r = await fetchFast('https://google.serper.dev/search', {
+          method: 'POST',
+          headers: { 'X-API-KEY': cfg.serperKey.trim(), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ q: qFull, num: 5 })
+        }, 5000, signal);
+        if (!r.ok) throw new Error('Serper ' + r.status);
+        const d = await r.json();
+        const srcs = (Array.isArray(d.organic) ? d.organic : []).slice(0, 5).map(it => ({
+          title: it.title || '', link: it.link || '', url: it.link || '', provider: 'Serper Google', snippet: (it.snippet || '').slice(0, 240)
+        })).filter(s => /^https?:\/\//i.test(s.link));
+        const ans = d.answerBox ? (d.answerBox.answer || d.answerBox.snippet || '') : '';
+        if (!srcs.length && !ans) throw new Error('empty');
+        return { sources: srcs, answer: ans, provider: 'Serper Google' };
+      })());
+    }
+    if (allow('tavily') && cfg.tavilyKey) {
       tasks.push((async () => {
         const r = await fetchFast('https://api.tavily.com/search', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             api_key: cfg.tavilyKey.trim(),
-            query: queryText + ' clinical guideline cardiology radiology',
+            query: qFull,
             search_depth: 'basic', max_results: 4, include_answer: true
           })
-        }, 4500, signal);
+        }, 5000, signal);
         if (!r.ok) throw new Error('Tavily ' + r.status);
         const d = await r.json();
         const srcs = (Array.isArray(d.results) ? d.results : []).map(it => ({
-          title: it.title || '', link: it.url || '', snippet: (it.content || '').slice(0, 240)
-        }));
+          title: it.title || '', link: it.url || '', url: it.url || '', provider: 'Tavily', snippet: (it.content || '').slice(0, 240)
+        })).filter(s => /^https?:\/\//i.test(s.link));
         if (!srcs.length) throw new Error('empty');
         return { sources: srcs, answer: d.answer || '', provider: 'Tavily' };
       })());
     }
-    if (cfg.exaKey) {
-      tasks.push((async () => {
-        const r = await fetchFast('https://api.exa.ai/search', {
-          method: 'POST',
-          headers: { 'x-api-key': cfg.exaKey.trim(), 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            query: queryText + ' clinical guideline cardiology radiology',
-            numResults: 4, type: 'auto',
-            contents: { highlights: { numSentences: 2, highlightsPerUrl: 1 } }
-          })
-        }, 4500, signal);
-        if (!r.ok) throw new Error('Exa ' + r.status);
-        const d = await r.json();
-        const srcs = (Array.isArray(d.results) ? d.results : []).map(it => ({
-          title: it.title || it.url || '', link: it.url || '',
-          snippet: (Array.isArray(it.highlights) && it.highlights[0]) ? it.highlights[0] : ''
-        }));
-        if (!srcs.length) throw new Error('empty');
-        return { sources: srcs, answer: '', provider: 'Exa AI' };
-      })());
-    }
     if (!tasks.length) return { sources: [], answer: '', provider: '' };
-    try { return await Promise.any(tasks); }
-    catch (e) { return { sources: [], answer: '', provider: '' }; }
+    const settled = await Promise.allSettled(tasks);
+    const okList = settled.filter(s => s.status === 'fulfilled' && s.value).map(s => s.value);
+    if (!okList.length) return { sources: [], answer: '', provider: '' };
+    const merged = [];
+    const seen = new Set();
+    okList.forEach(w => (w.sources || []).forEach(s => {
+      if (s.link && !seen.has(s.link) && merged.length < 8) { seen.add(s.link); merged.push(s); }
+    }));
+    return {
+      sources: merged,
+      answer: okList.map(w => w.answer).find(Boolean) || '',
+      provider: okList.map(w => w.provider).filter(Boolean).join(' + ')
+    };
   }
 
   async function callDirectProviders(sysPrompt, rawText, ctxText, useLiveSearch, signal) {
@@ -15252,7 +15256,7 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
     throw new Error(errs.length ? errs.join(' | ') : 'خطا در اتصال مستقیم Gemini');
   }
 
-  window.intRunSerperSearch = async function() {
+  async function runMedicalSearchCore(providerFilter) {
     const rawText = (document.getElementById('int_report_text')?.value || '').trim();
     const ctxText = (document.getElementById('int_patient_ctx')?.value || '').trim();
     const q = (rawText || ctxText).replace(/\s+/g, ' ').trim().slice(0, 200);
@@ -15260,14 +15264,20 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
       toast('ابتدا اصطلاح پزشکی، متن ریپورت یا نام دارو/آزمایش را در کادر بالا وارد کنید');
       return;
     }
+    const isPubmed = providerFilter === 'pubmed';
     activeScanController = new AbortController();
-    openScanOverlay('ct', 'جستجوی زنده منابع پزشکی در Tavily و Exa AI...', 'در حال دریافت گایدلاین‌ها و منابع معتبر بالینی');
-    const btn = document.getElementById('intRunSerperBtn');
+    openScanOverlay(
+      'ct',
+      isPubmed ? 'جستجوی مقالات علمی در پایگاه NCBI PubMed...' : 'جستجوی زنده در Parallel، Exa، NCBI PubMed، Serper و Tavily...',
+      isPubmed ? 'در حال دریافت مقالات داوری‌شده و PMID مرتبط' : 'در حال تلفیق گایدلاین‌ها و شواهد معتبر بالینی'
+    );
+    const btn = document.getElementById(isPubmed ? 'intRunPubmedBtn' : 'intRunSerperBtn');
     if (btn) btn.disabled = true;
     try {
       let sources = [];
       let answer = '';
       let prov = '';
+      const sp = getIntSpecialtyPayload();
       const proxyUrl = getSerperProxyUrlFromWebhook(cfg.webhookUrl);
       if (cfg.mode !== 'gemini' && proxyUrl) {
         try {
@@ -15276,39 +15286,60 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
             headers['Authorization'] = 'Bearer ' + cfg.webhookSecret;
             headers['X-API-Key'] = cfg.webhookSecret;
           }
-          const r = await fetchFast(proxyUrl, {
+          const targetUrl = isPubmed
+            ? proxyUrl.replace(/\/webhook\/medical-search$/i, '/api/medical/pubmed')
+            : proxyUrl;
+          const r = await fetchFast(targetUrl, {
             method: 'POST',
             headers,
             body: JSON.stringify({
               query: q,
-              clientTavilyKey: cfg.tavilyKey || '',
+              specialtyId: sp.specialtyId,
+              providerFilter: providerFilter || 'all',
+              clientParallelKey: cfg.parallelKey || '',
               clientExaKey: cfg.exaKey || '',
-              num: 5
+              clientNcbiKey: cfg.ncbiKey || '',
+              clientSerperKey: cfg.serperKey || '',
+              clientTavilyKey: cfg.tavilyKey || '',
+              num: 6
             })
-          }, 9000, activeScanController.signal);
+          }, 14000, activeScanController.signal);
           if (r.ok && (r.headers.get('content-type') || '').includes('application/json')) {
             const j = await r.json();
             if (Array.isArray(j.sources)) sources = j.sources;
             answer = j.answer || '';
-            prov = j.provider || 'Render';
+            prov = j.provider || (isPubmed ? 'NCBI PubMed' : 'Render');
           }
         } catch (e) {
           if (e.name === 'AbortError' && activeScanController?.signal?.aborted) throw e;
         }
       }
       if (!sources.length && !answer) {
-        const dOut = await callDirectWebSearch(q, activeScanController.signal);
+        const dOut = await callDirectWebSearch(q, activeScanController.signal, providerFilter || 'all');
         sources = dOut.sources;
         answer = dOut.answer;
         prov = dOut.provider;
       }
       if (!sources.length && !answer) {
-        toast('⚠️ نتیجه‌ای دریافت نشد؛ کلید Tavily یا Exa را در Render یا ⚙️ بررسی کنید');
+        toast('⚠️ نتیجه‌ای دریافت نشد؛ کلید Parallel، Exa، NCBI، Serper یا Tavily را در سرور یا ⚙️ بررسی کنید');
         return;
       }
-      const findings = sources.map(s => ({ lv: 'ok', title: s.title || 'منبع پزشکی', desc: s.snippet || '' }));
-      renderFindingsResult('intAiResultBox', 'ai', '🔎 نتایج جستجوی زنده پزشکی (' + (prov || 'Live') + ')', 'جستجوی منابع پزشکی', findings, [], answer, sources);
-      toast('✅ نتایج زنده پزشکی دریافت شد');
+      const findings = sources.map(s => ({
+        lv: 'ok',
+        title: (s.provider ? '[' + s.provider + '] ' : '') + (s.title || 'منبع پزشکی'),
+        desc: s.snippet || ''
+      }));
+      renderFindingsResult(
+        'intAiResultBox',
+        'ai',
+        (isPubmed ? '📚 مقالات علمی NCBI PubMed' : '🔎 نتایج جستجوی زنده پزشکی') + ' (' + (prov || 'Live') + ')',
+        isPubmed ? 'جستجوی پایگاه PubMed' : 'جستجوی منابع پزشکی',
+        findings,
+        [],
+        answer,
+        sources
+      );
+      toast(isPubmed ? '✅ مقالات PubMed دریافت شد' : '✅ نتایج زنده پزشکی دریافت شد');
     } catch (e) {
       if (e.name !== 'AbortError') toast('⚠️ ' + (e.message || 'خطا در جستجو'));
     } finally {
@@ -15316,7 +15347,10 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
       closeScanOverlay();
       if (btn) btn.disabled = false;
     }
-  };
+  }
+
+  window.intRunSerperSearch = function() { return runMedicalSearchCore('all'); };
+  window.intRunPubmedSearch = function() { return runMedicalSearchCore('pubmed'); };
 
   window.intRunAiAnalysis = async function() {
     const rawText = (document.getElementById('int_report_text')?.value || '').trim();
@@ -16942,8 +16976,13 @@ html[data-v12-theme="pearl-light"] .int-proc-bridge-btn { color: #b45309; }
     return {
       baseUrl: base,
       secret: String(cfg.webhookSecret || cfg.secret || '').trim(),
-      model: String(cfg.geminiModel || cfg.model || 'gemini-3.1-flash-lite').trim(),
-      clientGeminiKeys: keys
+      model: String(cfg.geminiModel || cfg.model || 'gemini-4-hydrogen').trim(),
+      clientGeminiKeys: keys,
+      clientParallelKey: String(cfg.parallelKey || '').trim(),
+      clientExaKey: String(cfg.exaKey || '').trim(),
+      clientNcbiKey: String(cfg.ncbiKey || '').trim(),
+      clientSerperKey: String(cfg.serperKey || '').trim(),
+      clientTavilyKey: String(cfg.tavilyKey || '').trim()
     };
   }
 
@@ -16954,7 +16993,7 @@ html[data-v12-theme="pearl-light"] .int-proc-bridge-btn { color: #b45309; }
       const s = ov.querySelector('.int-scan-sub');
       const st = ov.querySelector('.int-scan-stage');
       if (t) t.textContent = title || 'در حال اسکن و استخراج هوشمند...';
-      if (s) s.textContent = sub || 'اتصال آنلاین به سرور اختصاصی Render v37';
+      if (s) s.textContent = sub || 'در حال تحلیل دقیق بالینی با Gemini 4';
       if (st) {
         if (modalityKey === 'ecg') {
           st.innerHTML = '<div class="scan-ecg-wrap"><svg class="scan-ecg-svg" viewBox="0 0 170 88"><path class="scan-ecg-path" d="M4,46 L34,46 L42,38 L49,46 L58,46 L64,58 L74,14 L84,74 L91,46 L104,46 L114,32 L126,46 L166,46"/></svg></div>';
@@ -16975,17 +17014,31 @@ html[data-v12-theme="pearl-light"] .int-proc-bridge-btn { color: #b45309; }
   let activeAbort = null;
   async function postServer(path, payload, scanMod, scanTitle) {
     const cfg = getServerConfig();
+    const sp = (window.V46Specialties && typeof window.V46Specialties.getAiSpecialtyPayload === 'function')
+      ? window.V46Specialties.getAiSpecialtyPayload()
+      : { specialtyId: 'cardio', specialtyContext: '' };
     const headers = { 'Content-Type': 'application/json' };
     if (cfg.secret) headers['X-API-Key'] = cfg.secret;
     if (activeAbort) { try { activeAbort.abort(); } catch (e) {} }
     activeAbort = new AbortController();
-    if (scanTitle) showScanLoading(scanMod || 'radar', scanTitle, 'در حال پردازش با سرور v37...');
+    if (scanTitle) showScanLoading(scanMod || 'radar', scanTitle, 'در حال پردازش هوشمند بخش ' + (sp.specialtyNameFa || '') + '...');
     try {
       const r = await fetch(cfg.baseUrl + path, {
         method: 'POST',
         headers,
         signal: activeAbort.signal,
-        body: JSON.stringify({ ...payload, model: cfg.model, clientGeminiKeys: cfg.clientGeminiKeys })
+        body: JSON.stringify({
+          ...payload,
+          specialtyId: payload.specialtyId || sp.specialtyId,
+          specialtyContext: payload.specialtyContext || sp.specialtyContext,
+          model: cfg.model,
+          clientGeminiKeys: cfg.clientGeminiKeys,
+          clientParallelKey: cfg.clientParallelKey,
+          clientExaKey: cfg.clientExaKey,
+          clientNcbiKey: cfg.clientNcbiKey,
+          clientSerperKey: cfg.clientSerperKey,
+          clientTavilyKey: cfg.clientTavilyKey
+        })
       });
       const data = await r.json().catch(() => ({}));
       if (!r.ok || data.error) throw new Error(data.error || ('HTTP ' + r.status));
@@ -17917,46 +17970,65 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
       insertIntoReportNote(`در ساعت ${nowHHMM()} وضعیت بالینی و نتایج بحرانی بیمار طبق ساختار SBAR به ${dr} اطلاع داده شد و دستورات صادره در دست اجراست.`);
     },
 
-    // #11: Voice to Chart
+    // #11: Voice to Chart (Edit-Safe, Infinite Keep-Alive + Offline Fallback)
     toggleVoiceDictation() {
       const btn = document.getElementById('v37_voice_rec_btn');
+      const Core = window.CardiacCore;
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) return toast('مرورگر این گوشی ضبط مستقیم را ساپورت نمی‌کند؛ متن محاوره‌ای را تایپ یا با کیبورد صوتی گوگل وارد کنید و دکمه تبدیل را بزنید.');
-      if (speechRec) {
-        speechRec.stop(); speechRec = null;
-        btn.textContent = '🎙 شروع ضبط گفتار فارسی';
-        return;
+      if (!SR || !Core || typeof Core.createVoiceDictation !== 'function') {
+        return toast('مرورگر این گوشی ضبط مستقیم را ساپورت نمی‌کند؛ متن محاوره‌ای را تایپ یا با کیبورد صوتی گوگل وارد کنید و دکمه تبدیل را بزنید.');
       }
-      speechRec = new SR();
-      speechRec.lang = 'fa-IR';
-      speechRec.continuous = true;
-      speechRec.interimResults = false;
-      speechRec.onresult = (ev) => {
-        const raw = document.getElementById('v37_voice_raw');
-        let txt = '';
-        for (let i = ev.resultIndex; i < ev.results.length; i++) txt += ev.results[i][0].transcript + ' ';
-        raw.value = (raw.value + ' ' + txt).trim();
-      };
-      speechRec.onend = () => { speechRec = null; btn.textContent = '🎙 شروع ضبط گفتار فارسی'; };
-      speechRec.start();
-      btn.textContent = '⏹ توقف ضبط (در حال شنیدن...)';
+      if (!speechRec || typeof speechRec.toggle !== 'function') {
+        speechRec = Core.createVoiceDictation({
+          getTarget: () => document.getElementById('v37_voice_raw'),
+          draftStorageKey: 'V37_VOICE_RAW_DRAFT',
+          onState: (st, info) => {
+            if (!btn) return;
+            if (st === 'recording') {
+              btn.textContent = '⏹ توقف ضبط (' + ((info && info.elapsed) || '00:00') + ')';
+            } else if (st === 'reconnecting') {
+              btn.textContent = '🔄 در حال اتصال مجدد...';
+            } else {
+              btn.textContent = '🎙 شروع ضبط گفتار فارسی';
+              if ((st === 'error' || st === 'unsupported') && info && info.message) toast(info.message);
+            }
+          }
+        });
+      }
+      speechRec.toggle();
     },
     async convertVoiceToChart() {
+      if (speechRec && typeof speechRec.isActive === 'function' && speechRec.isActive()) {
+        speechRec.stop('stopped');
+      }
       const transcript = document.getElementById('v37_voice_raw')?.value.trim();
       if (!transcript) return toast('ابتدا گفتار خود را ضبط یا تایپ کنید');
       const stage = document.querySelector('.rep-pane.active')?.id?.replace('repPane_', '') || 'dur';
+      const renderVoiceOut = (d, badge) => {
+        const procs = Array.isArray(d.procedures) ? d.procedures : [];
+        document.getElementById('v37_voice_out').innerHTML = `
+          <div class="v37-box">${esc(d.formalChartFa || '')}</div>
+          ${badge ? `<div class="v37-alert" style="font-size:11px;">${esc(badge)}</div>` : ''}
+          ${procs.length ? `<div class="v37-alert ok">💉 داروهای استخراج‌شده: ${procs.map(p => esc((p.time ? p.time+' ' : '') + p.text)).join(' | ')}</div>` : ''}
+          <button type="button" class="v37-btn ok" style="width:100%;margin-top:6px;" onclick="V37.applyVoiceResult()">✅ درج متن در گزارش + داروها در ستون وسط</button>`;
+        window._v37LastVoice = d;
+      };
+      if (navigator.onLine === false && window.CardiacCore && typeof window.CardiacCore.extractClinicalVoiceOffline === 'function') {
+        renderVoiceOut(window.CardiacCore.extractClinicalVoiceOffline(transcript, stage), 'پردازش آفلاین روی دستگاه');
+        return;
+      }
       try {
         const res = await postServer('/webhook/voice-to-chart', {
           transcript, stage, context: getPatientSummaryContext()
         }, 'radar', 'در حال تبدیل گفتار به نثر رسمی پرونده...');
-        const d = res.data || {};
-        const procs = Array.isArray(d.procedures) ? d.procedures : [];
-        document.getElementById('v37_voice_out').innerHTML = `
-          <div class="v37-box">${esc(d.formalChartFa || '')}</div>
-          ${procs.length ? `<div class="v37-alert ok">💉 داروهای استخراج‌شده: ${procs.map(p => esc((p.time ? p.time+' ' : '') + p.text)).join(' | ')}</div>` : ''}
-          <button type="button" class="v37-btn ok" style="width:100%;margin-top:6px;" onclick="V37.applyVoiceResult()">✅ درج متن در گزارش + داروها در ستون وسط</button>`;
-        window._v37LastVoice = d;
-      } catch (e) { toast('❌ ' + e.message); }
+        renderVoiceOut(res.data || {}, '');
+      } catch (e) {
+        if (window.CardiacCore && typeof window.CardiacCore.extractClinicalVoiceOffline === 'function') {
+          renderVoiceOut(window.CardiacCore.extractClinicalVoiceOffline(transcript, stage), 'حالت پشتیبان آفلاین (عدم دسترسی به سرور)');
+        } else {
+          toast('❌ ' + e.message);
+        }
+      }
     },
     applyVoiceResult() {
       const d = window._v37LastVoice;
@@ -18454,9 +18526,12 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
       webhookSecret: String(raw.webhookSecret || '').trim(),
       geminiKeys: keys,
       geminiKey: keys[0] || '',
-      geminiModel: String(raw.geminiModel || 'gemini-3.1-flash-lite').trim() || 'gemini-3.1-flash-lite',
-      tavilyKey: String(raw.tavilyKey || '').trim(),
+      geminiModel: String(raw.geminiModel || 'gemini-4-hydrogen').trim() || 'gemini-4-hydrogen',
+      parallelKey: String(raw.parallelKey || '').trim(),
       exaKey: String(raw.exaKey || '').trim(),
+      ncbiKey: String(raw.ncbiKey || '').trim(),
+      serperKey: String(raw.serperKey || '').trim(),
+      tavilyKey: String(raw.tavilyKey || '').trim(),
       useSerper: raw.useSerper !== undefined ? Boolean(raw.useSerper) : true
     };
   }
@@ -19324,27 +19399,57 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
     }, 650);
   }
 
+  let shiftVoiceCtrl = null;
+
+  function ensureShiftVoiceCtrl() {
+    if (shiftVoiceCtrl) return shiftVoiceCtrl;
+    const Core = window.CardiacCore;
+    if (!Core || typeof Core.createVoiceDictation !== 'function') return null;
+    shiftVoiceCtrl = Core.createVoiceDictation({
+      getTarget: function() { return document.getElementById('voiceShiftTranscript'); },
+      draftStorageKey: 'NURSING_VOICE_SHIFT_DRAFT',
+      onInterim: function(txt) {
+        if (!isRecording) return;
+        setStatusBadge(txt ? ('🔴 شنیدن: ' + txt) : '🔴 در حال گوش دادن...', true);
+      },
+      onCommit: function(fullText) {
+        if (fullText) scheduleLiveAutoFill();
+      },
+      onState: function(st, info) {
+        const lbl = document.getElementById('voiceMicBtnLabel');
+        const btn = document.getElementById('voiceMicToggleBtn');
+        const ta = document.getElementById('voiceShiftTranscript');
+        if (st === 'recording') {
+          isRecording = true;
+          if (lbl) lbl.textContent = 'توقف و ثبت (' + ((info && info.elapsed) || '00:00') + ')';
+          if (btn) btn.classList.add('recording');
+          setStatusBadge('🔴 در حال گوش دادن... (ویرایش هم‌زمان فعال)', true);
+        } else if (st === 'reconnecting') {
+          setStatusBadge('🔄 اتصال مجدد میکروفون...', true);
+        } else {
+          const wasRec = isRecording;
+          isRecording = false;
+          if (lbl) lbl.textContent = 'شروع ضبط صوتی';
+          if (btn) btn.classList.remove('recording');
+          if (liveExtractTimer) clearTimeout(liveExtractTimer);
+          if (st === 'error' || st === 'unsupported') {
+            setStatusBadge((info && info.message) || 'خطای میکروفون', false);
+            if (typeof v8Toast === 'function' && info && info.message) v8Toast('⚠️ ' + info.message);
+          } else if (ta && ta.value.trim() && (wasRec || isAutoFillEnabled())) {
+            window.voiceExtractToShiftFields({ silent: false });
+            if (isAutoAiEnabled() && navigator.onLine !== false) window.voiceExtractWithAi();
+          } else {
+            setStatusBadge('میکروفون آماده (fa-IR)', false);
+          }
+        }
+      }
+    });
+    return shiftVoiceCtrl;
+  }
+
   window.voiceToggleRecording = function() {
     const Ctor = getSpeechRecognitionCtor();
     const ta = document.getElementById('voiceShiftTranscript');
-    const lbl = document.getElementById('voiceMicBtnLabel');
-    const btn = document.getElementById('voiceMicToggleBtn');
-
-    if (isRecording) {
-      isRecording = false;
-      try { if (recognition) recognition.stop(); } catch (e) {}
-      if (lbl) lbl.textContent = 'شروع ضبط صوتی';
-      if (btn) btn.classList.remove('recording');
-      if (liveExtractTimer) clearTimeout(liveExtractTimer);
-      if (ta && ta.value.trim()) {
-        window.voiceExtractToShiftFields({ silent: false });
-        if (isAutoAiEnabled()) window.voiceExtractWithAi();
-      } else {
-        setStatusBadge('ضبط متوقف شد', false);
-      }
-      return;
-    }
-
     if (!Ctor) {
       setStatusBadge('مرورگر از میکروفون پشتیبانی نمی‌کند — تایپ/Paste کنید', false);
       if (typeof v8Toast === 'function') {
@@ -19353,96 +19458,26 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
       if (ta) ta.focus();
       return;
     }
-
-    preSessionText = ta ? ta.value.trim() : '';
-    recognition = new Ctor();
-    recognition.lang = 'fa-IR';
-    recognition.continuous = true;
-    recognition.interimResults = true;
-
-    recognition.onstart = function() {
-      isRecording = true;
-      if (lbl) lbl.textContent = 'توقف و ثبت نهایی';
-      if (btn) btn.classList.add('recording');
-      setStatusBadge('🔴 در حال گوش دادن...', true);
-    };
-
-    recognition.onresult = function(event) {
-      let sessionFinals = [];
-      let sessionInterim = '';
-      let hasFinal = false;
-
-      for (let i = 0; i < event.results.length; i++) {
-        const res = event.results[i];
-        const txt = (res && res[0] && res[0].transcript) ? res[0].transcript.trim() : '';
-        if (!txt) continue;
-        if (res.isFinal) {
-          hasFinal = true;
-          if (!sessionFinals.length || sessionFinals[sessionFinals.length - 1] !== txt) {
-            sessionFinals.push(txt);
-          }
-        } else {
-          sessionInterim = (sessionInterim ? sessionInterim + ' ' : '') + txt;
-        }
-      }
-
-      const fullText = [preSessionText, sessionFinals.join(' '), sessionInterim].filter(Boolean).join(' ').trim();
-      if (ta) ta.value = fullText;
-
-      if (hasFinal && fullText) {
-        scheduleLiveAutoFill();
-      }
-    };
-
-    recognition.onerror = function(ev) {
-      isRecording = false;
-      if (lbl) lbl.textContent = 'شروع ضبط صوتی';
-      if (btn) btn.classList.remove('recording');
-      const errCode = ev && ev.error ? ev.error : 'خطا';
-      setStatusBadge('خطای میکروفون (' + errCode + ')', false);
-      if (ta && ta.value.trim() && isAutoFillEnabled()) {
-        window.voiceExtractToShiftFields({ silent: true });
-      }
-    };
-
-    recognition.onend = function() {
-      const wasRec = isRecording;
-      isRecording = false;
-      if (lbl) lbl.textContent = 'شروع ضبط صوتی';
-      if (btn) btn.classList.remove('recording');
-      if (liveExtractTimer) clearTimeout(liveExtractTimer);
-      if (ta && ta.value.trim()) {
-        if (isAutoFillEnabled() || wasRec) {
-          window.voiceExtractToShiftFields({ silent: false });
-          if (isAutoAiEnabled()) window.voiceExtractWithAi();
-        }
-      } else {
-        setStatusBadge('میکروفون آماده (fa-IR)', false);
-      }
-    };
-
-    try {
-      recognition.start();
-    } catch (e) {
-      isRecording = false;
-      setStatusBadge('امکان شروع میکروفون نیست', false);
-      if (typeof v8Toast === 'function') v8Toast('⚠️ اجازه دسترسی به میکروفون را بررسی کنید.');
-    }
+    const ctrl = ensureShiftVoiceCtrl();
+    if (!ctrl) return;
+    ctrl.toggle();
   };
 
   window.voiceClearTranscript = function() {
-    if (isRecording) {
-      isRecording = false;
-      try { if (recognition) recognition.stop(); } catch (e) {}
-      const lbl = document.getElementById('voiceMicBtnLabel');
-      const btn = document.getElementById('voiceMicToggleBtn');
-      if (lbl) lbl.textContent = 'شروع ضبط صوتی';
-      if (btn) btn.classList.remove('recording');
+    if (shiftVoiceCtrl) {
+      shiftVoiceCtrl.stop('stopped');
+      shiftVoiceCtrl.clear();
+    } else {
+      const ta = document.getElementById('voiceShiftTranscript');
+      if (ta) ta.value = '';
     }
+    isRecording = false;
+    const lbl = document.getElementById('voiceMicBtnLabel');
+    const btn = document.getElementById('voiceMicToggleBtn');
+    if (lbl) lbl.textContent = 'شروع ضبط صوتی';
+    if (btn) btn.classList.remove('recording');
     if (liveExtractTimer) clearTimeout(liveExtractTimer);
     preSessionText = '';
-    const ta = document.getElementById('voiceShiftTranscript');
-    if (ta) ta.value = '';
     const sum = document.getElementById('voiceExtractSummary');
     if (sum) { sum.innerHTML = ''; sum.classList.remove('show'); }
     setStatusBadge('میکروفون آماده (fa-IR)', false);
