@@ -1,0 +1,608 @@
+/* ============================================================================
+ * Nursing Command Center v52.0 — Pro Subscription & Trial Quota UI
+ * 4-Theme Compatible (clinical-night, pearl-light, cardiac-emerald, oled-night)
+ * Single-Elevation Hairline Surfaces, Tabular Numerals, Zero-Pill Discipline,
+ * Mobile-First >=44px Touch Targets, Print-Safe
+ * ============================================================================ */
+
+:root {
+  --v52p-bg: #0b1324;
+  --v52p-surface: rgba(15, 23, 42, 0.97);
+  --v52p-card: rgba(30, 41, 59, 0.56);
+  --v52p-border: rgba(148, 163, 184, 0.22);
+  --v52p-text: #f1f5f9;
+  --v52p-muted: #94a3b8;
+  --v52p-accent: #10b981;
+  --v52p-accent-2: #0284c7;
+  --v52p-gold: #d97706;
+  --v52p-gold-soft: rgba(217, 119, 6, 0.14);
+  --v52p-danger: #dc2626;
+  --v52p-shadow: 0 22px 54px rgba(2, 6, 23, 0.58);
+}
+
+html[data-v41-theme="pearl-light"],
+html[data-theme="light"] {
+  --v52p-bg: #f8fafc;
+  --v52p-surface: #ffffff;
+  --v52p-card: #f1f5f9;
+  --v52p-border: rgba(15, 23, 42, 0.13);
+  --v52p-text: #0f172a;
+  --v52p-muted: #475569;
+  --v52p-accent: #0d9488;
+  --v52p-accent-2: #0284c7;
+  --v52p-gold: #b45309;
+  --v52p-gold-soft: rgba(180, 83, 9, 0.1);
+  --v52p-danger: #dc2626;
+  --v52p-shadow: 0 20px 44px rgba(15, 23, 42, 0.16);
+}
+
+html[data-v41-theme="cardiac-emerald"] {
+  --v52p-bg: #041311;
+  --v52p-surface: rgba(6, 28, 24, 0.98);
+  --v52p-card: rgba(13, 48, 42, 0.66);
+  --v52p-border: rgba(45, 212, 191, 0.22);
+  --v52p-accent: #14b8a6;
+  --v52p-accent-2: #34d399;
+  --v52p-gold: #f59e0b;
+  --v52p-gold-soft: rgba(245, 158, 11, 0.14);
+}
+
+html[data-v41-theme="oled-night"] {
+  --v52p-bg: #000000;
+  --v52p-surface: #070b14;
+  --v52p-card: #101726;
+  --v52p-border: rgba(148, 163, 184, 0.2);
+}
+
+/* Header Entry Button (Matches Cloud Button Geometry) */
+#v52ProHdrBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--v52p-border);
+  background: var(--v52p-card);
+  color: var(--v52p-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.14s ease;
+}
+
+#v52ProHdrBtn:hover {
+  border-color: var(--v52p-gold);
+}
+
+#v52ProHdrBtn:active {
+  transform: scale(0.97);
+}
+
+#v52ProHdrBtn.is-pro {
+  border-color: var(--v52p-accent);
+  color: var(--v52p-accent);
+}
+
+#v52ProHdrBtn.is-admin {
+  border-color: var(--v52p-gold);
+  background: var(--v52p-gold-soft);
+  color: var(--v52p-gold);
+}
+
+.v52p-ico {
+  width: 15px;
+  height: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.v52p-ico svg {
+  width: 100%;
+  height: 100%;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.95;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Drawer Backdrop & Modal */
+#v52ProSheetBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 12120;
+  background: rgba(2, 6, 23, 0.68);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: none;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  direction: rtl;
+}
+
+#v52ProSheetBackdrop.is-open {
+  display: flex;
+}
+
+#v52ProSheet {
+  width: 100%;
+  max-width: 740px;
+  max-height: 92dvh;
+  background: var(--v52p-surface);
+  color: var(--v52p-text);
+  border: 1px solid var(--v52p-border);
+  border-radius: 16px 16px 0 0;
+  box-shadow: var(--v52p-shadow);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (min-width: 768px) {
+  #v52ProSheetBackdrop {
+    align-items: center;
+    padding: 20px;
+  }
+  #v52ProSheet {
+    max-height: 88vh;
+    border-radius: 14px;
+  }
+}
+
+.v52p-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 16px 11px;
+  border-bottom: 1px solid var(--v52p-border);
+  background: var(--v52p-bg);
+}
+
+.v52p-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.v52p-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--v52p-text);
+}
+
+.v52p-sub {
+  font-size: 12px;
+  color: var(--v52p-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.v52p-close {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--v52p-border);
+  background: var(--v52p-card);
+  color: var(--v52p-text);
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.v52p-close:hover {
+  border-color: var(--v52p-danger);
+  color: var(--v52p-danger);
+}
+
+/* Segmented Tabs */
+.v52p-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--v52p-border);
+  background: var(--v52p-bg);
+}
+
+.v52p-tabs.has-admin {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.v52p-tab {
+  min-height: 44px;
+  padding: 8px 6px;
+  border-radius: 9px;
+  border: 1px solid var(--v52p-border);
+  background: transparent;
+  color: var(--v52p-muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.v52p-tab.is-active {
+  background: var(--v52p-accent);
+  border-color: var(--v52p-accent);
+  color: #ffffff;
+}
+
+.v52p-body {
+  overflow-y: auto;
+  padding: 14px 16px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Flat Hairline Section Box */
+.v52p-section {
+  background: var(--v52p-card);
+  border: 1px solid var(--v52p-border);
+  border-radius: 12px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.v52p-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.v52p-sec-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--v52p-text);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.v52p-meta {
+  font-size: 12px;
+  color: var(--v52p-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Plan Price Banner */
+.v52p-price-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--v52p-bg);
+  border: 1px solid var(--v52p-border);
+  border-right: 3px solid var(--v52p-gold);
+}
+
+.v52p-price-main {
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--v52p-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.v52p-price-unit {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--v52p-muted);
+  margin-right: 6px;
+}
+
+/* Notices */
+.v52p-notice {
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--v52p-text);
+  background: var(--v52p-bg);
+  border: 1px solid var(--v52p-border);
+  border-right: 3px solid var(--v52p-accent-2);
+  border-radius: 9px;
+  padding: 10px 12px;
+}
+
+.v52p-notice.is-warn {
+  border-right-color: var(--v52p-gold);
+}
+
+.v52p-notice.is-ok {
+  border-right-color: var(--v52p-accent);
+}
+
+.v52p-notice.is-err {
+  border-right-color: var(--v52p-danger);
+  color: var(--v52p-danger);
+}
+
+/* Comparison & Quota Tables */
+.v52p-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--v52p-bg);
+  border: 1px solid var(--v52p-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.v52p-table th,
+.v52p-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--v52p-border);
+  font-size: 12px;
+  text-align: right;
+  vertical-align: middle;
+}
+
+.v52p-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.v52p-table th {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--v52p-muted);
+  background: var(--v52p-card);
+}
+
+.v52p-col-num {
+  text-align: left !important;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.v52p-status-ok {
+  color: var(--v52p-accent);
+  font-weight: 800;
+}
+
+.v52p-status-warn {
+  color: var(--v52p-gold);
+  font-weight: 800;
+}
+
+.v52p-status-lock {
+  color: var(--v52p-danger);
+  font-weight: 800;
+}
+
+/* Card-to-Card Details Box */
+.v52p-card-box {
+  background: var(--v52p-bg);
+  border: 1px solid var(--v52p-border);
+  border-radius: 10px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.v52p-card-num {
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+  direction: ltr;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--v52p-text);
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--v52p-border);
+  background: var(--v52p-card);
+}
+
+/* Inputs & Forms */
+.v52p-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 540px) {
+  .v52p-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.v52p-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.v52p-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--v52p-muted);
+}
+
+.v52p-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--v52p-border);
+  background: var(--v52p-bg);
+  color: var(--v52p-text);
+  font-family: inherit;
+  font-size: 13px;
+  box-sizing: border-box;
+  font-variant-numeric: tabular-nums;
+}
+
+.v52p-input.is-ltr {
+  direction: ltr;
+  text-align: left;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.v52p-input:focus {
+  outline: none;
+  border-color: var(--v52p-accent);
+}
+
+/* Buttons */
+.v52p-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.v52p-btn {
+  min-height: 44px;
+  padding: 9px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--v52p-border);
+  background: var(--v52p-bg);
+  color: var(--v52p-text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: border-color 0.16s ease, background-color 0.16s ease, opacity 0.16s ease;
+}
+
+.v52p-btn:hover {
+  border-color: var(--v52p-accent);
+}
+
+.v52p-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.v52p-btn.is-primary {
+  background: var(--v52p-accent);
+  border-color: var(--v52p-accent);
+  color: #ffffff;
+}
+
+.v52p-btn.is-gold {
+  background: var(--v52p-gold);
+  border-color: var(--v52p-gold);
+  color: #ffffff;
+}
+
+.v52p-btn.is-secondary {
+  background: var(--v52p-accent-2);
+  border-color: var(--v52p-accent-2);
+  color: #ffffff;
+}
+
+.v52p-btn.is-danger {
+  background: transparent;
+  border-color: rgba(220, 38, 38, 0.45);
+  color: var(--v52p-danger);
+}
+
+.v52p-btn.is-sm {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.v52p-btn.is-full {
+  width: 100%;
+}
+
+/* List Items (Invoices, Admin Queue, Codes) */
+.v52p-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.v52p-item {
+  background: var(--v52p-bg);
+  border: 1px solid var(--v52p-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.v52p-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.v52p-item-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--v52p-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.v52p-code-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  direction: ltr;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  color: var(--v52p-text);
+}
+
+/* Settings Embedded Card */
+#v52ProSettingsCard {
+  margin: 12px 0 14px;
+  background: var(--v52p-surface);
+  color: var(--v52p-text);
+  border: 1px solid var(--v52p-border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Print Protection */
+@media print {
+  #v52ProHdrBtn,
+  #v52ProSheetBackdrop,
+  #v52ProSettingsCard,
+  .v52p-hide-print {
+    display: none !important;
+  }
+}

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cardiac-ward-v51-1';
+const CACHE_NAME = 'cardiac-ward-v52-0';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -18,6 +18,8 @@ const CORE_ASSETS = [
   './lib/v42-three-heart.js',
   './lib/v42-firebase-cloud.css',
   './lib/v42-firebase-cloud.js',
+  './lib/v52-pro-billing.css',
+  './lib/v52-pro-billing.js',
   './lib/v44-accreditation.css',
   './lib/v44-accreditation-data.js',
   './lib/v44-accreditation.js',

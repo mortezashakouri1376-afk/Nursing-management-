@@ -824,6 +824,89 @@
         }
       },
       "required": ["uid", "specialtyId", "bedCount", "wardBeds", "handoverNote", "workspaceData", "createdAt", "updatedAt"]
+    },
+    "BillingPublicConfig": {
+      "title": "Public Pro Billing Configuration",
+      "description": "Admin-managed monthly Pro price (250,000 Toman), card-to-card payment destination details, and support contact.",
+      "type": "object",
+      "properties": {
+        "priceToman": { "type": "number" },
+        "durationDays": { "type": "number" },
+        "cardNumber": { "type": "string", "maxLength": 32 },
+        "cardHolder": { "type": "string", "maxLength": 120 },
+        "bankName": { "type": "string", "maxLength": 80 },
+        "supportContact": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["priceToman", "durationDays", "cardNumber", "cardHolder", "bankName", "supportContact", "updatedAt"]
+    },
+    "UserSubscription": {
+      "title": "Nurse Pro Subscription Entitlement",
+      "description": "Tamper-resistant Pro subscription state readable by owner and admin, writable only by admin or via atomic redeem code consumption.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "plan": { "type": "string", "maxLength": 16, "enum": ["free", "pro"] },
+        "status": { "type": "string", "maxLength": 16, "enum": ["none", "active", "expired"] },
+        "source": { "type": "string", "maxLength": 24, "enum": ["none", "zarinpal", "card_to_card", "redeem_code", "admin_grant"] },
+        "priceToman": { "type": "number" },
+        "refId": { "type": "string", "maxLength": 120 },
+        "redeemCode": { "type": "string", "maxLength": 32 },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "plan", "status", "source", "priceToman", "refId", "redeemCode", "startedAt", "expiresAt", "updatedAt"]
+    },
+    "UserFeatureUsage": {
+      "title": "Per-Feature Free Trial Usage Quotas",
+      "description": "Owner-only synced lifetime usage counts (0-2 free trials) across all 13 specialties and special tools.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "counts": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "counts", "updatedAt"]
+    },
+    "PaymentRequest": {
+      "title": "Card-to-Card or Gateway Payment Request",
+      "description": "User-submitted payment receipt awaiting admin verification and 30-day Pro activation.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userEmail": { "type": "string", "maxLength": 160 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "method": { "type": "string", "maxLength": 24, "enum": ["card_to_card", "zarinpal"] },
+        "amountToman": { "type": "number" },
+        "durationDays": { "type": "number" },
+        "trackingCode": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "cardLast4": { "type": "string", "maxLength": 8 },
+        "payerNote": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "maxLength": 24, "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestId", "uid", "userEmail", "userName", "method", "amountToman", "durationDays", "trackingCode", "cardLast4", "payerNote", "status", "adminNote", "createdAt", "updatedAt"]
+    },
+    "RedeemCode": {
+      "title": "Pro Subscription Redeem License Code",
+      "description": "Admin-generated single-use license code atomically redeemed by a nurse for a Pro subscription period.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 6, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "durationDays": { "type": "number" },
+        "note": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "maxLength": 16, "enum": ["active", "used", "revoked"] },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "redeemedByUid": { "type": "string", "maxLength": 128 },
+        "redeemedByEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "durationDays", "note", "status", "createdByUid", "redeemedByUid", "redeemedByEmail", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -846,6 +929,26 @@
     "/users/{userId}/private/clinicalTools": {
       "schema": { "$ref": "#/entities/NurseClinicalToolsState" },
       "description": "Owner-only Code 99 ACLS logs, pre/post-procedure checked states, pending procedures, attached calculators, CCU beds, and 13-specialty 3D Studio saved states."
+    },
+    "/users/{userId}/billing/subscription": {
+      "schema": { "$ref": "#/entities/UserSubscription" },
+      "description": "Tamper-resistant Pro subscription entitlement (admin-managed or atomic redeem code activation)."
+    },
+    "/users/{userId}/billing/usage": {
+      "schema": { "$ref": "#/entities/UserFeatureUsage" },
+      "description": "Owner-only synced lifetime free-trial usage counts per special clinical feature."
+    },
+    "/billingConfig/settings": {
+      "schema": { "$ref": "#/entities/BillingPublicConfig" },
+      "description": "Admin-managed monthly Pro pricing and Card-to-Card destination settings."
+    },
+    "/paymentRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/PaymentRequest" },
+      "description": "Card-to-Card and gateway payment receipt queue for admin review and approval."
+    },
+    "/redeemCodes/{codeId}": {
+      "schema": { "$ref": "#/entities/RedeemCode" },
+      "description": "Non-enumerable single-use Pro redeem codes created by admin and atomically claimed by nurses."
     },
     "/users/{userId}/reports/{reportId}": {
       "schema": { "$ref": "#/entities/NursingReport" },

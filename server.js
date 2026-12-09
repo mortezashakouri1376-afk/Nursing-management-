@@ -1,5 +1,6 @@
 const http = require('http');
 const path = require('path');
+const crypto = require('crypto');
 const express = require('express');
 const { WebSocketServer } = require('ws');
 const { GoogleGenAI, Modality, ThinkingLevel, Type } = require('@google/genai');
@@ -1670,6 +1671,222 @@ app.post('/api/gemini/search-grounding', async (req, res) => {
   } catch (err) {
     return res.status(502).json({ error: err.message || 'خطا در جستجوی زنده گوگل' });
   }
+});
+
+// ============================================================================
+// Pro Monthly Subscription & ZarinPal v4 Payment Gateway Proxy (250,000 Toman)
+// ============================================================================
+const PRO_PRICE_TOMAN = 250000;
+const PRO_PRICE_RIALS = PRO_PRICE_TOMAN * 10;
+const PRO_DURATION_DAYS = 30;
+const BILLING_HMAC_KEY = (process.env.BILLING_HMAC_SECRET || process.env.APP_SECRET || '').trim()
+  || crypto.randomBytes(32).toString('hex');
+const pendingZarinpalSessions = new Map();
+
+function getZarinpalConfig() {
+  const merchantId = (process.env.ZARINPAL_MERCHANT_ID || '').trim();
+  const sandbox = String(process.env.ZARINPAL_SANDBOX || '').trim().toLowerCase() === 'true';
+  const apiBase = sandbox ? 'https://sandbox.zarinpal.com' : 'https://payment.zarinpal.com';
+  return { merchantId, sandbox, apiBase, configured: merchantId.length >= 16 };
+}
+
+function signProToken(payload) {
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', BILLING_HMAC_KEY).update(encoded).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+function verifyProToken(token) {
+  if (typeof token !== 'string' || !token.includes('.')) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [encoded, sig] = parts;
+  if (!encoded || !sig) return null;
+  const expected = crypto.createHmac('sha256', BILLING_HMAC_KEY).update(encoded).digest('base64url');
+  const a = Buffer.from(sig, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (typeof parsed.expiresAtMs !== 'number' || parsed.expiresAtMs <= Date.now()) return null;
+    return parsed;
+  } catch (e) {
+    return null;
+  }
+}
+
+function resolveSafeCallbackUrl(req, rawBase) {
+  const candidate = String(rawBase || '').trim();
+  if (candidate) {
+    try {
+      const u = new URL(candidate);
+      if (u.protocol === 'https:' || u.protocol === 'http:') {
+        const host = u.hostname.toLowerCase();
+        const reqHost = String(req.headers['x-forwarded-host'] || req.headers['host'] || '').split(',')[0].split(':')[0].trim().toLowerCase();
+        if (
+          host === reqHost ||
+          TRUSTED_APP_HOSTS.includes(host) ||
+          host.endsWith('.run.app') ||
+          host.endsWith('.onrender.com')
+        ) {
+          u.searchParams.set('zp_callback', '1');
+          return u.toString();
+        }
+      }
+    } catch (e) {}
+  }
+  const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
+  const host = String(req.headers['x-forwarded-host'] || req.headers['host'] || 'localhost:3000').split(',')[0].trim();
+  return `${proto}://${host}/?zp_callback=1`;
+}
+
+app.get('/api/billing/status', (req, res) => {
+  const zp = getZarinpalConfig();
+  return res.json({
+    ok: true,
+    priceToman: PRO_PRICE_TOMAN,
+    durationDays: PRO_DURATION_DAYS,
+    zarinpalConfigured: zp.configured,
+    sandbox: zp.sandbox
+  });
+});
+
+app.post('/api/billing/zarinpal/request', async (req, res) => {
+  const zp = getZarinpalConfig();
+  if (!zp.configured) {
+    return res.json({
+      ok: false,
+      code: 'gateway_unconfigured',
+      message: 'درگاه زرین‌پال هنوز روی سرور پیکربندی نشده است (ZARINPAL_MERCHANT_ID). لطفاً از کارت‌به‌کارت یا کد اشتراک استفاده کنید.'
+    });
+  }
+
+  const rawUid = String(req.body?.uid || '').trim().slice(0, 128);
+  const uid = (rawUid && /^[a-zA-Z0-9_\-]+$/.test(rawUid)) ? rawUid : 'guest_device';
+  const email = String(req.body?.email || '').trim().slice(0, 160);
+
+  const callbackUrl = resolveSafeCallbackUrl(req, req.body?.callbackBaseUrl || req.body?.callbackUrl);
+  try {
+    const zpRes = await fetch(`${zp.apiBase}/pg/v4/payment/request.json`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        merchant_id: zp.merchantId,
+        amount: PRO_PRICE_RIALS,
+        currency: 'IRR',
+        description: `اشتراک یک‌ماهه نسخه پرو نرم‌افزار جامع پرستاری (${PRO_PRICE_TOMAN.toLocaleString('en-US')} تومان)`,
+        callback_url: callbackUrl,
+        metadata: email ? { email } : undefined
+      })
+    });
+    const zpJson = await zpRes.json().catch(() => ({}));
+    const code = zpJson?.data?.code;
+    const authority = String(zpJson?.data?.authority || '').trim();
+    if (code !== 100 || !authority) {
+      const errDetail = zpJson?.errors?.message || zpJson?.errors?.code || 'خطا در اتصال به درگاه زرین‌پال';
+      return res.status(502).json({ error: `خطای زرین‌پال: ${errDetail}` });
+    }
+
+    // Cleanup expired sessions (> 45 min)
+    const now = Date.now();
+    for (const [k, v] of pendingZarinpalSessions.entries()) {
+      if (now - v.createdAt > 45 * 60 * 1000) pendingZarinpalSessions.delete(k);
+    }
+    pendingZarinpalSessions.set(authority, { uid, email, amountRials: PRO_PRICE_RIALS, createdAt: now });
+
+    return res.json({
+      ok: true,
+      authority,
+      paymentUrl: `${zp.apiBase}/pg/StartPay/${encodeURIComponent(authority)}`,
+      sandbox: zp.sandbox,
+      priceToman: PRO_PRICE_TOMAN
+    });
+  } catch (err) {
+    return res.status(502).json({ error: err.message || 'خطا در برقراری ارتباط با زرین‌پال' });
+  }
+});
+
+app.post('/api/billing/zarinpal/verify', async (req, res) => {
+  const zp = getZarinpalConfig();
+  if (!zp.configured) {
+    return res.status(400).json({ error: 'درگاه زرین‌پال روی سرور پیکربندی نشده است.' });
+  }
+
+  const authority = String(req.body?.authority || '').trim();
+  const rawUid = String(req.body?.uid || '').trim().slice(0, 128);
+  const session = pendingZarinpalSessions.get(authority);
+  const uid = (rawUid && /^[a-zA-Z0-9_\-]+$/.test(rawUid)) ? rawUid : (session ? session.uid : 'guest_device');
+  const email = String(req.body?.email || (session ? session.email : '') || '').trim().slice(0, 160);
+  if (!authority || !/^[A-Za-z0-9._\-]{8,80}$/.test(authority)) {
+    return res.status(400).json({ error: 'شناسه تراکنش (Authority) نامعتبر است.' });
+  }
+  if (session && session.uid !== 'guest_device' && rawUid && session.uid !== rawUid) {
+    return res.status(403).json({ error: 'این تراکنش متعلق به حساب کاربری فعلی نیست.' });
+  }
+
+  try {
+    const zpRes = await fetch(`${zp.apiBase}/pg/v4/payment/verify.json`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        merchant_id: zp.merchantId,
+        amount: PRO_PRICE_RIALS,
+        authority
+      })
+    });
+    const zpJson = await zpRes.json().catch(() => ({}));
+    const code = zpJson?.data?.code;
+    if (code !== 100 && code !== 101) {
+      const msg = zpJson?.errors?.message || 'پرداخت توسط بانک تایید نشد یا لغو شده است.';
+      return res.status(400).json({ ok: false, error: msg, code });
+    }
+
+    pendingZarinpalSessions.delete(authority);
+    const refId = String(zpJson?.data?.ref_id || authority);
+    const now = Date.now();
+    const expiresAtMs = now + PRO_DURATION_DAYS * 24 * 60 * 60 * 1000;
+    const payload = {
+      uid,
+      email,
+      plan: 'pro',
+      status: 'active',
+      source: 'zarinpal',
+      priceToman: PRO_PRICE_TOMAN,
+      refId,
+      startedAt: now,
+      expiresAt: expiresAtMs,
+      startedAtMs: now,
+      expiresAtMs
+    };
+    const token = signProToken(payload);
+
+    return res.json({
+      ok: true,
+      refId,
+      durationDays: PRO_DURATION_DAYS,
+      priceToman: PRO_PRICE_TOMAN,
+      startedAt: now,
+      expiresAt: expiresAtMs,
+      startedAtMs: now,
+      expiresAtMs,
+      token
+    });
+  } catch (err) {
+    return res.status(502).json({ error: err.message || 'خطا در استعلام تایید تراکنش از زرین‌پال' });
+  }
+});
+
+app.post('/api/billing/verify-token', (req, res) => {
+  const token = String(req.body?.token || '').trim();
+  const uid = String(req.body?.uid || '').trim();
+  const decoded = verifyProToken(token);
+  if (!decoded || (uid && decoded.uid && decoded.uid !== 'guest_device' && decoded.uid !== uid)) {
+    return res.json({ ok: true, valid: false, active: false });
+  }
+  const expMs = Number(decoded.expiresAt || decoded.expiresAtMs || 0);
+  const active = expMs > Date.now();
+  return res.json({ ok: true, valid: active, active, subscription: decoded });
 });
 
 // V40-2: Real-Time Bidirectional Voice Conversation via Gemini Live API (gemini-3.8-live)

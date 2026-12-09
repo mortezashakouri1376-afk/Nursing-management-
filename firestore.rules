@@ -23,6 +23,10 @@ service cloud.firestore {
       return isVerifiedUser() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'mortezashakouri1376@gmail.com';
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -37,6 +41,10 @@ service cloud.firestore {
 
     function isValidJoinCode(code) {
       return code is string && code.size() >= 6 && code.size() <= 12 && code.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function isValidRedeemCodeId(code) {
+      return code is string && code.size() >= 6 && code.size() <= 32 && code.matches('^[A-Z0-9\\-]+$');
     }
 
     function isValidSpecialtyId(specId) {
@@ -447,6 +455,101 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidBillingPublicConfig(data) {
+      return data.keys().hasAll(['priceToman', 'durationDays', 'cardNumber', 'cardHolder', 'bankName', 'supportContact', 'updatedAt'])
+        && data.keys().hasOnly(['priceToman', 'durationDays', 'cardNumber', 'cardHolder', 'bankName', 'supportContact', 'updatedAt'])
+        && data.priceToman is number && data.priceToman >= 10000 && data.priceToman <= 10000000
+        && data.durationDays is number && data.durationDays >= 1 && data.durationDays <= 365
+        && isStr(data.cardNumber, 0, 32)
+        && isStr(data.cardHolder, 0, 120)
+        && isStr(data.bankName, 0, 80)
+        && isStr(data.supportContact, 0, 160)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserSubscription(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'plan', 'status', 'source', 'priceToman',
+          'refId', 'redeemCode', 'startedAt', 'expiresAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'plan', 'status', 'source', 'priceToman',
+          'refId', 'redeemCode', 'startedAt', 'expiresAt', 'updatedAt'
+        ])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.plan in ['free', 'pro']
+        && data.status in ['none', 'active', 'expired']
+        && data.source in ['none', 'zarinpal', 'card_to_card', 'redeem_code', 'admin_grant']
+        && data.priceToman is number && data.priceToman >= 0 && data.priceToman <= 10000000
+        && isStr(data.refId, 0, 120)
+        && isStr(data.redeemCode, 0, 32)
+        && data.startedAt is timestamp
+        && data.expiresAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserFeatureUsage(data, userId) {
+      return data.keys().hasAll(['uid', 'counts', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'counts', 'updatedAt'])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isBoundedMap(data.counts, 60)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentRequest(data, requestId) {
+      return data.keys().hasAll([
+          'requestId', 'uid', 'userEmail', 'userName', 'method',
+          'amountToman', 'durationDays', 'trackingCode', 'cardLast4',
+          'payerNote', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'requestId', 'uid', 'userEmail', 'userName', 'method',
+          'amountToman', 'durationDays', 'trackingCode', 'cardLast4',
+          'payerNote', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && data.requestId == requestId
+        && isValidId(data.requestId)
+        && isValidId(data.uid)
+        && isStr(data.userEmail, 0, 160)
+        && isStr(data.userName, 0, 120)
+        && data.method in ['card_to_card', 'zarinpal']
+        && data.amountToman is number && data.amountToman >= 10000 && data.amountToman <= 10000000
+        && data.durationDays is number && data.durationDays >= 1 && data.durationDays <= 365
+        && isStr(data.trackingCode, 4, 64)
+        && isStr(data.cardLast4, 0, 8)
+        && isStr(data.payerNote, 0, 400)
+        && data.status in ['pending', 'approved', 'rejected']
+        && isStr(data.adminNote, 0, 300)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRedeemCode(data, codeId) {
+      return data.keys().hasAll([
+          'code', 'durationDays', 'note', 'status',
+          'createdByUid', 'redeemedByUid', 'redeemedByEmail',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'durationDays', 'note', 'status',
+          'createdByUid', 'redeemedByUid', 'redeemedByEmail',
+          'createdAt', 'updatedAt'
+        ])
+        && data.code == codeId
+        && isValidRedeemCodeId(data.code)
+        && data.durationDays is number && data.durationDays >= 1 && data.durationDays <= 365
+        && isStr(data.note, 0, 160)
+        && data.status in ['active', 'used', 'revoked']
+        && isValidId(data.createdByUid)
+        && isStr(data.redeemedByUid, 0, 128)
+        && isStr(data.redeemedByEmail, 0, 160)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // ------------------------------------------------------------------------
     // Startup Connection Probe Document (Read-Only)
     // ------------------------------------------------------------------------
@@ -704,6 +807,120 @@ service cloud.firestore {
           'bedCount', 'wardBeds', 'handoverNote', 'shiftTasks', 'workspaceData', 'updatedAt'
         ]);
       allow delete: if isOwner(userId) && isValidId(userId) && isValidId(specialtyId);
+    }
+
+    // ------------------------------------------------------------------------
+    // 1B. Pro Subscription, Usage Quotas, Payment Requests & Redeem Codes
+    // ------------------------------------------------------------------------
+    match /billingConfig/settings {
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create, update: if isAdmin()
+        && isValidBillingPublicConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /users/{userId}/billing/subscription {
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+      allow list: if false;
+      allow create, update: if isValidId(userId)
+        && isValidUserSubscription(incoming(), userId)
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && incoming().plan == 'pro'
+            && incoming().status == 'active'
+            && incoming().source == 'redeem_code'
+            && isValidRedeemCodeId(incoming().redeemCode)
+            && exists(/databases/$(database)/documents/redeemCodes/$(incoming().redeemCode))
+            && get(/databases/$(database)/documents/redeemCodes/$(incoming().redeemCode)).data.status == 'active'
+            && getAfter(/databases/$(database)/documents/redeemCodes/$(incoming().redeemCode)).data.status == 'used'
+            && getAfter(/databases/$(database)/documents/redeemCodes/$(incoming().redeemCode)).data.redeemedByUid == request.auth.uid
+            && incoming().expiresAt <= (
+              (resource != null && existing().expiresAt > request.time ? existing().expiresAt : request.time)
+              + duration.value(get(/databases/$(database)/documents/redeemCodes/$(incoming().redeemCode)).data.durationDays + 1, 'd')
+            )
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /users/{userId}/billing/usage {
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+      allow list: if false;
+      allow create, update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserFeatureUsage(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /paymentRequests/{requestId} {
+      allow get: if isValidId(requestId)
+        && (isAdmin() || (isVerifiedUser() && existing().uid == request.auth.uid));
+      allow list: if isAdmin()
+        || (isVerifiedUser() && existing().uid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(requestId)
+        && isValidPaymentRequest(incoming(), requestId)
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().adminNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(requestId)
+        && isValidPaymentRequest(incoming(), requestId)
+        && existing().status == 'pending'
+        && incoming().uid == existing().uid
+        && incoming().requestId == existing().requestId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(requestId);
+    }
+
+    match /redeemCodes/{codeId} {
+      allow get: if isValidRedeemCodeId(codeId) && (isAdmin() || isVerifiedUser());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidRedeemCodeId(codeId)
+        && isValidRedeemCode(incoming(), codeId)
+        && incoming().createdByUid == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().redeemedByUid == ''
+        && incoming().redeemedByEmail == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidRedeemCodeId(codeId)
+        && isValidRedeemCode(incoming(), codeId)
+        && incoming().code == existing().code
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'updatedAt'])
+          )
+          || (
+            isVerifiedUser()
+            && existing().status == 'active'
+            && incoming().status == 'used'
+            && incoming().redeemedByUid == request.auth.uid
+            && incoming().durationDays == existing().durationDays
+            && incoming().note == existing().note
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'redeemedByUid', 'redeemedByEmail', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/billing/subscription)
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/billing/subscription).data.redeemCode == codeId
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/billing/subscription).data.plan == 'pro'
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/billing/subscription).data.status == 'active'
+          )
+        );
+      allow delete: if isAdmin() && isValidRedeemCodeId(codeId);
     }
 
     // ------------------------------------------------------------------------

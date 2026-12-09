@@ -2507,6 +2507,7 @@ html[data-v12-theme="pearl-light"] .int-severity-pill.crit { color: #b91c1c; }
 <link rel="stylesheet" href="./lib/v41-bento-redesign.css?v=46">
 <link rel="stylesheet" href="./lib/v42-styles.css?v=45">
 <link rel="stylesheet" href="./lib/v42-firebase-cloud.css?v=42.4">
+<link rel="stylesheet" href="./lib/v52-pro-billing.css?v=52.0">
 <link rel="stylesheet" href="./lib/v44-accreditation.css?v=44">
 <link rel="stylesheet" href="./lib/v45-styles.css?v=45">
 <link rel="stylesheet" href="./lib/v46-specialties-styles.css?v=46">
@@ -15264,6 +15265,9 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
       toast('ابتدا اصطلاح پزشکی، متن ریپورت یا نام دارو/آزمایش را در کادر بالا وارد کنید');
       return;
     }
+    if (window.V52Billing && typeof window.V52Billing.requireFeature === 'function') {
+      if (!window.V52Billing.requireFeature('ai_live_search')) return;
+    }
     const isPubmed = providerFilter === 'pubmed';
     activeScanController = new AbortController();
     openScanOverlay(
@@ -15362,6 +15366,9 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
     if (!uploadedImages.length && !rawText) {
       toast('ابتدا حداقل یک عکس بارگذاری کنید یا متن ریپورت را وارد نمایید');
       return;
+    }
+    if (window.V52Billing && typeof window.V52Billing.requireFeature === 'function') {
+      if (!window.V52Billing.requireFeature('ai_interpreter')) return;
     }
 
     const btn = document.getElementById('intRunAiBtn');
@@ -20091,5 +20098,6 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
 <script src="./lib/v46-workspaces.js?v=47"></script>
 <script src="./lib/v47-extended-workspaces.js?v=47"></script>
 <script src="./lib/v42-firebase-cloud.js?v=47"></script>
+<script src="./lib/v52-pro-billing.js?v=52.0"></script>
 </body>
 </html>

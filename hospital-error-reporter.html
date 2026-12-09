@@ -3467,11 +3467,41 @@
       showToast(`فایل اکسل آفلاین (${fname}) در پوشه Download ذخیره شد.`, 'success');
     }
 
+    function checkStandaloneExcelTrial() {
+      try {
+        const subRaw = localStorage.getItem('V52_PRO_BILLING_STATE');
+        if (subRaw) {
+          const sub = JSON.parse(subRaw);
+          const exp = Number(sub && sub.expiresAt) || 0;
+          if (sub && sub.plan === 'pro' && sub.status === 'active' && exp > Date.now()) {
+            return true;
+          }
+        }
+        const usageRaw = localStorage.getItem('V52_PRO_USAGE_COUNTS');
+        const counts = usageRaw ? JSON.parse(usageRaw) : {};
+        const used = Math.max(0, Math.floor(Number(counts.excel_export) || 0));
+        if (used >= 2) {
+          showToast('سهمیه ۲ بار خروجی اکسل رایگان (.xlsx) تکمیل شد. برای خروجی نامحدود، نسخه پرو (۲۵۰ هزار تومان/ماه) را از صفحه اصلی فعال کنید (خروجی CSV همچنان رایگان است).', 'error');
+          return false;
+        }
+        counts.excel_export = used + 1;
+        localStorage.setItem('V52_PRO_USAGE_COUNTS', JSON.stringify(counts));
+        const left = 2 - counts.excel_export;
+        showToast(left > 0
+          ? `تست رایگان ${counts.excel_export} از ۲ خروجی اکسل (.xlsx) — ${left} بار دیگر باقی مانده`
+          : 'آخرین تست رایگان (۲ از ۲) خروجی اکسل انجام شد — برای استفاده نامحدود نسخه پرو را فعال کنید.', 'info');
+        return true;
+      } catch (e) {
+        return true;
+      }
+    }
+
     function exportExcel() {
       if (state.records.length === 0) {
         showToast('ابتدا حداقل یک گزارش ثبت کنید یا نمونه‌های آزمایشی را بارگذاری نمایید.', 'error');
         return;
       }
+      if (!checkStandaloneExcelTrial()) return;
       if (typeof XLSX === 'undefined') {
         exportOfflineHtmlXls();
         return;
