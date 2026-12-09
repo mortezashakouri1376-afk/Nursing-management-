@@ -2,10 +2,27 @@ const http = require('http');
 const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
+const compression = require('compression');
 const { WebSocketServer } = require('ws');
 const { GoogleGenAI, Modality, ThinkingLevel, Type } = require('@google/genai');
 
+let sqlBilling = null;
+let authMiddleware = null;
+try {
+  sqlBilling = require('./src/db/billing.ts');
+  authMiddleware = require('./src/middleware/auth.ts');
+} catch (dbLoadErr) {
+  console.warn('Cloud SQL / Firebase Admin TypeScript modules unavailable in plain Node mode:', dbLoadErr?.message || dbLoadErr);
+}
+
+const requireFirebaseAuth = authMiddleware?.requireAuth || ((_req, res) => {
+  res.status(503).json({ error: 'سرویس احراز هویت سرور در دسترس نیست.' });
+});
+const optionalFirebaseAuth = authMiddleware?.optionalAuth || ((_req, _res, next) => next());
+const ADMIN_EMAIL = 'mortezashakouri1376@gmail.com';
+
 const app = express();
+app.use(compression({ threshold: 1024 }));
 app.use(express.json({ limit: '20mb' }));
 
 app.use((req, res, next) => {
@@ -18,7 +35,7 @@ app.use((req, res, next) => {
 
 const GEMINI_FREE_MODELS = [
   'gemini-4-hydrogen',
-  'gemini-3.1-flash-lite'
+  'gemini-3.5-flash-lite'
 ];
 
 const SPECIALTY_PROFILES = {
@@ -629,7 +646,7 @@ async function callGeminiFast({ keys, model, userText, images = [], jsonMode = f
   const rawPref = String(model || (cachedRoute && cachedRoute.model) || process.env.GEMINI_MODEL || GEMINI_FREE_MODELS[0]).trim();
   const preferred = GEMINI_FREE_MODELS.includes(rawPref) ? rawPref : GEMINI_FREE_MODELS[0];
   const baseCandidates = useGoogleSearch
-    ? ['gemini-4-hydrogen', 'gemini-3.1-flash-lite']
+    ? ['gemini-4-hydrogen', 'gemini-3.5-flash-lite']
     : [preferred, ...GEMINI_FREE_MODELS];
   const modelsToTry = baseCandidates.filter((v, i, a) => v && a.indexOf(v) === i);
 
@@ -829,7 +846,7 @@ const PUBLIC_FILES = {
   '/hospital-error-reporter.html': { file: 'hospital-error-reporter.html', type: 'text/html; charset=utf-8', cache: 'no-cache' },
   '/manifest.json': { file: 'manifest.json', type: 'application/manifest+json; charset=utf-8', cache: 'no-cache' },
   '/firebase-applet-config.json': { file: 'firebase-applet-config.json', type: 'application/json; charset=utf-8', cache: 'no-cache' },
-  '/sw.js': { file: 'sw.js', type: 'application/javascript; charset=utf-8', cache: 'no-cache, no-store, must-revalidate' },
+  '/sw.js': { file: 'sw.js', type: 'application/javascript; charset=utf-8', cache: 'no-cache, max-age=0', swScope: '/' },
   '/lib/clinical-core.js': { file: path.join('lib', 'clinical-core.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
   '/lib/v39-upgrade.js': { file: path.join('lib', 'v39-upgrade.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
   '/lib/v39-styles.css': { file: path.join('lib', 'v39-styles.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
@@ -843,6 +860,8 @@ const PUBLIC_FILES = {
   '/lib/v42-styles.css': { file: path.join('lib', 'v42-styles.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
   '/lib/v42-firebase-cloud.js': { file: path.join('lib', 'v42-firebase-cloud.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
   '/lib/v42-firebase-cloud.css': { file: path.join('lib', 'v42-firebase-cloud.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
+  '/lib/v52-pro-billing.js': { file: path.join('lib', 'v52-pro-billing.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
+  '/lib/v52-pro-billing.css': { file: path.join('lib', 'v52-pro-billing.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
   '/lib/v44-accreditation-data.js': { file: path.join('lib', 'v44-accreditation-data.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
   '/lib/v44-accreditation.js': { file: path.join('lib', 'v44-accreditation.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
   '/lib/v44-accreditation.css': { file: path.join('lib', 'v44-accreditation.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
@@ -874,6 +893,9 @@ Object.entries(PUBLIC_FILES).forEach(([routePath, meta]) => {
   app.get(routePath, (req, res) => {
     res.setHeader('Content-Type', meta.type);
     res.setHeader('Cache-Control', meta.cache);
+    if (meta.swScope) {
+      res.setHeader('Service-Worker-Allowed', meta.swScope);
+    }
     res.sendFile(path.join(__dirname, meta.file));
   });
 });
@@ -1474,21 +1496,21 @@ app.post('/api/gemini/chat', async (req, res) => {
     const routePlan = {
       fast: [
         ...(useLiveSearch ? [{ model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW }] : []),
-        { model: 'gemini-3.1-flash-lite', thinkingLevel: null },
+        { model: 'gemini-3.5-flash-lite', thinkingLevel: null },
         { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW }
       ],
       general: [
         { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.MEDIUM },
-        { model: 'gemini-3.1-flash-lite', thinkingLevel: null }
+        { model: 'gemini-3.5-flash-lite', thinkingLevel: null }
       ],
       interactive: [
         { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.MEDIUM },
-        { model: 'gemini-3.1-flash-lite', thinkingLevel: null }
+        { model: 'gemini-3.5-flash-lite', thinkingLevel: null }
       ],
       deep: [
         { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.HIGH },
         { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.MEDIUM },
-        { model: 'gemini-3.1-flash-lite', thinkingLevel: null }
+        { model: 'gemini-3.5-flash-lite', thinkingLevel: null }
       ]
     };
     const seenM = new Set();
@@ -1499,7 +1521,7 @@ app.post('/api/gemini/chat', async (req, res) => {
       return true;
     });
 
-    const useNativeGoogleSearch = Boolean(useLiveSearch) && !(extSearchOut && extSearchOut.ok);
+    const useNativeGoogleSearch = Boolean(useLiveSearch);
     const searchPasses = useNativeGoogleSearch ? [true, false] : [false];
 
     let lastErr = '';
@@ -1533,9 +1555,11 @@ app.post('/api/gemini/chat', async (req, res) => {
               if (withSearchPass) {
                 const g = extractGroundingMetadata(resp);
                 if (g.sources.length) {
-                  searchSources = g.sources;
-                  searchQueries = g.queries;
-                  searchProvider = 'Google Search';
+                  const seenUrls = new Set(g.sources.map(s => String(s.url || '').replace(/\/+$/, '').toLowerCase()));
+                  const extra = searchSources.filter(s => !seenUrls.has(String(s.url || '').replace(/\/+$/, '').toLowerCase()));
+                  searchSources = g.sources.concat(extra).slice(0, 10);
+                  searchQueries = g.queries.length ? g.queries : searchQueries;
+                  searchProvider = searchProvider ? `Google Search + ${searchProvider}` : 'Google Search';
                 }
               }
               return res.json({
@@ -1644,7 +1668,7 @@ app.post('/api/gemini/search-grounding', async (req, res) => {
       model: 'gemini-4-hydrogen',
       userText,
       systemInstruction,
-      useGoogleSearch: !(extSearchOut && extSearchOut.ok),
+      useGoogleSearch: true,
       thinkingLevel: ThinkingLevel.MEDIUM
     });
 
@@ -1653,9 +1677,13 @@ app.post('/api/gemini/search-grounding', async (req, res) => {
     let via = aiOut.provider || `Gemini (${aiOut.model || 'gemini-4-hydrogen'}) + Google Search`;
 
     if (extSearchOut && extSearchOut.ok && extSearchOut.sources.length) {
-      sources = sources.length ? sources.concat(extSearchOut.sources).slice(0, 10) : extSearchOut.sources;
+      const seenU = new Set(sources.map(s => String(s.url || '').replace(/\/+$/, '').toLowerCase()));
+      const mergedExtra = extSearchOut.sources.filter(s => !seenU.has(String(s.url || '').replace(/\/+$/, '').toLowerCase()));
+      sources = sources.concat(mergedExtra).slice(0, 10);
       if (!queries.length) queries = [cleanQ.slice(0, 90)];
-      via = `Gemini (${aiOut.model || 'gemini-4-hydrogen'}) + ${extSearchOut.provider}`;
+      via = sources.length > mergedExtra.length
+        ? `Gemini (${aiOut.model || 'gemini-4-hydrogen'}) + Google Search + ${extSearchOut.provider}`
+        : `Gemini (${aiOut.model || 'gemini-4-hydrogen'}) + ${extSearchOut.provider}`;
     }
 
     return res.json({
@@ -1748,11 +1776,12 @@ app.get('/api/billing/status', (req, res) => {
     priceToman: PRO_PRICE_TOMAN,
     durationDays: PRO_DURATION_DAYS,
     zarinpalConfigured: zp.configured,
-    sandbox: zp.sandbox
+    sandbox: zp.sandbox,
+    sqlReady: Boolean(sqlBilling && sqlBilling.isSqlConfigured && sqlBilling.isSqlConfigured())
   });
 });
 
-app.post('/api/billing/zarinpal/request', async (req, res) => {
+app.post('/api/billing/zarinpal/request', optionalFirebaseAuth, async (req, res) => {
   const zp = getZarinpalConfig();
   if (!zp.configured) {
     return res.json({
@@ -1762,9 +1791,11 @@ app.post('/api/billing/zarinpal/request', async (req, res) => {
     });
   }
 
-  const rawUid = String(req.body?.uid || '').trim().slice(0, 128);
+  const verifiedUid = req.user?.uid ? String(req.user.uid) : '';
+  const verifiedEmail = req.user?.email ? String(req.user.email) : '';
+  const rawUid = verifiedUid || String(req.body?.uid || '').trim().slice(0, 128);
   const uid = (rawUid && /^[a-zA-Z0-9_\-]+$/.test(rawUid)) ? rawUid : 'guest_device';
-  const email = String(req.body?.email || '').trim().slice(0, 160);
+  const email = (verifiedEmail || String(req.body?.email || '').trim()).slice(0, 160);
 
   const callbackUrl = resolveSafeCallbackUrl(req, req.body?.callbackBaseUrl || req.body?.callbackUrl);
   try {
@@ -1788,12 +1819,27 @@ app.post('/api/billing/zarinpal/request', async (req, res) => {
       return res.status(502).json({ error: `خطای زرین‌پال: ${errDetail}` });
     }
 
-    // Cleanup expired sessions (> 45 min)
     const now = Date.now();
     for (const [k, v] of pendingZarinpalSessions.entries()) {
       if (now - v.createdAt > 45 * 60 * 1000) pendingZarinpalSessions.delete(k);
     }
     pendingZarinpalSessions.set(authority, { uid, email, amountRials: PRO_PRICE_RIALS, createdAt: now });
+
+    if (sqlBilling && sqlBilling.isSqlConfigured && sqlBilling.isSqlConfigured()) {
+      try {
+        await sqlBilling.recordPendingZarinpalTransaction({
+          uid,
+          email,
+          authority,
+          amountToman: PRO_PRICE_TOMAN,
+          amountRials: PRO_PRICE_RIALS,
+          sandbox: zp.sandbox,
+          note: 'درخواست پرداخت ایجاد شد'
+        });
+      } catch (sqlErr) {
+        console.error('SQL pending ZarinPal write failed (continuing with memory fallback):', sqlErr);
+      }
+    }
 
     return res.json({
       ok: true,
@@ -1807,20 +1853,40 @@ app.post('/api/billing/zarinpal/request', async (req, res) => {
   }
 });
 
-app.post('/api/billing/zarinpal/verify', async (req, res) => {
+app.post('/api/billing/zarinpal/verify', optionalFirebaseAuth, async (req, res) => {
   const zp = getZarinpalConfig();
   if (!zp.configured) {
     return res.status(400).json({ error: 'درگاه زرین‌پال روی سرور پیکربندی نشده است.' });
   }
 
   const authority = String(req.body?.authority || '').trim();
-  const rawUid = String(req.body?.uid || '').trim().slice(0, 128);
-  const session = pendingZarinpalSessions.get(authority);
-  const uid = (rawUid && /^[a-zA-Z0-9_\-]+$/.test(rawUid)) ? rawUid : (session ? session.uid : 'guest_device');
-  const email = String(req.body?.email || (session ? session.email : '') || '').trim().slice(0, 160);
   if (!authority || !/^[A-Za-z0-9._\-]{8,80}$/.test(authority)) {
     return res.status(400).json({ error: 'شناسه تراکنش (Authority) نامعتبر است.' });
   }
+
+  let session = pendingZarinpalSessions.get(authority) || null;
+  if (!session && sqlBilling && sqlBilling.isSqlConfigured && sqlBilling.isSqlConfigured()) {
+    try {
+      const dbTx = await sqlBilling.findTransactionByAuthority(authority);
+      if (dbTx) {
+        session = {
+          uid: dbTx.firebaseUid,
+          email: dbTx.email,
+          amountRials: dbTx.amountRials,
+          createdAt: dbTx.createdAt ? new Date(dbTx.createdAt).getTime() : Date.now()
+        };
+      }
+    } catch (sqlErr) {
+      console.error('SQL transaction lookup failed:', sqlErr);
+    }
+  }
+
+  const verifiedUid = req.user?.uid ? String(req.user.uid) : '';
+  const verifiedEmail = req.user?.email ? String(req.user.email) : '';
+  const rawUid = verifiedUid || String(req.body?.uid || '').trim().slice(0, 128);
+  const uid = (rawUid && /^[a-zA-Z0-9_\-]+$/.test(rawUid)) ? rawUid : (session ? session.uid : 'guest_device');
+  const email = (verifiedEmail || String(req.body?.email || (session ? session.email : '') || '').trim()).slice(0, 160);
+
   if (session && session.uid !== 'guest_device' && rawUid && session.uid !== rawUid) {
     return res.status(403).json({ error: 'این تراکنش متعلق به حساب کاربری فعلی نیست.' });
   }
@@ -1839,13 +1905,40 @@ app.post('/api/billing/zarinpal/verify', async (req, res) => {
     const code = zpJson?.data?.code;
     if (code !== 100 && code !== 101) {
       const msg = zpJson?.errors?.message || 'پرداخت توسط بانک تایید نشد یا لغو شده است.';
+      if (sqlBilling && sqlBilling.isSqlConfigured && sqlBilling.isSqlConfigured()) {
+        await sqlBilling.markTransactionFailed(authority, msg);
+      }
       return res.status(400).json({ ok: false, error: msg, code });
     }
 
     pendingZarinpalSessions.delete(authority);
     const refId = String(zpJson?.data?.ref_id || authority);
-    const now = Date.now();
-    const expiresAtMs = now + PRO_DURATION_DAYS * 24 * 60 * 60 * 1000;
+    const cardPan = String(zpJson?.data?.card_pan || '').slice(0, 32);
+    let now = Date.now();
+    let expiresAtMs = now + PRO_DURATION_DAYS * 24 * 60 * 60 * 1000;
+
+    if (sqlBilling && sqlBilling.isSqlConfigured && sqlBilling.isSqlConfigured()) {
+      try {
+        const finalized = await sqlBilling.finalizeZarinpalPaymentAndSubscription({
+          authority,
+          refId,
+          cardPan,
+          uid,
+          email,
+          amountToman: PRO_PRICE_TOMAN,
+          amountRials: PRO_PRICE_RIALS,
+          durationDays: PRO_DURATION_DAYS,
+          sandbox: zp.sandbox
+        });
+        if (finalized) {
+          now = finalized.startedAtMs;
+          expiresAtMs = finalized.expiresAtMs;
+        }
+      } catch (sqlErr) {
+        console.error('SQL finalize ZarinPal payment failed:', sqlErr);
+      }
+    }
+
     const payload = {
       uid,
       email,
@@ -1864,6 +1957,7 @@ app.post('/api/billing/zarinpal/verify', async (req, res) => {
     return res.json({
       ok: true,
       refId,
+      cardPan,
       durationDays: PRO_DURATION_DAYS,
       priceToman: PRO_PRICE_TOMAN,
       startedAt: now,
@@ -1889,7 +1983,86 @@ app.post('/api/billing/verify-token', (req, res) => {
   return res.json({ ok: true, valid: active, active, subscription: decoded });
 });
 
-// V40-2: Real-Time Bidirectional Voice Conversation via Gemini Live API (gemini-3.8-live)
+app.get('/api/billing/sql/history', requireFirebaseAuth, async (req, res) => {
+  if (!sqlBilling || !sqlBilling.isSqlConfigured || !sqlBilling.isSqlConfigured()) {
+    return res.json({ ok: true, sqlReady: false, activeSubscription: null, transactions: [] });
+  }
+  try {
+    const uid = req.user.uid;
+    const email = req.user.email || '';
+    const displayName = req.user.name || '';
+    await sqlBilling.getOrCreateUser(uid, email, displayName);
+    const history = await sqlBilling.getUserBillingHistory(uid);
+    return res.json({ ok: true, sqlReady: true, ...history });
+  } catch (err) {
+    console.error('Failed to fetch SQL billing history:', err);
+    return res.status(500).json({ error: err.message || 'خطا در دریافت تاریخچه پرداخت‌ها.' });
+  }
+});
+
+app.get('/api/billing/sql/admin-analytics', requireFirebaseAuth, async (req, res) => {
+  const email = String(req.user?.email || '').toLowerCase();
+  if (email !== ADMIN_EMAIL || req.user?.email_verified === false) {
+    return res.status(403).json({ error: 'دسترسی فقط برای مدیر کل مجاز است.' });
+  }
+  if (!sqlBilling || !sqlBilling.isSqlConfigured || !sqlBilling.isSqlConfigured()) {
+    return res.json({ ok: true, sqlReady: false, totalTransactions: 0, verifiedTransactions: 0, totalRevenueToman: 0, activeSubscribers: 0, totalAuditLogs: 0, recentTransactions: [] });
+  }
+  try {
+    const analytics = await sqlBilling.getAdminSqlAnalytics();
+    return res.json({ ok: true, sqlReady: true, ...analytics });
+  } catch (err) {
+    console.error('Failed to fetch SQL admin analytics:', err);
+    return res.status(500).json({ error: err.message || 'خطا در دریافت آمار مالی از پایگاه داده.' });
+  }
+});
+
+app.post('/api/clinical/audit-logs', requireFirebaseAuth, async (req, res) => {
+  if (!sqlBilling || !sqlBilling.isSqlConfigured || !sqlBilling.isSqlConfigured()) {
+    return res.status(503).json({ error: 'پایگاه داده تحلیلی در دسترس نیست.' });
+  }
+  try {
+    const category = String(req.body?.category || 'clinical_event').trim();
+    const specialtyId = String(req.body?.specialtyId || 'cardio').trim();
+    const severity = String(req.body?.severity || 'info').trim();
+    const title = String(req.body?.title || '').trim();
+    const summary = String(req.body?.summary || '').trim();
+    const jalaliDate = String(req.body?.jalaliDate || '').trim();
+    if (!title) {
+      return res.status(400).json({ error: 'عنوان گزارش الزامی است.' });
+    }
+    const row = await sqlBilling.recordClinicalAuditLog({
+      uid: req.user.uid,
+      email: req.user.email || '',
+      category,
+      specialtyId,
+      severity,
+      title,
+      summary,
+      jalaliDate
+    });
+    return res.status(201).json({ ok: true, log: row });
+  } catch (err) {
+    console.error('Failed to create SQL clinical audit log:', err);
+    return res.status(500).json({ error: err.message || 'خطا در ثبت گزارش تحلیلی.' });
+  }
+});
+
+app.get('/api/clinical/audit-logs', requireFirebaseAuth, async (req, res) => {
+  if (!sqlBilling || !sqlBilling.isSqlConfigured || !sqlBilling.isSqlConfigured()) {
+    return res.json({ ok: true, sqlReady: false, logs: [] });
+  }
+  try {
+    const specialtyId = String(req.query?.specialtyId || '').trim().slice(0, 40);
+    const logs = await sqlBilling.listClinicalAuditLogs(req.user.uid, specialtyId);
+    return res.json({ ok: true, sqlReady: true, logs });
+  } catch (err) {
+    console.error('Failed to list SQL clinical audit logs:', err);
+    return res.status(500).json({ error: err.message || 'خطا در دریافت گزارش‌های تحلیلی.' });
+  }
+});
+
+// V40-2: Real-Time Bidirectional Voice Conversation via Gemini Live API (gemini-4-live)
 const ALLOWED_LIVE_VOICES = new Set(['Zephyr', 'Kore', 'Puck', 'Charon', 'Fenrir']);
 
 function isAuthorizedLiveWs(req) {
@@ -1910,7 +2083,7 @@ function isAuthorizedLiveWs(req) {
 }
 
 const LIVE_FREE_MODELS = [
-  'gemini-3.8-live'
+  'gemini-4-live'
 ];
 
 const server = http.createServer(app);

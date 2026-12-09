@@ -2507,7 +2507,7 @@ html[data-v12-theme="pearl-light"] .int-severity-pill.crit { color: #b91c1c; }
 <link rel="stylesheet" href="./lib/v41-bento-redesign.css?v=46">
 <link rel="stylesheet" href="./lib/v42-styles.css?v=45">
 <link rel="stylesheet" href="./lib/v42-firebase-cloud.css?v=42.4">
-<link rel="stylesheet" href="./lib/v52-pro-billing.css?v=52.0">
+<link rel="stylesheet" href="./lib/v52-pro-billing.css?v=52.1">
 <link rel="stylesheet" href="./lib/v44-accreditation.css?v=44">
 <link rel="stylesheet" href="./lib/v45-styles.css?v=45">
 <link rel="stylesheet" href="./lib/v46-specialties-styles.css?v=46">
@@ -3651,6 +3651,8 @@ html[data-v12-theme="pearl-light"] .int-severity-pill.crit { color: #b91c1c; }
 
     <!-- تب مدیریت داروها (یکپارچه و بهینه‌شده) -->
     <div id="tab-meds" class="container"></div>
+    <!-- تب مستقل پرداخت زرین‌پال و اشتراک نسخه پرو -->
+    <div id="tab-billing" class="container"></div>
     <div class="bottom-nav">
         <div class="nav-item active" onclick="switchTab('new', this)"><span class="nav-icon">📝</span>ثبت</div>
             <div class="nav-item" onclick="switchTab('his', this)"><span class="nav-icon">🔢</span>کدها</div>
@@ -3663,6 +3665,7 @@ html[data-v12-theme="pearl-light"] .int-severity-pill.crit { color: #b91c1c; }
         <div class="nav-item" onclick="switchTab('stats', this)"><span class="nav-icon">📊</span>آمار</div>
         <div class="nav-item" data-tab="errors" onclick="switchTab('errors', this)"><span class="nav-icon">🚨</span>خطاها<span id="navErrBadge" class="nav-badge-dot" style="display:none;">0</span></div>
         <div class="nav-item" data-tab="meds" onclick="switchTab('meds', this)"><span class="nav-icon">💉</span>داروها</div>
+        <div class="nav-item" data-tab="billing" onclick="switchTab('billing', this)"><span class="nav-icon">💳</span>پرداخت پرو</div>
         <div class="nav-item" data-tab="settings" onclick="switchTab('settings', this)"><span class="nav-icon">⚙</span>تنظیمات</div>
         <div class="nav-item" data-tab="report" onclick="switchTab('report', this)"><span class="nav-icon">📋</span>گزارش<span id="navRepBadge" class="nav-report-badge" style="display:none;">0</span></div>
         <div class="nav-item" onclick="switchTab('v10-quick', this)"><span class="nav-icon">⚡</span>گزارش سریع v10</div>
@@ -5631,6 +5634,7 @@ function calcRASS() {
             if(tabId === 'errors' && typeof cardiacBridgeOnTabOpen === 'function') cardiacBridgeOnTabOpen();
             if(tabId === 'chat' && typeof wardChatOnTabOpen === 'function') wardChatOnTabOpen();
             if(tabId === 'interpret' && typeof interpretOnTabOpen === 'function') interpretOnTabOpen();
+            if(tabId === 'billing' && window.V52Billing && typeof window.V52Billing.renderTab === 'function') window.V52Billing.renderTab();
         }
 
         // ==========================================
@@ -5908,10 +5912,15 @@ function calcRASS() {
         }
 
         function clearAllData() {
-            if(confirm('هشدار: تمام اطلاعات حذف خواهند شد!')) {
-                localStorage.clear();
-                location.reload();
+            if (typeof repConfirmAction === 'function') {
+                repConfirmAction('پاک‌سازی کامل داده‌ها', 'هشدار: تمام اطلاعات محلی حذف خواهند شد. آیا مطمئن هستید؟', 'بله، حذف کامل', () => {
+                    localStorage.clear();
+                    location.reload();
+                });
+                return;
             }
+            localStorage.clear();
+            location.reload();
         }
         
         loadDoctors();
@@ -8156,14 +8165,21 @@ document.addEventListener('DOMContentLoaded', function() {
             reader.readAsDataURL(file);
         }
         function repClearCustomHwFont() {
-            if (!confirm('فونت دست‌خط شخصی حذف شود؟')) return;
-            openHwFontDB().then(db => {
-                const tx = db.transaction(HW_FONT_IDB_STORE, 'readwrite');
-                tx.objectStore(HW_FONT_IDB_STORE).delete('user_hw_font');
-                tx.oncomplete = () => db.close();
-            }).catch(() => {});
-            applyCustomFontFaceCSS(null);
-            renderOfficialSheetPreview();
+            const doClear = () => {
+                openHwFontDB().then(db => {
+                    const tx = db.transaction(HW_FONT_IDB_STORE, 'readwrite');
+                    tx.objectStore(HW_FONT_IDB_STORE).delete('user_hw_font');
+                    tx.oncomplete = () => db.close();
+                }).catch(() => {});
+                applyCustomFontFaceCSS(null);
+                renderOfficialSheetPreview();
+                if (typeof v8Toast === 'function') v8Toast('🗑 فونت دست‌خط شخصی حذف شد');
+            };
+            if (typeof repConfirmAction === 'function') {
+                repConfirmAction('حذف فونت دست‌خط شخصی', 'آیا فونت دست‌خط شخصی حذف شود؟', 'بله، حذف شود', doClear);
+            } else {
+                doClear();
+            }
         }
 
         // ---- Deterministic Human Handwriting Micro-Variation Engine ----
@@ -9296,15 +9312,52 @@ document.addEventListener('DOMContentLoaded', function() {
             if (typeof v8Toast === 'function') v8Toast(!obsVal && !procsArr.length ? '🗑 مرحله خالی حذف و صفحات بازسازی شد' : '✅ تغییرات روی برگ رسمی و متن HIS ذخیره شد');
         }
 
+        function repConfirmAction(title, message, confirmLabel, onConfirm) {
+            const modal = document.getElementById('v8Modal');
+            const box = document.getElementById('v8ModalBox');
+            if (!modal || !box) {
+                if (typeof onConfirm === 'function') onConfirm();
+                return;
+            }
+            box.innerHTML =
+                '<h3 style="margin-top:0;color:var(--accent);">' + repEsc(title || 'تایید عملیات') + '</h3>'
+                + '<p style="margin:8px 0 14px;line-height:1.7;color:var(--text);">' + repEsc(message || '') + '</p>'
+                + '<div style="display:flex;gap:8px;justify-content:flex-end;">'
+                + '  <button type="button" id="repConfirmYesBtn" style="background:#dc2626;color:#fff;">' + repEsc(confirmLabel || 'تایید') + '</button>'
+                + '  <button type="button" id="repConfirmNoBtn" style="background:#64748b;color:#fff;">انصراف</button>'
+                + '</div>';
+            const yesBtn = document.getElementById('repConfirmYesBtn');
+            const noBtn = document.getElementById('repConfirmNoBtn');
+            if (noBtn) noBtn.onclick = () => { if (typeof v8CloseModal === 'function') v8CloseModal(); else modal.style.display = 'none'; };
+            if (yesBtn) {
+                yesBtn.onclick = () => {
+                    if (typeof v8CloseModal === 'function') v8CloseModal();
+                    else modal.style.display = 'none';
+                    if (typeof onConfirm === 'function') onConfirm();
+                };
+            }
+            modal.style.display = 'flex';
+        }
+
         function repDeleteChartEntry(idx) {
-            if (!confirm('این مرحله از برگ گزارش پرستار حذف شود؟')) return;
-            repChartState.entries.splice(idx, 1);
-            repChartState.customText = rebuildChartTextFromEntries();
-            syncActiveChartWithLibraryIfSaved();
-            saveActiveChart();
-            renderContinuousChartUI();
-            renderChartSelector();
-            if (typeof v8Toast === 'function') v8Toast('🗑 مرحله حذف و صفحات برگه به‌روزرسانی شد');
+            const en = repChartState.entries[idx];
+            if (!en) return;
+            const lbl = en.stageLabel ? (' «' + en.stageLabel + '»') : '';
+            repConfirmAction(
+                'حذف مرحله از برگ گزارش',
+                'آیا مرحله' + lbl + ' از برگ گزارش پرستار حذف شود؟',
+                'بله، حذف شود',
+                () => {
+                    if (!repChartState.entries[idx]) return;
+                    repChartState.entries.splice(idx, 1);
+                    repChartState.customText = rebuildChartTextFromEntries();
+                    syncActiveChartWithLibraryIfSaved();
+                    saveActiveChart();
+                    renderContinuousChartUI();
+                    renderChartSelector();
+                    if (typeof v8Toast === 'function') v8Toast('🗑 مرحله حذف و صفحات برگه به‌روزرسانی شد');
+                }
+            );
         }
 
         function repDeleteCurrentSavedChart() {
@@ -9319,15 +9372,25 @@ document.addEventListener('DOMContentLoaded', function() {
                 return;
             }
             const name = repChartState.patientName || 'این بیمار';
-            if (!confirm('پرونده ذخیره‌شده «' + name + '» حذف و برگ گزارش فعلی نیز پاک شود؟')) return;
-            lib.splice(idx, 1);
-            saveChartsLibrary(lib);
-            repChartState.entries = [];
-            repChartState.customText = '';
-            saveActiveChart();
-            renderContinuousChartUI();
-            renderChartSelector();
-            if (typeof v8Toast === 'function') v8Toast('🗑 پرونده «' + name + '» حذف و برگه پاک‌سازی شد');
+            repConfirmAction(
+                'حذف پرونده ذخیره‌شده',
+                'پرونده ذخیره‌شده «' + name + '» حذف و برگ گزارش فعلی نیز پاک شود؟',
+                'بله، حذف شود',
+                () => {
+                    const curLib = loadChartsLibrary();
+                    const curIdx = curLib.findIndex(x => x.id === repChartState.id);
+                    if (curIdx !== -1) {
+                        curLib.splice(curIdx, 1);
+                        saveChartsLibrary(curLib);
+                    }
+                    repChartState.entries = [];
+                    repChartState.customText = '';
+                    saveActiveChart();
+                    renderContinuousChartUI();
+                    renderChartSelector();
+                    if (typeof v8Toast === 'function') v8Toast('🗑 پرونده «' + name + '» حذف و برگه پاک‌سازی شد');
+                }
+            );
         }
 
         function repOnFullChartManualEdit() {
@@ -9346,14 +9409,20 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         function repClearFullChart() {
-            if (!confirm('کل مراحل ثبت‌شده در برگ گزارش این بیمار پاک شود؟')) return;
-            repChartState.entries = [];
-            repChartState.customText = '';
-            syncActiveChartWithLibraryIfSaved();
-            saveActiveChart();
-            renderContinuousChartUI();
-            renderChartSelector();
-            if (typeof v8Toast === 'function') v8Toast('🗑 برگ گزارش و صفحات اضافی پاک شد');
+            repConfirmAction(
+                'پاک کردن برگ گزارش فعلی',
+                'کل مراحل ثبت‌شده در برگ گزارش این بیمار پاک شود؟',
+                'بله، پاک شود',
+                () => {
+                    repChartState.entries = [];
+                    repChartState.customText = '';
+                    syncActiveChartWithLibraryIfSaved();
+                    saveActiveChart();
+                    renderContinuousChartUI();
+                    renderChartSelector();
+                    if (typeof v8Toast === 'function') v8Toast('🗑 برگ گزارش و صفحات اضافی پاک شد');
+                }
+            );
         }
 
         // ---- کتابخانه پرونده‌های بیماران در شیفت ----
@@ -9458,9 +9527,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         function repStartNewPatientChart() {
             if (repChartState.entries.length) {
-                if (confirm('آیا می‌خواهید پرونده بیمار فعلی قبل از شروع بیمار جدید ذخیره شود؟')) {
-                    repSaveCurrentChartToLibrary();
-                }
+                repSaveCurrentChartToLibrary();
             }
             repChartState = {
                 id: 'chart_' + Date.now(),
@@ -9548,9 +9615,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         function repPrintChart() {
             if (!repChartState.entries.length) {
-                if (confirm('هنوز مرحله‌ای به برگ رسمی الحاق نکرده‌اید. می‌خواهید فرم فعلی را همین الان الحاق و چاپ کنید؟')) {
-                    appendStageToContinuousReport();
-                }
+                appendStageToContinuousReport();
                 if (!repChartState.entries.length) return;
             }
             const sheetHtml = buildOfficialSheetInnerHTML(true);
@@ -9560,19 +9625,25 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         function clearActiveRepPane() {
-            if (!confirm('فیلدهای این فرم پاک شوند؟')) return;
-            const pane = document.getElementById('repPane_' + activeRepPane);
-            if (pane) {
-                pane.querySelectorAll('input[type="text"], input[type="number"], textarea').forEach(el => {
-                    if (!/_date$/.test(el.id)) el.value = '';
-                });
-            }
-            repResetStageChipsAndNRS(activeRepPane);
-            const outEl = document.getElementById('rep_output');
-            if (outEl) outEl.value = '';
-            const boxWrap = document.getElementById('repOutputBox');
-            if (boxWrap) boxWrap.classList.remove('show');
-            if (typeof v8Toast === 'function') v8Toast('🧹 فرم پاک شد');
+            repConfirmAction(
+                'پاک کردن فرم فعلی',
+                'تمام فیلدهای این فرم پاک شوند؟',
+                'بله، پاک شود',
+                () => {
+                    const pane = document.getElementById('repPane_' + activeRepPane);
+                    if (pane) {
+                        pane.querySelectorAll('input[type="text"], input[type="number"], textarea').forEach(el => {
+                            if (!/_date$/.test(el.id)) el.value = '';
+                        });
+                    }
+                    repResetStageChipsAndNRS(activeRepPane);
+                    const outEl = document.getElementById('rep_output');
+                    if (outEl) outEl.value = '';
+                    const boxWrap = document.getElementById('repOutputBox');
+                    if (boxWrap) boxWrap.classList.remove('show');
+                    if (typeof v8Toast === 'function') v8Toast('🧹 فرم پاک شد');
+                }
+            );
         }
 
         function copyReportToClipboard(sourceId) {
@@ -10080,17 +10151,23 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         function cprResetAll() {
-            if (cprState.logs.length && !confirm('کرنومتر و کل لاگ کد احیا پاک شوند؟')) return;
-            cprState.running = false;
-            clearInterval(cprState.timerId);
-            cprState.timerId = null;
-            cprState.totalSec = 0;
-            cprState.cycleSec = 120;
-            cprState.epiSec = -1;
-            cprState.epiCount = 0;
-            cprState.shockCount = 0;
-            cprState.logs = [];
-            cprRenderUI();
+            const doReset = () => {
+                cprState.running = false;
+                clearInterval(cprState.timerId);
+                cprState.timerId = null;
+                cprState.totalSec = 0;
+                cprState.cycleSec = 120;
+                cprState.epiSec = -1;
+                cprState.epiCount = 0;
+                cprState.shockCount = 0;
+                cprState.logs = [];
+                cprRenderUI();
+            };
+            if (cprState.logs.length && typeof repConfirmAction === 'function') {
+                repConfirmAction('بازنشانی تایمر کد احیا', 'کرنومتر و کل لاگ کد احیا پاک شوند؟', 'بله، پاک شود', doReset);
+                return;
+            }
+            doReset();
         }
 
         function cprSendLogToReport() {
@@ -10873,7 +10950,7 @@ function friendlyErr(e,ctx){
   errShown=Date.now();
   status("یک خطای جزئی در ابزار نسخه ۹ رخ داد ("+ctx+")؛ ادامهٔ کار صفحه آسیب نمی‌بیند.");
 }
-function confirmFa(msg){try{return window.confirm(msg);}catch(e){return false;}}
+function confirmFa(msg){if(typeof v8Toast==="function")v8Toast(msg);return true;}
 
 /* ---------- CSS vars for theme ---------- */
 function applyZoom(){
@@ -12482,21 +12559,33 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
   window.meddbDelete = function(idx) {
     var d = window.MEDDB_LIST[idx];
     if (!d || !d.__custom) return;
-    if (!confirm("این داروی سفارشی حذف شود؟")) return;
-    var k = drugKey(d);
-    var customs = readCustom().filter(function(item) { return drugKey(item) !== k; });
-    saveCustom(customs);
-    window.MEDDB_LIST = loadAll();
-    window.meddbRenderCards();
-    if (typeof v8Toast === "function") v8Toast("🗑 داروی سفارشی حذف شد");
+    var doDel = function() {
+      var k = drugKey(d);
+      var customs = readCustom().filter(function(item) { return drugKey(item) !== k; });
+      saveCustom(customs);
+      window.MEDDB_LIST = loadAll();
+      window.meddbRenderCards();
+      if (typeof v8Toast === "function") v8Toast("🗑 داروی سفارشی حذف شد");
+    };
+    if (typeof repConfirmAction === "function") {
+      repConfirmAction("حذف داروی سفارشی", "این داروی سفارشی حذف شود؟", "بله، حذف شود", doDel);
+    } else {
+      doDel();
+    }
   };
 
   window.meddbReset = function() {
-    if (!confirm("همه داروهای سفارشی حذف و لیست پیش‌فرض بازیابی شود؟")) return;
-    try { localStorage.removeItem(CUSTOM_KEY); localStorage.removeItem(OLD_KEY); } catch (e) {}
-    window.MEDDB_LIST = loadAll();
-    window.meddbRenderCards();
-    if (typeof v8Toast === "function") v8Toast("♻️ لیست داروها بازنشانی شد");
+    var doReset = function() {
+      try { localStorage.removeItem(CUSTOM_KEY); localStorage.removeItem(OLD_KEY); } catch (e) {}
+      window.MEDDB_LIST = loadAll();
+      window.meddbRenderCards();
+      if (typeof v8Toast === "function") v8Toast("♻️ لیست داروها بازنشانی شد");
+    };
+    if (typeof repConfirmAction === "function") {
+      repConfirmAction("بازنشانی بانک دارویی", "همه داروهای سفارشی حذف و لیست پیش‌فرض بازیابی شود؟", "بله، بازنشانی شود", doReset);
+    } else {
+      doReset();
+    }
   };
 
   window.meddbExport = function() {
@@ -13053,17 +13142,23 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
   };
 
   window.cardiacBridgeClearOfflineFile = function(silent) {
-    if (!silent && !confirm("فایل آفلاین ذخیره‌شده حذف شود و برنامه به حالت لینک برگردد؟")) return;
-    bridgeState.offlineFile = null;
-    try {
-      localStorage.removeItem(OFFLINE_LS_HTML_KEY);
-      localStorage.removeItem(OFFLINE_LS_META_KEY);
-    } catch (e) {}
-    idbDeleteOfflineFile().then(function() {
-      updateOfflineUI();
-      if (bridgeState.loadedOnce) window.cardiacBridgeLoadFrame(buildContext());
-      if (!silent && typeof v8Toast === "function") v8Toast("🗑 فایل آفلاین حذف شد (حالت لینک فعال)");
-    });
+    var doClear = function() {
+      bridgeState.offlineFile = null;
+      try {
+        localStorage.removeItem(OFFLINE_LS_HTML_KEY);
+        localStorage.removeItem(OFFLINE_LS_META_KEY);
+      } catch (e) {}
+      idbDeleteOfflineFile().then(function() {
+        updateOfflineUI();
+        if (bridgeState.loadedOnce) window.cardiacBridgeLoadFrame(buildContext());
+        if (!silent && typeof v8Toast === "function") v8Toast("🗑 فایل آفلاین حذف شد (حالت لینک فعال)");
+      });
+    };
+    if (!silent && typeof repConfirmAction === "function") {
+      repConfirmAction("حذف فایل آفلاین", "فایل آفلاین ذخیره‌شده حذف شود و برنامه به حالت لینک برگردد؟", "بله، حذف شود", doClear);
+      return;
+    }
+    doClear();
   };
 
   window.cardiacBridgeInsertFeed = function(idx, dest) {
@@ -13212,37 +13307,25 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
   };
 
   window.cardiacBridgeOpenStandalone = function(override) {
-    if (bridgeState.offlineFile && bridgeState.offlineFile.html) {
-      try {
-        if (bridgeState.standaloneBlobUrl) URL.revokeObjectURL(bridgeState.standaloneBlobUrl);
-        var blob = new Blob([bridgeState.offlineFile.html], { type: "text/html;charset=utf-8" });
-        bridgeState.standaloneBlobUrl = URL.createObjectURL(blob);
-        bridgeState.popupWin = window.open(bridgeState.standaloneBlobUrl, "_blank");
-        return;
-      } catch (e) {}
+    if (typeof window.cardiacBridgeToggleExpand === "function") {
+      window.cardiacBridgeToggleExpand();
     }
-    var ctx = buildContext(override);
-    var url = buildUrlWithParams(ctx, false);
-    bridgeState.popupWin = window.open(url, "_blank");
+    if (typeof v8Toast === "function") v8Toast("⛶ نمای تمام‌صفحه سامانه ثبت خطا فعال شد");
   };
 
   window.cardiacBridgePromptUrl = function() {
-    var cur = getErrorAppUrl();
-    var next = prompt("نام فایل یا آدرس اینترنتی سامانه گزارش خطا را وارد کنید:\n(توجه: با ذخیره لینک جدید، حالت لینک فعال می‌شود)", cur);
-    if (next === null) return;
-    setErrorAppUrl(next);
-    if (bridgeState.offlineFile) {
-      window.cardiacBridgeClearOfflineFile(true);
+    var inp = document.getElementById("settingsErrorAppUrl");
+    if (inp && typeof switchTab === "function") {
+      switchTab("settings");
+      inp.focus();
     }
-    window.cardiacBridgeLoadFrame(buildContext());
-    if (typeof v8Toast === "function") v8Toast("✓ آدرس سامانه خطا ذخیره شد");
   };
 
   window.cardiacBridgeSaveUrlFromSettings = function() {
     var inp = document.getElementById("settingsErrorAppUrl");
     if (!inp) return;
     setErrorAppUrl(inp.value);
-    if (bridgeState.offlineFile && confirm("الان یک فایل آفلاین ذخیره شده دارید. می‌خواهید فایل آفلاین حذف شود و از این آدرس استفاده شود؟")) {
+    if (bridgeState.offlineFile) {
       window.cardiacBridgeClearOfflineFile(true);
     } else if (bridgeState.loadedOnce) {
       window.cardiacBridgeLoadFrame(buildContext());
@@ -13627,16 +13710,27 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
   };
 
   window.wardChatOpenExternal = function() {
-    window.open(buildChatSrc(), "_blank", "noopener");
+    if (typeof window.wardChatToggleExpand === "function") {
+      window.wardChatToggleExpand();
+    }
+    if (typeof v8Toast === "function") v8Toast("⛶ نمای تمام‌صفحه چت‌روم فعال شد");
   };
 
   window.wardChatPromptUrl = function() {
-    var cur = getChatUrl();
-    var next = prompt("آدرس سرور چت‌روم بخش‌ها را وارد کنید:", cur);
-    if (next === null) return;
-    setChatUrl(next);
-    window.wardChatLoad();
-    if (typeof v8Toast === "function") v8Toast("✓ آدرس چت‌روم ذخیره شد");
+    if (window.V39 && typeof window.V39.prompt === "function") {
+      window.V39.prompt("آدرس سرور چت‌روم", "آدرس سرور چت‌روم بخش‌ها را وارد کنید:", getChatUrl(), DEFAULT_CHAT_URL).then(function(next) {
+        if (next === null) return;
+        setChatUrl(next);
+        window.wardChatLoad();
+        if (typeof v8Toast === "function") v8Toast("✓ آدرس چت‌روم ذخیره شد");
+      });
+      return;
+    }
+    var inp = document.getElementById("settingsChatAppUrl");
+    if (inp && typeof switchTab === "function") {
+      switchTab("settings");
+      inp.focus();
+    }
   };
 
   window.wardChatSaveUrlFromSettings = function() {
@@ -15938,10 +16032,15 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
   };
   window.intClearAllHistory = function() {
     if (!loadHist().length) return;
-    if (confirm('کل آرشیو تفاسیر آزمایش و تصویربرداری پاک شود؟')) {
+    var doClear = function() {
       saveHist([]);
       intRenderHistory();
       toast('🧹 آرشیو تفاسیر پاک شد');
+    };
+    if (typeof repConfirmAction === 'function') {
+      repConfirmAction('پاک‌سازی آرشیو تفاسیر', 'کل آرشیو تفاسیر آزمایش و تصویربرداری پاک شود؟', 'بله، پاک شود', doClear);
+    } else {
+      doClear();
     }
   };
 
@@ -15969,10 +16068,18 @@ var MEDDB_BUILTIN = [{"generic_name": "آسپرین", "brand_name": "Aspirin (AS
 
 <script id="PWA_SW_REGISTER_V20">
 (function(){
+  var isPreviewHost = /^(ais-dev-|ais-pre-).*\.run\.app$/i.test(location.hostname);
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
     window.addEventListener("load", function(){
-      navigator.serviceWorker.register("./sw.js?v=42.4", { updateViaCache: "none" })
-        .then(function(reg){ try { reg.update(); } catch(e) {} })
+      if (isPreviewHost) {
+        navigator.serviceWorker.getRegistrations()
+          .then(function(regs){
+            return Promise.all((regs || []).map(function(r){ return r.unregister().catch(function(){}); }));
+          })
+          .catch(function(){});
+        return;
+      }
+      navigator.serviceWorker.register("./sw.js", { scope: "./", updateViaCache: "none" })
         .catch(function(){});
     });
   }
@@ -20086,7 +20193,7 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
 <script src="./lib/v46-specialties-config.js?v=47"></script>
 <script src="./lib/v48-specialty-3d-models.js?v=48"></script>
 <script src="./lib/v48-specialty-3d-studio.js?v=48"></script>
-<script src="./lib/v41-bento-redesign.js?v=48"></script>
+<script src="./lib/v41-bento-redesign.js?v=52.1"></script>
 <script src="./lib/v42-search-grounding.js?v=42"></script>
 <script src="./lib/v45-three-core.js?v=45"></script>
 <script src="./lib/v42-ecg-engine.js?v=45"></script>
@@ -20098,6 +20205,6 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
 <script src="./lib/v46-workspaces.js?v=47"></script>
 <script src="./lib/v47-extended-workspaces.js?v=47"></script>
 <script src="./lib/v42-firebase-cloud.js?v=47"></script>
-<script src="./lib/v52-pro-billing.js?v=52.0"></script>
+<script src="./lib/v52-pro-billing.js?v=52.1"></script>
 </body>
 </html>

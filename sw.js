@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cardiac-ward-v52-0';
+const CACHE_NAME = 'cardiac-ward-v52-2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -112,8 +112,9 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
 
-  // Never cache health checks, API endpoints, webhooks, or Digital Asset Links
+  // Never cache service worker script, health checks, API endpoints, webhooks, or Digital Asset Links
   if (
+    url.pathname.endsWith('/sw.js') ||
     url.pathname === '/health' ||
     /\/(webhook|api|ws|\.well-known)\//.test(url.pathname)
   ) {
