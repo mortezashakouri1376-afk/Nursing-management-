@@ -762,7 +762,7 @@ binHeader.writeUInt32LE(0x004e4942, 4); // "BIN\0"
 
 const glb = Buffer.concat([header, jsonHeader, jsonBuf, binHeader, binChunk]);
 
-const outDir = path.resolve('public/models');
+const outDir = path.resolve('models');
 fs.mkdirSync(outDir, { recursive: true });
 const outFile = path.join(outDir, 'arm_model.glb');
 fs.writeFileSync(outFile, glb);
