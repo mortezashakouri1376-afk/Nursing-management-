@@ -143,6 +143,8 @@ describe('Multi-Step Clinical PWA, ZarinPal Billing, Cloud SQL & Grounding Verif
       '/lib/v42-firebase-cloud.js',
       '/lib/v52-pro-billing.js',
       '/lib/v52-pro-billing.css',
+      '/lib/v53-iv-cannulation-game.js',
+      '/lib/v53-iv-cannulation-game.css',
     ];
 
     for (const assetPath of requiredAssets) {
