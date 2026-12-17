@@ -408,8 +408,8 @@
       "required": ["uid", "errorId", "jalaliDate", "wardName", "category", "nccMerp", "neverEvent", "summary", "status", "createdAt", "updatedAt"]
     },
     "WardRoom": {
-      "title": "Shared CCU Ward Room",
-      "description": "Legacy collaborative CCU ward room metadata (kept protected by security rules).",
+      "title": "Shared Ward Team Room",
+      "description": "Authenticated team workspace metadata protected by verified membership rules.",
       "type": "object",
       "properties": {
         "wardId": {
@@ -451,7 +451,7 @@
     },
     "WardJoinCode": {
       "title": "Ward Join Code Index",
-      "description": "Legacy non-enumerable join code lookup.",
+      "description": "Non-listable invite-code lookup for verified accounts joining a shared ward team.",
       "type": "object",
       "properties": {
         "joinCode": {
@@ -484,7 +484,7 @@
     },
     "WardMember": {
       "title": "Ward Room Member",
-      "description": "Legacy subcollection membership record.",
+      "description": "Verified nurse membership record used by Firestore rules to guard team data.",
       "type": "object",
       "properties": {
         "uid": {
@@ -671,6 +671,71 @@
         }
       },
       "required": ["alertId", "wardId", "authorUid", "authorName", "title", "body", "severity", "pinned", "status", "createdAt", "updatedAt"]
+    },
+    "WardShiftTask": {
+      "title": "Shared Ward Shift Task",
+      "description": "Immutable team follow-up entry; only completion metadata can be added by a member.",
+      "type": "object",
+      "properties": {
+        "taskId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "wardId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "assigneeUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "assigneeName": { "type": "string", "maxLength": 120 },
+        "dueAt": {
+          "anyOf": [
+            { "type": "string", "format": "date-time" },
+            { "type": "null" }
+          ]
+        },
+        "done": { "type": "boolean" },
+        "doneByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "doneByName": { "type": "string", "maxLength": 120 },
+        "doneAt": {
+          "anyOf": [
+            { "type": "string", "format": "date-time" },
+            { "type": "null" }
+          ]
+        },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "taskId", "wardId", "title", "assigneeUid", "assigneeName", "dueAt",
+        "done", "doneByUid", "doneByName", "doneAt", "createdByUid",
+        "createdByName", "createdAt", "updatedAt"
+      ]
+    },
+    "WardShiftHandover": {
+      "title": "Immutable Shared Shift Handover",
+      "description": "Team handover summary that remains in history and can be acknowledged by other members.",
+      "type": "object",
+      "properties": {
+        "handoverId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "wardId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromShift": { "type": "string", "enum": ["صبح", "عصر", "شب"] },
+        "toShift": { "type": "string", "enum": ["صبح", "عصر", "شب"] },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["handoverId", "wardId", "fromShift", "toShift", "summary", "createdByUid", "createdByName", "createdAt"]
+    },
+    "WardShiftHandoverAck": {
+      "title": "Shared Shift Handover Acknowledgement",
+      "description": "One immutable receipt per team member and handover.",
+      "type": "object",
+      "properties": {
+        "handoverId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "wardId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["handoverId", "wardId", "uid", "displayName", "createdAt"]
     },
     "AccreditationState": {
       "title": "Private Nurse Accreditation Readiness & Weak-Point State",
@@ -997,6 +1062,18 @@
     "/wards/{wardId}/alerts/{alertId}": {
       "schema": { "$ref": "#/entities/WardAlert" },
       "description": "Legacy ward shift alerts."
+    },
+    "/wards/{wardId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/WardShiftTask" },
+      "description": "Member-visible shared shift follow-ups with server-validated assignees and immutable completion history."
+    },
+    "/wards/{wardId}/handovers/{handoverId}": {
+      "schema": { "$ref": "#/entities/WardShiftHandover" },
+      "description": "Immutable shared shift handover summaries, readable only by verified ward members."
+    },
+    "/wards/{wardId}/handovers/{handoverId}/acks/{memberId}": {
+      "schema": { "$ref": "#/entities/WardShiftHandoverAck" },
+      "description": "One immutable receipt per member; the handover author cannot acknowledge their own entry."
     }
   }
 }

@@ -1762,9 +1762,54 @@ body.v41-motion-low .v41-hero-ecg-live,
 body.v41-motion-low .v41-bento-card,
 body.v41-motion-low .v43-live-tile,
 body.v41-motion-low .v43-tile-face,
-body.v41-motion-low #v41DockIndicator {
+body.v41-motion-low #v41DockIndicator,
+body.v45-gfx-lite #v41Aurora .v41-blob,
+body.v45-gfx-lite .v41-svg-ico *,
+body.v45-gfx-lite .v41-hero-ecg-live,
+body.v45-gfx-lite .v41-bento-card,
+body.v45-gfx-lite .v43-live-tile,
+body.v45-gfx-lite .v43-tile-face,
+body.v45-gfx-lite #v41DockIndicator {
   animation: none !important;
   transition: none !important;
+}
+
+#v12ThemeMenu {
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.v12-tm-quality {
+  margin-top: 10px;
+  padding: 10px 0 2px;
+  border-top: 1px solid var(--border);
+}
+
+.v12-tm-quality label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.v12-tm-quality select {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--input-bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.v12-tm-quality small {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.5;
 }
 
 @media (prefers-reduced-motion: reduce) {

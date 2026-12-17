@@ -1,3 +1,5 @@
+require('dotenv').config();
+
 const http = require('http');
 const path = require('path');
 const crypto = require('crypto');
@@ -189,55 +191,37 @@ function isGemini4Model(modelName) {
   return /^gemini-4-/i.test(String(modelName || '').trim());
 }
 
-function isSameOriginBrowserRequest(req) {
-  const secFetchSite = String(req.headers['sec-fetch-site'] || '').trim().toLowerCase();
-  if (secFetchSite === 'same-origin') return true;
-  const origin = String(req.headers['origin'] || '').trim();
-  const hostHeader = String(req.headers['x-forwarded-host'] || req.headers['host'] || '').split(',')[0].trim().toLowerCase();
-  if (origin && hostHeader) {
-    try {
-      const originHost = new URL(origin).host.toLowerCase();
-      if (originHost === hostHeader) return true;
-    } catch (e) {}
-  }
-  return false;
+function isLoopbackAddress(address) {
+  return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(String(address || '').toLowerCase());
 }
 
-function isTrustedAppRequest(req) {
-  if (isSameOriginBrowserRequest(req)) return true;
-  const xrw = String(req.headers['x-requested-with'] || '').trim().toLowerCase();
-  if (xrw === 'io.github.mortezashakouri1376_afk.twa') return true;
+function isLocalDevelopmentRequest(req) {
+  if (process.env.NODE_ENV === 'production' || !isLoopbackAddress(req.socket?.remoteAddress)) return false;
+  const hostHeader = String(req.headers.host || '').trim();
+  const origin = String(req.headers.origin || '').trim();
+  if (!hostHeader || !origin) return false;
+  try {
+    const host = new URL('http://' + hostHeader).hostname.toLowerCase();
+    const originUrl = new URL(origin);
+    return ['localhost', '127.0.0.1', '::1'].includes(host)
+      && originUrl.host.toLowerCase() === hostHeader.toLowerCase()
+      && ['http:', 'https:'].includes(originUrl.protocol);
+  } catch (e) {
+    return false;
+  }
+}
 
-  const extraOrigins = String(process.env.ALLOWED_ORIGINS || '')
-    .split(/[\n,]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
-  const origin = String(req.headers['origin'] || '').trim();
-  const referer = String(req.headers['referer'] || '').trim();
-  if (origin === 'null' || origin.startsWith('file://') || origin.startsWith('capacitor://')) {
+async function checkApiAuthorization(req, tokenOverride) {
+  if (isLocalDevelopmentRequest(req)) return true;
+  const authHeader = String(tokenOverride || req.headers.authorization || '').trim();
+  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+  if (!token || !authMiddleware?.verifyFirebaseIdToken) return false;
+  try {
+    req.firebaseUser = await authMiddleware.verifyFirebaseIdToken(token);
     return true;
+  } catch (e) {
+    return false;
   }
-  for (const candidate of [origin, referer]) {
-    if (!candidate) continue;
-    try {
-      const u = new URL(candidate);
-      const h = u.hostname.toLowerCase();
-      if (TRUSTED_APP_HOSTS.includes(h) || h.endsWith('.run.app') || h.endsWith('.onrender.com')) return true;
-      if (extraOrigins.some(a => a === candidate.toLowerCase() || a === u.origin.toLowerCase() || a === h)) return true;
-    } catch (e) {}
-  }
-  return false;
-}
-
-function checkSecret(req) {
-  const secret = (process.env.APP_SECRET || '').trim();
-  if (!secret) return true;
-  const token = (req.headers['x-api-key'] || '').trim()
-    || (req.headers['authorization'] || '').replace(/^Bearer\s+/i, '').trim();
-  if (token && token === secret) return true;
-  if (String(process.env.STRICT_APP_SECRET || '').trim().toLowerCase() === 'true') {
-    return isSameOriginBrowserRequest(req);
-  }
-  if (isTrustedAppRequest(req)) return true;
-  return false;
 }
 
 function splitKeys(...rawVals) {
@@ -926,7 +910,7 @@ app.get('/', (req, res) => {
 
 app.post('/webhook/medical-search', async (req, res) => {
   try {
-    if (!checkSecret(req)) return res.status(401).json({ error: 'توکن دسترسی نامعتبر است.' });
+    if (!await checkApiAuthorization(req)) return res.status(401).json({ error: 'احراز هویت معتبر لازم است.' });
     const {
       query = '',
       specialtyId = 'cardio',
@@ -962,7 +946,7 @@ app.post('/webhook/medical-search', async (req, res) => {
 
 app.post('/api/medical/pubmed', async (req, res) => {
   try {
-    if (!checkSecret(req)) return res.status(401).json({ error: 'توکن دسترسی نامعتبر است.' });
+    if (!await checkApiAuthorization(req)) return res.status(401).json({ error: 'احراز هویت معتبر لازم است.' });
     const { query = '', specialtyId = 'cardio', clientNcbiKey = '', num = 6 } = req.body || {};
     const q = String(query || '').trim();
     if (!q) return res.status(400).json({ error: 'عبارت جستجوی PubMed خالی است.' });
@@ -978,7 +962,7 @@ app.post('/api/medical/pubmed', async (req, res) => {
 
 app.post(['/webhook/clinical-interpret', '/'], async (req, res) => {
   try {
-    if (!checkSecret(req)) return res.status(401).json({ error: 'توکن دسترسی نامعتبر است.' });
+    if (!await checkApiAuthorization(req)) return res.status(401).json({ error: 'احراز هویت معتبر لازم است.' });
 
     const {
       modalityLabel = '', prompt = '', text = '', context = '',
@@ -1062,7 +1046,7 @@ app.post(['/webhook/clinical-interpret', '/'], async (req, res) => {
 // V37-1: استخراج ساختاریافته JSON از عکس (آزمایش/ABG، اکو/رادیولوژی، مانیتور، اردر پزشک، مقایسه ۲ نوار قلب)
 app.post('/webhook/extract-fields', async (req, res) => {
   try {
-    if (!checkSecret(req)) return res.status(401).json({ error: 'توکن دسترسی نامعتبر است.' });
+    if (!await checkApiAuthorization(req)) return res.status(401).json({ error: 'احراز هویت معتبر لازم است.' });
     const {
       mode = 'lab_abg', images = [], text = '', context = '',
       specialtyId = 'cardio', specialtyContext = '',
@@ -1137,7 +1121,7 @@ app.post('/webhook/extract-fields', async (req, res) => {
 // V37-2: چت پیگیری روی همان مدرک تفسیرشده
 app.post('/webhook/followup-chat', async (req, res) => {
   try {
-    if (!checkSecret(req)) return res.status(401).json({ error: 'توکن دسترسی نامعتبر است.' });
+    if (!await checkApiAuthorization(req)) return res.status(401).json({ error: 'احراز هویت معتبر لازم است.' });
     const {
       originalResult = '', originalContext = '', history = [], question = '',
       specialtyId = 'cardio', specialtyContext = '',
@@ -1192,7 +1176,7 @@ app.post('/webhook/followup-chat', async (req, res) => {
 // V37-3: تبدیل ویس محاوره‌ای فارسی به گزارش رسمی پرونده + ستون دارو
 app.post('/webhook/voice-to-chart', async (req, res) => {
   try {
-    if (!checkSecret(req)) return res.status(401).json({ error: 'توکن دسترسی نامعتبر است.' });
+    if (!await checkApiAuthorization(req)) return res.status(401).json({ error: 'احراز هویت معتبر لازم است.' });
     const {
       transcript = '', stage = 'dur', context = '',
       specialtyId = 'cardio', specialtyContext = '',
@@ -1228,7 +1212,7 @@ ${transcript}`;
 // V44: شبیه‌ساز مصاحبه هوشمند ارزیاب اعتباربخشی (ویرایش ۵ وزارت بهداشت — منطبق بر ۱۳ بخش تخصصی)
 app.post('/api/accreditation/roleplay', async (req, res) => {
   try {
-    if (!checkSecret(req)) return res.status(401).json({ ok: false, error: 'توکن دسترسی نامعتبر است.' });
+    if (!await checkApiAuthorization(req)) return res.status(401).json({ ok: false, error: 'احراز هویت معتبر لازم است.' });
     const {
       action = 'start',
       level = 'national',
@@ -1369,7 +1353,7 @@ ${cleanAnswer}
 // V37-4: تولید کارت آموزش ترخیص، خلاصه مدیریتی شیفت، بررسی عمیق تداخل دارویی و SBAR
 app.post('/webhook/clinical-generate', async (req, res) => {
   try {
-    if (!checkSecret(req)) return res.status(401).json({ error: 'توکن دسترسی نامعتبر است.' });
+    if (!await checkApiAuthorization(req)) return res.status(401).json({ error: 'احراز هویت معتبر لازم است.' });
     const {
       task = '', data = {}, specialtyId = 'cardio', specialtyContext = '',
       model = '', clientGeminiKeys = [],
@@ -1437,7 +1421,7 @@ function buildChatPersonaInstruction(persona, specialtyId) {
 
 app.post('/api/gemini/chat', async (req, res) => {
   try {
-    if (!checkSecret(req)) return res.status(401).json({ error: 'توکن دسترسی نامعتبر است.' });
+    if (!await checkApiAuthorization(req)) return res.status(401).json({ error: 'احراز هویت معتبر لازم است.' });
     const {
       message = '',
       history = [],
@@ -1620,7 +1604,7 @@ function buildGroundingInstruction(scope, specialtyId) {
 
 app.post('/api/gemini/search-grounding', async (req, res) => {
   try {
-    if (!checkSecret(req)) return res.status(401).json({ error: 'توکن دسترسی نامعتبر است.' });
+    if (!await checkApiAuthorization(req)) return res.status(401).json({ error: 'احراز هویت معتبر لازم است.' });
     const {
       query = '',
       scope = 'global',
@@ -2074,23 +2058,6 @@ app.get('/api/clinical/audit-logs', requireFirebaseAuth, async (req, res) => {
 // V40-2: Real-Time Bidirectional Voice Conversation via Gemini Live API (gemini-4-live)
 const ALLOWED_LIVE_VOICES = new Set(['Zephyr', 'Kore', 'Puck', 'Charon', 'Fenrir']);
 
-function isAuthorizedLiveWs(req) {
-  const secret = (process.env.APP_SECRET || '').trim();
-  if (!secret) return true;
-  try {
-    const u = new URL(req.url, 'http://localhost');
-    const qToken = (u.searchParams.get('token') || '').trim();
-    if (qToken && qToken === secret) return true;
-  } catch (e) {}
-  const hdrToken = String(req.headers['x-api-key'] || '').trim()
-    || String(req.headers['authorization'] || '').replace(/^Bearer\s+/i, '').trim();
-  if (hdrToken && hdrToken === secret) return true;
-  if (String(process.env.STRICT_APP_SECRET || '').trim().toLowerCase() === 'true') {
-    return isSameOriginBrowserRequest(req);
-  }
-  return isTrustedAppRequest(req);
-}
-
 const LIVE_FREE_MODELS = [
   'gemini-4-live'
 ];
@@ -2099,15 +2066,17 @@ const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws/live', maxPayload: 2 * 1024 * 1024 });
 
 wss.on('connection', (clientWs, req) => {
-  if (!isAuthorizedLiveWs(req)) {
-    clientWs.send(JSON.stringify({ type: 'error', error: 'دسترسی غیرمجاز به نشست صوتی زنده.' }));
-    clientWs.close(1008, 'Unauthorized');
-    return;
-  }
-
   let liveSession = null;
   let sessionReady = false;
+  let startInProgress = false;
+  let authenticated = false;
   let closed = false;
+  const authTimer = setTimeout(() => {
+    if (!authenticated && clientWs.readyState === 1) {
+      clientWs.send(JSON.stringify({ type: 'error', error: 'برای شروع تماس صوتی احراز هویت لازم است.' }));
+      clientWs.close(1008, 'Unauthorized');
+    }
+  }, 10000);
 
   const safeSend = (obj) => {
     if (!closed && clientWs.readyState === 1) {
@@ -2129,9 +2098,23 @@ wss.on('connection', (clientWs, req) => {
     if (!msg || typeof msg !== 'object') return;
 
     if (msg.type === 'start') {
+      if (startInProgress || liveSession) {
+        safeSend({ type: 'error', error: 'نشست صوتی در حال اتصال یا از قبل فعال است.' });
+        return;
+      }
+      startInProgress = true;
+      if (!await checkApiAuthorization(req, msg.firebaseIdToken)) {
+        startInProgress = false;
+        safeSend({ type: 'error', error: 'احراز هویت معتبر لازم است؛ لطفاً وارد حساب شوید.' });
+        clientWs.close(1008, 'Unauthorized');
+        return;
+      }
+      authenticated = true;
+      clearTimeout(authTimer);
       cleanupSession();
       const keys = getGeminiKeys(Array.isArray(msg.clientGeminiKeys) ? msg.clientGeminiKeys : []);
       if (!keys.length) {
+        startInProgress = false;
         safeSend({ type: 'error', error: 'کلید Gemini API در سرور تنظیم نشده است.' });
         return;
       }
@@ -2211,6 +2194,7 @@ wss.on('connection', (clientWs, req) => {
             }
             liveSession = candidateSession;
             sessionReady = true;
+            startInProgress = false;
             safeSend({ type: 'ready', model: liveModel, voiceName });
             return;
           } catch (err) {
@@ -2219,6 +2203,7 @@ wss.on('connection', (clientWs, req) => {
           }
         }
       }
+      startInProgress = false;
       safeSend({ type: 'error', error: lastLiveErr || 'امکان برقراری تماس صوتی زنده با Gemini فراهم نشد.' });
       return;
     }
@@ -2256,14 +2241,17 @@ wss.on('connection', (clientWs, req) => {
   });
 
   clientWs.on('close', () => {
+    clearTimeout(authTimer);
     closed = true;
     cleanupSession();
   });
   clientWs.on('error', () => {
+    clearTimeout(authTimer);
     closed = true;
     cleanupSession();
   });
 });
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, '0.0.0.0', () => console.log('Cardiac AI Pro Server v42 (Three.js 3D Heart + Google Search Grounding + Bento) running on port ' + PORT));
+const HOST = process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
+server.listen(PORT, HOST, () => console.log('Cardiac AI Pro Server v42 (Three.js 3D Heart + Google Search Grounding + Bento) running on ' + HOST + ':' + PORT));

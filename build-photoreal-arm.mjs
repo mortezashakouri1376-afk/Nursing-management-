@@ -1,8 +1,12 @@
 /**
- * Dual-Model Clinical Forearm & Hand Sculptor (Zero Dependencies)
- * Generates:
+ * Dual-Model Clinical Forearm & Hand Sculptor
+ * By default generates:
  *   1. public/models/arm_posterior_dorsal.glb (Back of hand / Extensor surface up)
  *   2. public/models/arm_anterior_palmar.glb   (Palm / Antecubital fossa surface up)
+ * Use --posterior-only / --anterior-only to generate one surface.
+ * Use --phenotype <young|elderly|obese|pediatric> for a reusable body-habitus preset.
+ * Use --all-phenotypes to generate both surfaces for all presets plus a JSON manifest.
+ * Export meshes are topology-checked and simplified to at most 50,000 triangles.
  *
  * Fixed: Normal human proportional finger lengths, zero clubbing, tapered natural tips.
  * Added: Dense clinical vein networks on both anterior & posterior surfaces.
@@ -10,11 +14,27 @@
 
 import fs from 'fs';
 import path from 'path';
+import { TextDecoder } from 'node:util';
+import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
 
 const isUltra = process.argv.includes('--ultra');
-const VOXEL_SIZE = isUltra ? 0.0165 : 0.0225;
+const posteriorOnly = process.argv.includes('--posterior-only');
+const anteriorOnly = process.argv.includes('--anterior-only');
+const allPhenotypes = process.argv.includes('--all-phenotypes');
+const phenotypeArg = process.argv.indexOf('--phenotype');
+const requestedPhenotype = phenotypeArg >= 0 ? process.argv[phenotypeArg + 1] : null;
+if (posteriorOnly && anteriorOnly) {
+  throw new Error('--posterior-only and --anterior-only cannot be used together.');
+}
+if (allPhenotypes && requestedPhenotype) {
+  throw new Error('--all-phenotypes and --phenotype cannot be used together.');
+}
+if (phenotypeArg >= 0 && !requestedPhenotype) {
+  throw new Error('--phenotype requires one of: young, elderly, obese, pediatric.');
+}
+const VOXEL_SIZE = isUltra ? 0.0115 : 0.015;
+const MAX_EXPORT_TRIANGLES = 50000;
 
-console.log(`🦴 شروع مجسمه‌سازی دو مدل دست و ساعد (قدامی + خلفی) | حالت: ${isUltra ? 'Ultra HD' : 'High Quality'}...`);
 const tStart = Date.now();
 
 // Math & SDF utilities
@@ -143,10 +163,90 @@ const KNUCKLES = [
   [ 0.23, 0.03, 0.63, 0.062],
 ];
 
+const PHENOTYPE_PRESETS = Object.freeze({
+  young: Object.freeze({
+    id: 'young',
+    labelFa: 'جوان',
+    forearmLength: 1.0,
+    handLength: 1.0,
+    armWidth: 1.0,
+    handWidth: 1.0,
+    armDepth: 1.0,
+    handDepth: 1.0,
+    fingerThickness: 1.0,
+    subcutaneousDepth: 0.003,
+    veinRadiusScale: 1.0,
+    veinProminenceScale: 1.0,
+    voxelScale: 1.0,
+  }),
+  elderly: Object.freeze({
+    id: 'elderly',
+    labelFa: 'پیر',
+    forearmLength: 0.95,
+    handLength: 0.96,
+    armWidth: 0.92,
+    handWidth: 0.94,
+    armDepth: 0.86,
+    handDepth: 0.88,
+    fingerThickness: 0.91,
+    subcutaneousDepth: 0.0015,
+    veinRadiusScale: 0.94,
+    veinProminenceScale: 1.12,
+    voxelScale: 0.86,
+  }),
+  obese: Object.freeze({
+    id: 'obese',
+    labelFa: 'چاق',
+    forearmLength: 1.02,
+    handLength: 1.0,
+    armWidth: 1.18,
+    handWidth: 1.10,
+    armDepth: 1.30,
+    handDepth: 1.20,
+    fingerThickness: 1.08,
+    subcutaneousDepth: 0.024,
+    veinRadiusScale: 1.05,
+    veinProminenceScale: 0.30,
+    voxelScale: 1.08,
+  }),
+  pediatric: Object.freeze({
+    id: 'pediatric',
+    labelFa: 'کودک',
+    forearmLength: 0.72,
+    handLength: 0.70,
+    armWidth: 0.68,
+    handWidth: 0.74,
+    armDepth: 0.66,
+    handDepth: 0.70,
+    fingerThickness: 0.76,
+    subcutaneousDepth: 0.002,
+    veinRadiusScale: 0.68,
+    veinProminenceScale: 0.82,
+    voxelScale: 0.68,
+  }),
+});
+
+if (requestedPhenotype && !PHENOTYPE_PRESETS[requestedPhenotype]) {
+  throw new Error(
+    `Unknown phenotype "${requestedPhenotype}". Use: ${Object.keys(PHENOTYPE_PRESETS).join(', ')}.`
+  );
+}
+
+const phenotypeNames = allPhenotypes
+  ? Object.keys(PHENOTYPE_PRESETS)
+  : requestedPhenotype
+    ? [requestedPhenotype]
+    : [];
+console.log(
+  `🦴 شروع ساخت مدل ${phenotypeNames.length ? phenotypeNames.join('، ') : 'پایه'} | ` +
+  `سطح: ${posteriorOnly ? 'خلفی' : anteriorOnly ? 'قدامی' : 'هر دو'} | ` +
+  `حالت: ${isUltra ? 'Ultra HD' : 'High Quality'}...`
+);
+
 // ============================================================================
 // ANATOMICAL BASE SDF (COMMON ARM / HAND MESH)
 // ============================================================================
-function evalBaseArmSDF(x, y, z, isPalmarUp = false) {
+function evalCanonicalBaseArmSDF(x, y, z, isPalmarUp = false) {
   const ySign = isPalmarUp ? -1 : 1;
   const localY = y * ySign;
 
@@ -195,46 +295,84 @@ function evalBaseArmSDF(x, y, z, isPalmarUp = false) {
 
   // 3. Proportional Fingers (separated, natural lengths, no clubbing)
   let dFingers = 1e6;
+  const fingerWebBlend = mix(0.002, 0.024, 1 - smoothstep(0.68, 0.86, z));
   for (let f = 0; f < NATURAL_FINGERS.length; f++) {
     const pts = NATURAL_FINGERS[f].pts;
     let df = 1e6;
     for (let s = 0; s < pts.length - 1; s++) {
       const a = pts[s], b = pts[s + 1];
       const seg = sdTaperedCapsule(x, localY, z, a[0], a[1], a[2], b[0], b[1], b[2], a[3], b[3]);
-      df = s === 0 ? seg : smin(df, seg, 0.028);
+      const segmentBlend = isPalmarUp ? 0.028 : 0.032;
+      df = s === 0 ? seg : smin(df, seg, segmentBlend);
       if (s === 0 || s === 1) {
         const j = sdEllipsoid(x, localY, z, b[0], b[1] + 0.005, b[2], b[3] * 1.05, b[3] * 0.98, b[3] * 1.08);
-        df = smin(df, j, 0.022);
+        df = smin(df, j, isPalmarUp ? 0.022 : 0.026);
       }
     }
-    dFingers = Math.min(dFingers, df);
+    if (f === 0) dFingers = df;
+    else if (isPalmarUp) dFingers = Math.min(dFingers, df);
+    else dFingers = smin(dFingers, df, fingerWebBlend);
   }
 
-  const webK = z < 0.75 ? 0.042 : 0.012;
+  const webK = isPalmarUp
+    ? z < 0.75
+      ? 0.042
+      : 0.012
+    : mix(0.012, 0.028, 1 - smoothstep(0.58, 0.84, z));
   d = smin(d, dFingers, webK);
   d = smax(d, -(z + 2.45), 0.04);
 
   return d;
 }
 
+function phenotypeScalesAtZ(z, profile) {
+  const isHand = z >= 0;
+  const baseZ = z / (isHand ? profile.handLength : profile.forearmLength);
+  const isFinger = isHand && baseZ >= 0.58;
+  return {
+    x: (isHand ? profile.handWidth : profile.armWidth) * (isFinger ? profile.fingerThickness : 1),
+    y: (isHand ? profile.handDepth : profile.armDepth) * (isFinger ? profile.fingerThickness : 1),
+    z: isHand ? profile.handLength : profile.forearmLength,
+  };
+}
+
+function phenotypePointToWorld(point, profile) {
+  const [x, y, z] = point;
+  const scales = phenotypeScalesAtZ(z, profile);
+  return [x * scales.x, y * scales.y, z * scales.z];
+}
+
+function evalBaseArmSDF(x, y, z, isPalmarUp = false, profile = PHENOTYPE_PRESETS.young) {
+  const scales = phenotypeScalesAtZ(z, profile);
+  const canonicalDistance = evalCanonicalBaseArmSDF(x / scales.x, y / scales.y, z / scales.z, isPalmarUp);
+  return canonicalDistance * Math.min(scales.x, scales.y, scales.z);
+}
+
 // Helper to snap vein waypoints to skin surface
-function snapToSkinSurface(pt, isPalmarUp, offset = -0.003) {
+function snapToSkinSurface(pt, isPalmarUp, profile, offset = -profile.subcutaneousDepth) {
   let [x, y, z] = pt;
-  const e = 0.003;
+  const e = 0.003 * Math.min(
+    profile.forearmLength,
+    profile.handLength,
+    profile.armWidth,
+    profile.handWidth,
+    profile.armDepth,
+    profile.handDepth
+  );
   for (let i = 0; i < 7; i++) {
-    const d = evalBaseArmSDF(x, y, z, isPalmarUp);
-    const gx = evalBaseArmSDF(x + e, y, z, isPalmarUp) - evalBaseArmSDF(x - e, y, z, isPalmarUp);
-    const gy = evalBaseArmSDF(x, y + e, z, isPalmarUp) - evalBaseArmSDF(x, y - e, z, isPalmarUp);
-    const gz = evalBaseArmSDF(x, y, z + e, isPalmarUp) - evalBaseArmSDF(x, y, z - e, isPalmarUp);
+    const d = evalBaseArmSDF(x, y, z, isPalmarUp, profile);
+    const gx = evalBaseArmSDF(x + e, y, z, isPalmarUp, profile) - evalBaseArmSDF(x - e, y, z, isPalmarUp, profile);
+    const gy = evalBaseArmSDF(x, y + e, z, isPalmarUp, profile) - evalBaseArmSDF(x, y - e, z, isPalmarUp, profile);
+    const gz = evalBaseArmSDF(x, y, z + e, isPalmarUp, profile) - evalBaseArmSDF(x, y, z - e, isPalmarUp, profile);
     const len = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1;
     const nx = gx / len, ny = gy / len, nz = gz / len;
     x -= nx * d;
     y -= ny * d;
     z -= nz * d;
   }
-  const gx = evalBaseArmSDF(x + e, y, z, isPalmarUp) - evalBaseArmSDF(x - e, y, z, isPalmarUp);
-  const gy = evalBaseArmSDF(x, y + e, z, isPalmarUp) - evalBaseArmSDF(x, y - e, z, isPalmarUp);
-  const gz = evalBaseArmSDF(x, y, z + e, isPalmarUp) - evalBaseArmSDF(x, y, z - e, isPalmarUp);
+  const gx = evalBaseArmSDF(x + e, y, z, isPalmarUp, profile) - evalBaseArmSDF(x - e, y, z, isPalmarUp, profile);
+  const gy = evalBaseArmSDF(x, y + e, z, isPalmarUp, profile) - evalBaseArmSDF(x, y - e, z, isPalmarUp, profile);
+  const gz = evalBaseArmSDF(x, y, z + e, isPalmarUp, profile) - evalBaseArmSDF(x, y, z - e, isPalmarUp, profile);
   const len = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1;
   return [x + (gx / len) * offset, y + (gy / len) * offset, z + (gz / len) * offset];
 }
@@ -273,13 +411,13 @@ const ANTERIOR_VEIN_CONFIGS = [
   { id: 'palmar_digital_2', labelFa: 'شاخه وریدی کف دست - بین انگشتی ۲', radius: 0.009, pts: [[-0.05, 0.15,0.38], [-0.04, 0.11,0.56]] },
 ];
 
-function generateVeinSegmentData(snappedVeins) {
+function generateVeinSegmentData(snappedVeins, prominenceScale) {
   const segments = [];
   for (const v of snappedVeins) {
     for (let i = 0; i < v.points.length - 1; i++) {
       const a = v.points[i], b = v.points[i + 1];
       segments.push([
-        a[0], a[1], a[2], b[0], b[1], b[2], v.radius,
+        a[0], a[1], a[2], b[0], b[1], b[2], v.radius * prominenceScale,
         Math.min(a[0], b[0]) - 0.06, Math.max(a[0], b[0]) + 0.06,
         Math.min(a[1], b[1]) - 0.06, Math.max(a[1], b[1]) + 0.06,
         Math.min(a[2], b[2]) - 0.06, Math.max(a[2], b[2]) + 0.06,
@@ -292,8 +430,8 @@ function generateVeinSegmentData(snappedVeins) {
 // ============================================================================
 // FULL SCULPTED SDF (BASE + VEINS + MICRO TEXTURE)
 // ============================================================================
-function evalFullArmSDF(x, y, z, isPalmarUp, veinSegments) {
-  let d = evalBaseArmSDF(x, y, z, isPalmarUp);
+function evalFullArmSDF(x, y, z, isPalmarUp, veinSegments, profile) {
+  let d = evalBaseArmSDF(x, y, z, isPalmarUp, profile);
   if (Math.abs(d) > 0.08) return d;
 
   // Bulging superficial veins
@@ -333,238 +471,540 @@ function evalFullArmSDF(x, y, z, isPalmarUp, veinSegments) {
   return d;
 }
 
-function gradFullArm(x, y, z, isPalmarUp, veinSegments) {
-  const e = VOXEL_SIZE * 0.35;
-  const gx = evalFullArmSDF(x + e, y, z, isPalmarUp, veinSegments) - evalFullArmSDF(x - e, y, z, isPalmarUp, veinSegments);
-  const gy = evalFullArmSDF(x, y + e, z, isPalmarUp, veinSegments) - evalFullArmSDF(x, y - e, z, isPalmarUp, veinSegments);
-  const gz = evalFullArmSDF(x, y, z + e, isPalmarUp, veinSegments) - evalFullArmSDF(x, y, z - e, isPalmarUp, veinSegments);
+function gradFullArm(x, y, z, isPalmarUp, veinSegments, profile, voxelSize = VOXEL_SIZE) {
+  const e = voxelSize * 0.35;
+  const gx = evalFullArmSDF(x + e, y, z, isPalmarUp, veinSegments, profile) - evalFullArmSDF(x - e, y, z, isPalmarUp, veinSegments, profile);
+  const gy = evalFullArmSDF(x, y + e, z, isPalmarUp, veinSegments, profile) - evalFullArmSDF(x, y - e, z, isPalmarUp, veinSegments, profile);
+  const gz = evalFullArmSDF(x, y, z + e, isPalmarUp, veinSegments, profile) - evalFullArmSDF(x, y, z - e, isPalmarUp, veinSegments, profile);
   const len = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1;
   return [gx / len, gy / len, gz / len];
+}
+
+function cleanSurfaceMesh(positions, normals, colors, indices) {
+  const weldedPositions = [];
+  const weldedNormals = [];
+  const weldedColors = [];
+  const remap = new Uint32Array(positions.length / 3);
+  const vertexByPosition = new Map();
+
+  for (let i = 0; i < remap.length; i++) {
+    const offset = i * 3;
+    const x = Math.fround(positions[offset]);
+    const y = Math.fround(positions[offset + 1]);
+    const z = Math.fround(positions[offset + 2]);
+    const key = `${x},${y},${z}`;
+    let target = vertexByPosition.get(key);
+    if (target === undefined) {
+      target = weldedPositions.length / 3;
+      vertexByPosition.set(key, target);
+      weldedPositions.push(x, y, z);
+      weldedNormals.push(normals[offset], normals[offset + 1], normals[offset + 2]);
+      weldedColors.push(colors[offset], colors[offset + 1], colors[offset + 2]);
+    }
+    remap[i] = target;
+  }
+
+  const filteredIndices = [];
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = remap[indices[i]], b = remap[indices[i + 1]], c = remap[indices[i + 2]];
+    if (a === b || b === c || c === a) continue;
+    const a3 = a * 3, b3 = b * 3, c3 = c * 3;
+    const ux = weldedPositions[b3] - weldedPositions[a3];
+    const uy = weldedPositions[b3 + 1] - weldedPositions[a3 + 1];
+    const uz = weldedPositions[b3 + 2] - weldedPositions[a3 + 2];
+    const vx = weldedPositions[c3] - weldedPositions[a3];
+    const vy = weldedPositions[c3 + 1] - weldedPositions[a3 + 1];
+    const vz = weldedPositions[c3 + 2] - weldedPositions[a3 + 2];
+    const nx = uy * vz - uz * vy;
+    const ny = uz * vx - ux * vz;
+    const nz = ux * vy - uy * vx;
+    if (nx * nx + ny * ny + nz * nz === 0) continue;
+    filteredIndices.push(a, b, c);
+  }
+
+  return {
+    positions: weldedPositions,
+    normals: weldedNormals,
+    colors: weldedColors,
+    indices: filteredIndices,
+  };
+}
+
+function orientAndRecomputeNormals(mesh) {
+  const { positions, normals, indices } = mesh;
+  const accumulated = new Float64Array(positions.length);
+
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = indices[i], b = indices[i + 1], c = indices[i + 2];
+    const a3 = a * 3, b3 = b * 3, c3 = c * 3;
+    const ux = positions[b3] - positions[a3];
+    const uy = positions[b3 + 1] - positions[a3 + 1];
+    const uz = positions[b3 + 2] - positions[a3 + 2];
+    const vx = positions[c3] - positions[a3];
+    const vy = positions[c3 + 1] - positions[a3 + 1];
+    const vz = positions[c3 + 2] - positions[a3 + 2];
+    let nx = uy * vz - uz * vy;
+    let ny = uz * vx - ux * vz;
+    let nz = ux * vy - uy * vx;
+    const outwardX = normals[a3] + normals[b3] + normals[c3];
+    const outwardY = normals[a3 + 1] + normals[b3 + 1] + normals[c3 + 1];
+    const outwardZ = normals[a3 + 2] + normals[b3 + 2] + normals[c3 + 2];
+
+    if (nx * outwardX + ny * outwardY + nz * outwardZ < 0) {
+      indices[i + 1] = c;
+      indices[i + 2] = b;
+      nx = -nx;
+      ny = -ny;
+      nz = -nz;
+    }
+
+    for (const vertex of [a, b, c]) {
+      const offset = vertex * 3;
+      accumulated[offset] += nx;
+      accumulated[offset + 1] += ny;
+      accumulated[offset + 2] += nz;
+    }
+  }
+
+  for (let i = 0; i < normals.length; i += 3) {
+    const fallbackX = normals[i], fallbackY = normals[i + 1], fallbackZ = normals[i + 2];
+    let nx = accumulated[i], ny = accumulated[i + 1], nz = accumulated[i + 2];
+    let length = Math.sqrt(nx * nx + ny * ny + nz * nz);
+    if (length <= 1e-12) {
+      nx = fallbackX;
+      ny = fallbackY;
+      nz = fallbackZ;
+      length = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+    }
+    nx /= length;
+    ny /= length;
+    nz /= length;
+    if (nx * fallbackX + ny * fallbackY + nz * fallbackZ < 0) {
+      nx = -nx;
+      ny = -ny;
+      nz = -nz;
+    }
+    normals[i] = nx;
+    normals[i + 1] = ny;
+    normals[i + 2] = nz;
+  }
+
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = indices[i], b = indices[i + 1], c = indices[i + 2];
+    const a3 = a * 3, b3 = b * 3, c3 = c * 3;
+    const ux = positions[b3] - positions[a3];
+    const uy = positions[b3 + 1] - positions[a3 + 1];
+    const uz = positions[b3 + 2] - positions[a3 + 2];
+    const vx = positions[c3] - positions[a3];
+    const vy = positions[c3 + 1] - positions[a3 + 1];
+    const vz = positions[c3 + 2] - positions[a3 + 2];
+    const nx = uy * vz - uz * vy;
+    const ny = uz * vx - ux * vz;
+    const nz = ux * vy - uy * vx;
+    const outwardX = normals[a3] + normals[b3] + normals[c3];
+    const outwardY = normals[a3 + 1] + normals[b3 + 1] + normals[c3 + 1];
+    const outwardZ = normals[a3 + 2] + normals[b3 + 2] + normals[c3 + 2];
+    if (nx * outwardX + ny * outwardY + nz * outwardZ < 0) {
+      indices[i + 1] = c;
+      indices[i + 2] = b;
+    }
+  }
+}
+
+function auditMeshEdges(indices, positions) {
+  const edgeUse = new Map();
+  for (let i = 0; i < indices.length; i += 3) {
+    const triangle = [indices[i], indices[i + 1], indices[i + 2]];
+    for (let edge = 0; edge < 3; edge++) {
+      const a = triangle[edge], b = triangle[(edge + 1) % 3];
+      const key = a < b ? `${a},${b}` : `${b},${a}`;
+      edgeUse.set(key, (edgeUse.get(key) || 0) + 1);
+    }
+  }
+  let boundaryEdges = 0, nonManifoldEdges = 0;
+  const boundarySamples = [];
+  for (const [key, uses] of edgeUse) {
+    if (uses === 1) {
+      boundaryEdges++;
+      if (positions && boundarySamples.length < 8) {
+        const [a, b] = key.split(',').map(Number);
+        boundarySamples.push([
+          positions[a * 3], positions[a * 3 + 1], positions[a * 3 + 2],
+          positions[b * 3], positions[b * 3 + 1], positions[b * 3 + 2],
+        ]);
+      }
+    } else if (uses !== 2) nonManifoldEdges++;
+  }
+  return { boundaryEdges, nonManifoldEdges, boundarySamples };
+}
+
+async function simplifyExportMesh(mesh, maxTriangles) {
+  const triangleCount = mesh.indices.length / 3;
+  if (triangleCount <= maxTriangles) return mesh;
+
+  await MeshoptSimplifier.ready;
+  const positions = new Float32Array(mesh.positions);
+  const normals = new Float32Array(mesh.normals);
+  const colors = new Float32Array(mesh.colors);
+  const sourceIndices = new Uint32Array(mesh.indices);
+  const targetIndexCount = maxTriangles * 3;
+  let lockedVertices = null;
+  let simplifiedIndices;
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    [simplifiedIndices] = MeshoptSimplifier.simplifyWithAttributes(
+      sourceIndices,
+      positions,
+      3,
+      normals,
+      3,
+      [0.25, 0.25, 0.25],
+      lockedVertices,
+      targetIndexCount,
+      1
+    );
+    const audit = auditMeshEdges(simplifiedIndices, mesh.positions);
+    if (!audit.boundaryEdges && !audit.nonManifoldEdges) break;
+    if (attempt === 2) {
+      throw new Error(
+        `Mesh simplification could not preserve manifold topology after ${attempt + 1} passes.`
+      );
+    }
+
+    const affectedVertices = new Set();
+    const edgeFaces = new Map();
+    for (let i = 0; i < simplifiedIndices.length; i += 3) {
+      const face = [simplifiedIndices[i], simplifiedIndices[i + 1], simplifiedIndices[i + 2]];
+      for (let edge = 0; edge < 3; edge++) {
+        const a = face[edge], b = face[(edge + 1) % 3];
+        const key = a < b ? `${a},${b}` : `${b},${a}`;
+        const entry = edgeFaces.get(key) || { uses: 0, faces: [] };
+        entry.uses++;
+        entry.faces.push(face);
+        edgeFaces.set(key, entry);
+      }
+    }
+    for (const entry of edgeFaces.values()) {
+      if (entry.uses === 2) continue;
+      for (const face of entry.faces) {
+        face.forEach((vertex) => affectedVertices.add(vertex));
+      }
+    }
+
+    const oneRing = new Set(affectedVertices);
+    for (let i = 0; i < sourceIndices.length; i += 3) {
+      const face = [sourceIndices[i], sourceIndices[i + 1], sourceIndices[i + 2]];
+      if (face.some((vertex) => affectedVertices.has(vertex))) {
+        face.forEach((vertex) => oneRing.add(vertex));
+      }
+    }
+    lockedVertices = new Uint8Array(positions.length / 3);
+    oneRing.forEach((vertex) => {
+      lockedVertices[vertex] = 1;
+    });
+  }
+
+  const [remap, uniqueVertexCount] = MeshoptSimplifier.compactMesh(simplifiedIndices);
+  const compactPositions = new Float32Array(uniqueVertexCount * 3);
+  const compactNormals = new Float32Array(uniqueVertexCount * 3);
+  const compactColors = new Float32Array(uniqueVertexCount * 3);
+  for (let i = 0; i < remap.length; i++) {
+    const target = remap[i];
+    if (target === 0xffffffff) continue;
+    const from = i * 3;
+    const to = target * 3;
+    compactPositions.set(positions.subarray(from, from + 3), to);
+    compactNormals.set(normals.subarray(from, from + 3), to);
+    compactColors.set(colors.subarray(from, from + 3), to);
+  }
+  return {
+    positions: compactPositions,
+    normals: compactNormals,
+    colors: compactColors,
+    indices: simplifiedIndices,
+  };
+}
+
+function encodeGltfJson(gltf) {
+  const labels = gltf.nodes.flatMap((node) =>
+    (node.extras && Array.isArray(node.extras.veins) ? node.extras.veins : []).map((vein) => vein.labelFa)
+  );
+  const mojibake = /(?:\uFFFD|Ã.|Â.|â€|ï»¿|[ØÙ][\u0080-\u00FF])/;
+  for (const label of labels) {
+    if (typeof label !== 'string' || !/[\u0600-\u06FF]/.test(label) || mojibake.test(label)) {
+      throw new Error(`Invalid UTF-8 Persian vein label: ${String(label)}`);
+    }
+  }
+
+  const json = JSON.stringify(gltf);
+  const encoded = Buffer.from(json, 'utf8');
+  if (new TextDecoder('utf-8', { fatal: true }).decode(encoded) !== json) {
+    throw new Error('glTF JSON failed UTF-8 round-trip validation');
+  }
+  return encoded;
 }
 
 // ============================================================================
 // MESH GENERATOR & GLB EXPORTER
 // ============================================================================
-function buildModelFile(filename, isPalmarUp, veinConfigs) {
+async function buildModelFile(filename, isPalmarUp, veinConfigs, profile = PHENOTYPE_PRESETS.young) {
   console.log(`🔨 پردازش مدل: ${filename}...`);
+  const voxelSize = VOXEL_SIZE * profile.voxelScale;
 
   // Snap & densify vein waypoints
   const snappedVeins = veinConfigs.map((v) => {
-    const snapped = v.pts.map((p) => snapToSkinSurface(p, isPalmarUp, -0.003));
+    const mappedPoints = v.pts.map((point) => phenotypePointToWorld(point, profile));
+    const snapped = mappedPoints.map((point) => snapToSkinSurface(
+      point,
+      isPalmarUp,
+      profile
+    ));
     const dense = [];
     for (let i = 0; i < snapped.length - 1; i++) {
       const a = snapped[i], b = snapped[i + 1];
       dense.push(a);
       const mid = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5];
-      mid[0] += Math.sin(mid[2] * 8.0 + i) * 0.007;
-      dense.push(snapToSkinSurface(mid, isPalmarUp, -0.003));
+      const localScale = phenotypeScalesAtZ(mid[2], profile).x;
+      mid[0] += Math.sin(mid[2] * 8.0 + i) * 0.007 * localScale;
+      dense.push(snapToSkinSurface(mid, isPalmarUp, profile));
     }
     dense.push(snapped[snapped.length - 1]);
-    return { id: v.id, labelFa: v.labelFa, radius: v.radius, points: dense };
+    const radius = v.radius * profile.veinRadiusScale;
+    return {
+      id: v.id,
+      labelFa: v.labelFa,
+      radius,
+      points: dense,
+    };
   });
 
-  const veinSegments = generateVeinSegmentData(snappedVeins);
+  const veinSegments = generateVeinSegmentData(snappedVeins, profile.veinProminenceScale);
 
   // Voxel Grid Dimensions
-  const MIN_X = -0.70, MAX_X =  0.50;
-  const MIN_Y = -0.55, MAX_Y =  0.58;
-  const MIN_Z = -2.55, MAX_Z =  1.42;
+  const maxWidthScale = Math.max(
+    profile.armWidth,
+    profile.handWidth * profile.fingerThickness
+  );
+  const maxDepthScale = Math.max(
+    profile.armDepth,
+    profile.handDepth * profile.fingerThickness
+  );
+  const MIN_X = -0.70 * maxWidthScale, MAX_X = 0.50 * maxWidthScale;
+  const MIN_Y = -0.72 * maxDepthScale;
+  const MAX_Y = (isPalmarUp ? 0.58 : 0.75) * maxDepthScale;
+  const MIN_Z = -2.55 * profile.forearmLength;
+  const MAX_Z = (isPalmarUp ? 1.42 : 1.48) * profile.handLength;
 
-  const NX = Math.ceil((MAX_X - MIN_X) / VOXEL_SIZE);
-  const NY = Math.ceil((MAX_Y - MIN_Y) / VOXEL_SIZE);
-  const NZ = Math.ceil((MAX_Z - MIN_Z) / VOXEL_SIZE);
+  const NX = Math.ceil((MAX_X - MIN_X) / voxelSize);
+  const NY = Math.ceil((MAX_Y - MIN_Y) / voxelSize);
+  const NZ = Math.ceil((MAX_Z - MIN_Z) / voxelSize);
   const SX = NX + 1, SY = NY + 1, SZ = NZ + 1;
 
   const field = new Float32Array(SX * SY * SZ);
   const fIdx = (ix, iy, iz) => ix + SX * (iy + SY * iz);
 
   for (let iz = 0; iz < SZ; iz++) {
-    const z = MIN_Z + iz * VOXEL_SIZE;
+    const z = MIN_Z + iz * voxelSize;
     for (let iy = 0; iy < SY; iy++) {
-      const y = MIN_Y + iy * VOXEL_SIZE;
+      const y = MIN_Y + iy * voxelSize;
       const base = SX * (iy + SY * iz);
       for (let ix = 0; ix < SX; ix++) {
-        const x = MIN_X + ix * VOXEL_SIZE;
-        field[base + ix] = evalFullArmSDF(x, y, z, isPalmarUp, veinSegments);
+        const x = MIN_X + ix * voxelSize;
+        field[base + ix] = evalFullArmSDF(x, y, z, isPalmarUp, veinSegments, profile);
       }
     }
   }
-
-  const cellVert = new Int32Array(NX * NY * NZ).fill(-1);
-  const cIdx = (cx, cy, cz) => cx + NX * (cy + NY * cz);
 
   const positions = [];
   const normals = [];
   const colors = [];
+  const indices = [];
 
-  const cornersVal = new Float32Array(8);
-  const cornersPos = [
-    [0,0,0],[1,0,0],[0,1,0],[1,1,0],
-    [0,0,1],[1,0,1],[0,1,1],[1,1,1],
-  ];
+  {
+    const tetrahedra = [
+      [0, 1, 3, 7],
+      [0, 3, 2, 7],
+      [0, 2, 6, 7],
+      [0, 6, 4, 7],
+      [0, 4, 5, 7],
+      [0, 5, 1, 7],
+    ];
+    const edgeVertexCache = new Map();
+    const nodeVertexCache = new Map();
+    const zeroTolerance = voxelSize * 1e-5;
+    const cornerOffsets = [
+      [0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0],
+      [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1],
+    ];
+    const cornerIds = new Int32Array(8);
+    const cornerValues = new Float32Array(8);
 
-  // Surface Net extraction
-  for (let cz = 0; cz < NZ; cz++) {
-    for (let cy = 0; cy < NY; cy++) {
-      for (let cx = 0; cx < NX; cx++) {
-        let mask = 0;
-        for (let k = 0; k < 8; k++) {
-          const v = field[fIdx(cx + cornersPos[k][0], cy + cornersPos[k][1], cz + cornersPos[k][2])];
-          cornersVal[k] = v;
-          if (v < 0) mask |= (1 << k);
-        }
-        if (mask === 0 || mask === 255) continue;
+    function addMarchingVertex(px, py, pz) {
+      for (let it = 0; it < 2; it++) {
+        const d = evalFullArmSDF(px, py, pz, isPalmarUp, veinSegments, profile);
+        const [nx, ny, nz] = gradFullArm(px, py, pz, isPalmarUp, veinSegments, profile, voxelSize);
+        const step = clamp(d, -voxelSize * 0.45, voxelSize * 0.45);
+        px -= nx * step;
+        py -= ny * step;
+        pz -= nz * step;
+      }
 
-        let sx = 0, sy = 0, sz = 0, count = 0;
-        for (let e = 0; e < 12; e++) {
-          const a = CUBE_EDGES[e][0], b = CUBE_EDGES[e][1];
-          const va = cornersVal[a], vb = cornersVal[b];
-          if ((va < 0) !== (vb < 0)) {
-            const t = clamp(va / (va - vb), 0, 1);
-            sx += cornersPos[a][0] + (cornersPos[b][0] - cornersPos[a][0]) * t;
-            sy += cornersPos[a][1] + (cornersPos[b][1] - cornersPos[a][1]) * t;
-            sz += cornersPos[a][2] + (cornersPos[b][2] - cornersPos[a][2]) * t;
-            count++;
+      const [nx, ny, nz] = gradFullArm(px, py, pz, isPalmarUp, veinSegments, profile, voxelSize);
+      const ao1 = clamp(
+        evalFullArmSDF(px + nx * 0.022, py + ny * 0.022, pz + nz * 0.022, isPalmarUp, veinSegments, profile) / 0.022,
+        0,
+        1
+      );
+      const ao2 = clamp(
+        evalFullArmSDF(px + nx * 0.070, py + ny * 0.070, pz + nz * 0.070, isPalmarUp, veinSegments, profile) / 0.070,
+        0,
+        1
+      );
+      const ao = clamp(ao1 * 0.55 + ao2 * 0.45, 0.28, 1.0);
+      const skinVar = fbm3(px * 9.0 + 2.5, py * 8.5, pz * 7.0);
+      let r = 0.63 + skinVar * 0.040;
+      let g = 0.45 + skinVar * 0.028;
+      let b = 0.35 + skinVar * 0.022;
+      const warmTone = smoothstep(0.60, 1.25, pz) * 0.10;
+      r += warmTone * 0.22;
+      g -= warmTone * 0.03;
+      b -= warmTone * 0.04;
+
+      let minVeinD = 1e6;
+      for (let i = 0; i < veinSegments.length; i++) {
+        const s = veinSegments[i];
+        const dist = sdSegmentDist(px, py, pz, s[0], s[1], s[2], s[3], s[4], s[5]);
+        if (dist < minVeinD) minVeinD = dist;
+      }
+      const vTint = 1.0 - smoothstep(0.008, 0.032, minVeinD);
+      if (vTint > 0.01) {
+        r = mix(r, 0.32, vTint * 0.25);
+        g = mix(g, 0.42, vTint * 0.22);
+        b = mix(b, 0.45, vTint * 0.28);
+      }
+
+      if (pz > 0.65) {
+        for (const finger of NATURAL_FINGERS) {
+          const tip = finger.pts[3];
+          const nd = sdEllipsoid(
+            px, py, pz,
+            tip[0], tip[1] + 0.015, tip[2] - 0.02,
+            tip[3] * 0.65, tip[3] * 0.25, tip[3] * 0.75
+          );
+          if (nd < 0.010) {
+            const nm = 1.0 - smoothstep(-0.005, 0.010, nd);
+            r = mix(r, 0.72, nm * 0.62);
+            g = mix(g, 0.55, nm * 0.62);
+            b = mix(b, 0.48, nm * 0.62);
           }
         }
+      }
 
-        let px = MIN_X + (cx + sx / count) * VOXEL_SIZE;
-        let py = MIN_Y + (cy + sy / count) * VOXEL_SIZE;
-        let pz = MIN_Z + (cz + sz / count) * VOXEL_SIZE;
+      const index = positions.length / 3;
+      positions.push(px, py, pz);
+      normals.push(nx, ny, nz);
+      colors.push(clamp(r * ao, 0, 1), clamp(g * ao, 0, 1), clamp(b * ao, 0, 1));
+      return index;
+    }
 
-        // Newton projection
-        for (let it = 0; it < 2; it++) {
-          const d = evalFullArmSDF(px, py, pz, isPalmarUp, veinSegments);
-          const [nx, ny, nz] = gradFullArm(px, py, pz, isPalmarUp, veinSegments);
-          const step = clamp(d, -VOXEL_SIZE * 0.45, VOXEL_SIZE * 0.45);
-          px -= nx * step;
-          py -= ny * step;
-          pz -= nz * step;
-        }
+    function getEdgeVertex(cx, cy, cz, cornerA, cornerB) {
+      const offsetA = cornerOffsets[cornerA], offsetB = cornerOffsets[cornerB];
+      const ax = cx + offsetA[0], ay = cy + offsetA[1], az = cz + offsetA[2];
+      const bx = cx + offsetB[0], by = cy + offsetB[1], bz = cz + offsetB[2];
+      const idA = cornerIds[cornerA], idB = cornerIds[cornerB];
+      const valueA = cornerValues[cornerA], valueB = cornerValues[cornerB];
+      if (Math.abs(valueA) <= zeroTolerance) return getNodeVertex(ax, ay, az, idA);
+      if (Math.abs(valueB) <= zeroTolerance) return getNodeVertex(bx, by, bz, idB);
+      const key = idA < idB ? `${idA}:${idB}` : `${idB}:${idA}`;
+      const cached = edgeVertexCache.get(key);
+      if (cached !== undefined) return cached;
 
-        const [nx, ny, nz] = gradFullArm(px, py, pz, isPalmarUp, veinSegments);
+      const t = clamp(valueA / (valueA - valueB), 0, 1);
+      const px = MIN_X + (ax + (bx - ax) * t) * voxelSize;
+      const py = MIN_Y + (ay + (by - ay) * t) * voxelSize;
+      const pz = MIN_Z + (az + (bz - az) * t) * voxelSize;
+      const index = addMarchingVertex(px, py, pz);
+      edgeVertexCache.set(key, index);
+      return index;
+    }
 
-        // AO & Cavity
-        const ao1 = clamp(evalFullArmSDF(px + nx * 0.022, py + ny * 0.022, pz + nz * 0.022, isPalmarUp, veinSegments) / 0.022, 0, 1);
-        const ao2 = clamp(evalFullArmSDF(px + nx * 0.070, py + ny * 0.070, pz + nz * 0.070, isPalmarUp, veinSegments) / 0.070, 0, 1);
-        const ao = clamp(ao1 * 0.55 + ao2 * 0.45, 0.28, 1.0);
+    function getNodeVertex(ix, iy, iz, id) {
+      const cached = nodeVertexCache.get(id);
+      if (cached !== undefined) return cached;
+      const index = addMarchingVertex(
+        MIN_X + ix * voxelSize,
+        MIN_Y + iy * voxelSize,
+        MIN_Z + iz * voxelSize
+      );
+      nodeVertexCache.set(id, index);
+      return index;
+    }
 
-        // Natural Skin Color
-        const skinVar = fbm3(px * 9.0 + 2.5, py * 8.5, pz * 7.0);
-        let r = 0.63 + skinVar * 0.040;
-        let g = 0.45 + skinVar * 0.028;
-        let b = 0.35 + skinVar * 0.022;
+    for (let cz = 0; cz < NZ; cz++) {
+      for (let cy = 0; cy < NY; cy++) {
+        for (let cx = 0; cx < NX; cx++) {
+          let insideCount = 0;
+          for (let k = 0; k < cornerOffsets.length; k++) {
+            const offset = cornerOffsets[k];
+            const id = fIdx(cx + offset[0], cy + offset[1], cz + offset[2]);
+            cornerIds[k] = id;
+            cornerValues[k] = field[id];
+            if (cornerValues[k] < -zeroTolerance) insideCount++;
+          }
+          if (insideCount === 0 || insideCount === 8) continue;
 
-        const warmTone = smoothstep(0.60, 1.25, pz) * 0.10;
-        r += warmTone * 0.22;
-        g -= warmTone * 0.03;
-        b -= warmTone * 0.04;
-
-        // Subdermal Vein Tint
-        let minVeinD = 1e6;
-        for (let i = 0; i < veinSegments.length; i++) {
-          const s = veinSegments[i];
-          const dist = sdSegmentDist(px, py, pz, s[0], s[1], s[2], s[3], s[4], s[5]);
-          if (dist < minVeinD) minVeinD = dist;
-        }
-        const vTint = 1.0 - smoothstep(0.008, 0.032, minVeinD);
-        if (vTint > 0.01) {
-          r = mix(r, 0.32, vTint * 0.25);
-          g = mix(g, 0.42, vTint * 0.22);
-          b = mix(b, 0.45, vTint * 0.28);
-        }
-
-        // Proportional fingernails on dorsal side
-        if (!isPalmarUp && pz > 0.65) {
-          for (let f = 0; f < NATURAL_FINGERS.length; f++) {
-            const pts = NATURAL_FINGERS[f].pts;
-            const tip = pts[3];
-            const nd = sdEllipsoid(px, py, pz, tip[0], tip[1] + 0.015, tip[2] - 0.02, tip[3] * 0.65, tip[3] * 0.25, tip[3] * 0.75);
-            if (nd < 0.010) {
-              const nm = 1.0 - smoothstep(-0.005, 0.010, nd);
-              r = mix(r, 0.72, nm * 0.62);
-              g = mix(g, 0.55, nm * 0.62);
-              b = mix(b, 0.48, nm * 0.62);
+          for (const tetra of tetrahedra) {
+            const inside = [], outside = [];
+            for (const corner of tetra) {
+              (cornerValues[corner] < -zeroTolerance ? inside : outside).push(corner);
+            }
+            if (inside.length === 1) {
+              indices.push(
+                getEdgeVertex(cx, cy, cz, inside[0], outside[0]),
+                getEdgeVertex(cx, cy, cz, inside[0], outside[1]),
+                getEdgeVertex(cx, cy, cz, inside[0], outside[2])
+              );
+            } else if (inside.length === 3) {
+              indices.push(
+                getEdgeVertex(cx, cy, cz, outside[0], inside[0]),
+                getEdgeVertex(cx, cy, cz, outside[0], inside[1]),
+                getEdgeVertex(cx, cy, cz, outside[0], inside[2])
+              );
+            } else if (inside.length === 2) {
+              const p0 = getEdgeVertex(cx, cy, cz, inside[0], outside[0]);
+              const p1 = getEdgeVertex(cx, cy, cz, inside[0], outside[1]);
+              const p2 = getEdgeVertex(cx, cy, cz, inside[1], outside[0]);
+              const p3 = getEdgeVertex(cx, cy, cz, inside[1], outside[1]);
+              indices.push(p0, p1, p3, p0, p3, p2);
             }
           }
         }
-
-        const vIndex = positions.length / 3;
-        cellVert[cIdx(cx, cy, cz)] = vIndex;
-        positions.push(px, py, pz);
-        normals.push(nx, ny, nz);
-        colors.push(clamp(r * ao, 0, 1), clamp(g * ao, 0, 1), clamp(b * ao, 0, 1));
       }
     }
   }
 
-  // Quads emission
-  const indices = [];
-  function emitQuad(v0, v1, v2, v3, flip) {
-    if (v0 < 0 || v1 < 0 || v2 < 0 || v3 < 0) return;
-    if (!flip) {
-      indices.push(v0, v1, v2, v0, v2, v3);
-    } else {
-      indices.push(v0, v3, v2, v0, v2, v1);
-    }
-  }
-
-  for (let z = 1; z < NZ; z++) {
-    for (let y = 1; y < NY; y++) {
-      for (let x = 0; x < NX; x++) {
-        const a = field[fIdx(x, y, z)], b = field[fIdx(x + 1, y, z)];
-        if ((a < 0) !== (b < 0)) {
-          emitQuad(
-            cellVert[cIdx(x, y - 1, z - 1)],
-            cellVert[cIdx(x, y,     z - 1)],
-            cellVert[cIdx(x, y,     z    )],
-            cellVert[cIdx(x, y - 1, z    )],
-            a >= 0
-          );
-        }
-      }
-    }
-  }
-
-  for (let z = 1; z < NZ; z++) {
-    for (let y = 0; y < NY; y++) {
-      for (let x = 1; x < NX; x++) {
-        const a = field[fIdx(x, y, z)], b = field[fIdx(x, y + 1, z)];
-        if ((a < 0) !== (b < 0)) {
-          emitQuad(
-            cellVert[cIdx(x - 1, y, z - 1)],
-            cellVert[cIdx(x - 1, y, z    )],
-            cellVert[cIdx(x,     y, z    )],
-            cellVert[cIdx(x,     y, z - 1)],
-            a >= 0
-          );
-        }
-      }
-    }
-  }
-
-  for (let z = 0; z < NZ; z++) {
-    for (let y = 1; y < NY; y++) {
-      for (let x = 1; x < NX; x++) {
-        const a = field[fIdx(x, y, z)], b = field[fIdx(x, y, z + 1)];
-        if ((a < 0) !== (b < 0)) {
-          emitQuad(
-            cellVert[cIdx(x - 1, y - 1, z)],
-            cellVert[cIdx(x,     y - 1, z)],
-            cellVert[cIdx(x,     y,     z)],
-            cellVert[cIdx(x - 1, y,     z)],
-            a >= 0
-          );
-        }
-      }
-    }
+  // Weld coincident vertices, remove collapsed faces, and rebuild outward normals.
+  let mesh = cleanSurfaceMesh(positions, normals, colors, indices);
+  orientAndRecomputeNormals(mesh);
+  const sourceTriangleCount = mesh.indices.length / 3;
+  mesh = await simplifyExportMesh(mesh, MAX_EXPORT_TRIANGLES);
+  const meshAudit = auditMeshEdges(mesh.indices, mesh.positions);
+  console.log(
+    `🔎 بازبینی مش: یال باز ${meshAudit.boundaryEdges} | یال غیرمانیفولد ${meshAudit.nonManifoldEdges} | ` +
+      `مثلث‌ها ${sourceTriangleCount.toLocaleString()} → ${(mesh.indices.length / 3).toLocaleString()}` +
+      (meshAudit.boundarySamples.length
+        ? ` | نمونه مختصات: ${JSON.stringify(meshAudit.boundarySamples)}`
+        : '')
+  );
+  if (meshAudit.boundaryEdges || meshAudit.nonManifoldEdges) {
+    throw new Error(`${filename} topology audit failed; refusing to write an open or non-manifold GLB.`);
   }
 
   // GLB Export
-  const posArr = new Float32Array(positions);
-  const normArr = new Float32Array(normals);
-  const colArr = new Float32Array(colors);
-  const idxArr = new Uint32Array(indices);
+  const posArr = new Float32Array(mesh.positions);
+  const normArr = new Float32Array(mesh.normals);
+  const colArr = new Float32Array(mesh.colors);
+  const idxArr = new Uint32Array(mesh.indices);
 
   let minX = Infinity, minY = Infinity, minZ = Infinity;
   let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
@@ -587,7 +1027,10 @@ function buildModelFile(filename, isPalmarUp, veinConfigs) {
   const binChunk = binPad ? Buffer.concat([binRaw, Buffer.alloc(binPad)]) : binRaw;
 
   const gltf = {
-    asset: { version: '2.0', generator: 'Clinical-SDF-Sculptor-v2.1' },
+    asset: {
+      version: '2.0',
+      generator: isPalmarUp ? 'Clinical-SDF-Sculptor-v2.1' : 'Clinical-SDF-Sculptor-v2.2',
+    },
     scene: 0,
     scenes: [{ name: 'ClinicalArmScene', nodes: [0] }],
     nodes: [{
@@ -597,6 +1040,8 @@ function buildModelFile(filename, isPalmarUp, veinConfigs) {
         veins: snappedVeins,
         surfaceType: isPalmarUp ? 'anterior_palmar_antecubital' : 'posterior_dorsal',
         anatomyUnits: 'decimeters_approx',
+        phenotype: profile.id,
+        phenotypeLabelFa: profile.labelFa,
       },
     }],
     meshes: [{
@@ -632,7 +1077,7 @@ function buildModelFile(filename, isPalmarUp, veinConfigs) {
     ],
   };
 
-  let jsonBuf = Buffer.from(JSON.stringify(gltf), 'utf8');
+  let jsonBuf = encodeGltfJson(gltf);
   const jsonPad = (4 - (jsonBuf.length % 4)) % 4;
   if (jsonPad) jsonBuf = Buffer.concat([jsonBuf, Buffer.from(' '.repeat(jsonPad))]);
 
@@ -661,17 +1106,75 @@ function buildModelFile(filename, isPalmarUp, veinConfigs) {
   console.log(`📊 رئوس: ${(posArr.length / 3).toLocaleString()} | مثلث‌ها: ${(idxArr.length / 3).toLocaleString()} | حجم: ${(glb.length / 1024 / 1024).toFixed(2)} MB`);
 }
 
-const CUBE_EDGES = [
-  [0, 1], [2, 3], [4, 5], [6, 7],
-  [0, 2], [1, 3], [4, 6], [5, 7],
-  [0, 4], [1, 5], [2, 6], [3, 7],
-];
+function writePhenotypeManifest() {
+  const manifest = {
+    schemaVersion: 1,
+    coordinateUnits: 'decimeters_approx',
+    phenotypes: Object.values(PHENOTYPE_PRESETS).map((profile) => ({
+      id: profile.id,
+      labelFa: profile.labelFa,
+      anatomy: {
+        forearmLength: profile.forearmLength,
+        handLength: profile.handLength,
+        armWidth: profile.armWidth,
+        handWidth: profile.handWidth,
+        armDepth: profile.armDepth,
+        handDepth: profile.handDepth,
+        fingerThickness: profile.fingerThickness,
+        subcutaneousDepth: profile.subcutaneousDepth,
+      },
+      veins: {
+        radiusScale: profile.veinRadiusScale,
+        prominenceScale: profile.veinProminenceScale,
+      },
+      models: {
+        posteriorDorsal: `arm_${profile.id}_posterior_dorsal.glb`,
+        anteriorPalmar: `arm_${profile.id}_anterior_palmar.glb`,
+      },
+    })),
+  };
+  const manifestPath = path.resolve('public/models/phenotypes.json');
+  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  console.log(`📑 فهرست phenotypeها ذخیره شد: ${manifestPath}`);
+}
 
-// RUN DUAL EXPORTS
-buildModelFile('arm_posterior_dorsal.glb', false, DORSAL_VEIN_CONFIGS);
-buildModelFile('arm_anterior_palmar.glb', true, ANTERIOR_VEIN_CONFIGS);
+if (phenotypeNames.length) {
+  for (const phenotypeName of phenotypeNames) {
+    const profile = PHENOTYPE_PRESETS[phenotypeName];
+    if (!anteriorOnly) {
+      await buildModelFile(
+        `arm_${profile.id}_posterior_dorsal.glb`,
+        false,
+        DORSAL_VEIN_CONFIGS,
+        profile
+      );
+    }
+    if (!posteriorOnly) {
+      await buildModelFile(
+        `arm_${profile.id}_anterior_palmar.glb`,
+        true,
+        ANTERIOR_VEIN_CONFIGS,
+        profile
+      );
+    }
+  }
+  if (allPhenotypes && !anteriorOnly && !posteriorOnly) writePhenotypeManifest();
+} else {
+  if (!anteriorOnly) {
+    await buildModelFile('arm_posterior_dorsal.glb', false, DORSAL_VEIN_CONFIGS);
+  }
+  if (!posteriorOnly) {
+    await buildModelFile('arm_anterior_palmar.glb', true, ANTERIOR_VEIN_CONFIGS);
+  }
+}
 
 console.log(`\n🎉 عملیات با موفقیت به پایان رسید! زمان کل: ${((Date.now() - tStart) / 1000).toFixed(2)} ثانیه.`);
-console.log(`📍 هر دو فایل در پوشه public/models/ ساخته شدند:`);
-console.log(`👉 arm_posterior_dorsal.glb (پشت دست / رگ‌گیری متاکارپال و سفالیک)`);
-console.log(`👉 arm_anterior_palmar.glb (جلوی دست و آرنج / رگ‌گیری کوبیتال و آنته‌براکیال)`);
+console.log(
+  phenotypeNames.length
+    ? `📍 فایل‌های phenotype در پوشه public/models/ ساخته شدند.`
+    : posteriorOnly
+      ? `📍 فقط arm_posterior_dorsal.glb در پوشه public/models/ ساخته شد.`
+      : anteriorOnly
+        ? `📍 فقط arm_anterior_palmar.glb در پوشه public/models/ ساخته شد.`
+        : `📍 هر دو مدل پایه در پوشه public/models/ ساخته شدند.`
+);

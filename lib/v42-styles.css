@@ -673,6 +673,37 @@ body.v42-studio-open {
   pointer-events: none;
 }
 
+.v42-simulation-notice {
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  border-radius: 10px;
+  background: rgba(120, 53, 15, 0.82);
+  color: #fef3c7;
+  font: 700 12px/1.55 var(--v41-font, inherit);
+}
+
+.v42-simulation-notice--stage {
+  position: absolute;
+  top: 64px;
+  left: 14px;
+  right: 14px;
+  z-index: 12;
+  max-width: 620px;
+  pointer-events: none;
+}
+
+.v42-simulation-notice--panel {
+  flex: 0 0 auto;
+  margin: 8px 10px;
+}
+
+:root[data-v41-theme="pearl-light"] .v42-simulation-notice {
+  background: #fffbeb;
+  color: #78350f;
+  border-color: rgba(180, 83, 9, 0.5);
+}
+
 .v42-studio-title-pill,
 .v42-studio-back,
 .v42-studio-close {

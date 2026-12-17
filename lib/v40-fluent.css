@@ -279,7 +279,7 @@ button:hover > .v40-ico-spin-hover svg {
 }
 
 /* --------------------------------------------------------------------------
- * 3. Gemini AI Studio Hub (Multi-Turn Chatbot + Gemini 3.8 Live Voice)
+ * 3. Gemini AI Studio Hub (Multi-Turn Chatbot + Gemini Live Voice)
  * -------------------------------------------------------------------------- */
 .v40-seg-bar {
   display: grid;
@@ -674,6 +674,15 @@ body.v40-reduced-motion .v40-ico-float svg,
 body.v40-reduced-motion .v40-ico-spark svg,
 body.v40-reduced-motion .container.active,
 body.v40-reduced-motion .v40-msg {
+  animation: none !important;
+  transition: none !important;
+}
+
+body.v45-gfx-lite .v40-ecg-path,
+body.v45-gfx-lite .v40-ico-heart svg,
+body.v45-gfx-lite .v40-ico-float svg,
+body.v45-gfx-lite .v40-ico-spark svg,
+body.v45-gfx-lite .v40-live-stage.is-live .v40-live-ring {
   animation: none !important;
   transition: none !important;
 }

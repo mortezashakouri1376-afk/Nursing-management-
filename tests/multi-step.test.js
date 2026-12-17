@@ -127,6 +127,15 @@ describe('Multi-Step Clinical PWA, ZarinPal Billing, Cloud SQL & Grounding Verif
     );
   });
 
+  it('AI proxy rejects requests without Firebase identity or local same-origin context', async () => {
+    const res = await rawHttpRequest(`${baseUrl}/api/gemini/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'test' }),
+    });
+    assert.equal(res.status, 401);
+  });
+
   // =========================================================================
   // STEP 2: Public Asset Zero-404 & Service Worker Header Audit
   // =========================================================================

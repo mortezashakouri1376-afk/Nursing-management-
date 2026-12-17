@@ -847,7 +847,9 @@ body.v46-launcher-active #v41HdrBackBtn {
 }
 
 body.v41-motion-low .v46-rib-live,
-body.v41-motion-low .v46-rib-secondary {
+body.v41-motion-low .v46-rib-secondary,
+body.v45-gfx-lite .v46-rib-live,
+body.v45-gfx-lite .v46-rib-secondary {
   animation: none !important;
   stroke-dasharray: none !important;
 }

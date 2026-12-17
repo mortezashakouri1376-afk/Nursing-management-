@@ -2506,7 +2506,7 @@ html[data-v12-theme="pearl-light"] .int-severity-pill.crit { color: #b91c1c; }
 <link rel="stylesheet" href="./lib/v40-fluent.css?v=40">
 <link rel="stylesheet" href="./lib/v41-bento-redesign.css?v=46">
 <link rel="stylesheet" href="./lib/v42-styles.css?v=45">
-<link rel="stylesheet" href="./lib/v42-firebase-cloud.css?v=42.4">
+<link rel="stylesheet" href="./lib/v42-firebase-cloud.css?v=42.5">
 <link rel="stylesheet" href="./lib/v52-pro-billing.css?v=52.1">
 <link rel="stylesheet" href="./lib/v44-accreditation.css?v=44">
 <link rel="stylesheet" href="./lib/v45-styles.css?v=45">
@@ -17494,6 +17494,7 @@ html[data-v12-theme="pearl-light"] .int-proc-bridge-btn { color: #b45309; }
       <!-- #16: NEWS2 + Vitals SVG Trend Chart -->
       <div class="calc-tool-card" style="border-right:4px solid #38bdf8;">
         <div class="calc-tool-title" style="color:#38bdf8;"><span>📈 امتیاز NEWS2 و نمودار روند علائم حیاتی شیفت</span></div>
+        <div class="v37-alert warn" role="note" style="margin-bottom:8px;">برای محاسبه، دما و وضعیت هوشیاری را هم ثبت کنید. این ابزار فقط Scale 1 را محاسبه می‌کند؛ Scale 2 را پشتیبانی نمی‌کند و برای مراقبت واقعی اعتبارسنجی نشده است.</div>
         <div class="v37-grid-3">
           <div class="v37-lab-inp"><label>SBP</label><input type="number" id="v37_n2_sbp" placeholder="120"></div>
           <div class="v37-lab-inp"><label>HR</label><input type="number" id="v37_n2_hr" placeholder="80"></div>
@@ -17501,6 +17502,7 @@ html[data-v12-theme="pearl-light"] .int-proc-bridge-btn { color: #b45309; }
           <div class="v37-lab-inp"><label>SpO2%</label><input type="number" id="v37_n2_spo2" placeholder="97"></div>
           <div class="v37-lab-inp"><label>Temp</label><input type="number" step="0.1" id="v37_n2_temp" placeholder="36.8"></div>
           <div class="v37-lab-inp"><label>اکسیژن</label><select id="v37_n2_o2" style="padding:7px;font-size:12px;"><option value="0">هوای اتاق</option><option value="2">با O2 (+2)</option></select></div>
+          <div class="v37-lab-inp"><label>هوشیاری (AVPU)</label><select id="v37_n2_avpu"><option value="">انتخاب کنید</option><option value="A">هوشیار (A)</option><option value="C">گیجی جدید (C)</option><option value="V">پاسخ به صدا (V)</option><option value="P">پاسخ به درد (P)</option><option value="U">بدون پاسخ (U)</option></select></div>
         </div>
         <div class="v37-grid-2" style="margin-top:8px;">
           <button type="button" class="v37-btn main" onclick="V37.addNews2Point()">➕ محاسبه NEWS2 و ثبت در نمودار</button>
@@ -18250,29 +18252,43 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
 
     // #16: NEWS2 + SVG Trend Chart
     addNews2Point() {
-      const sbp = parseFloat(document.getElementById('v37_n2_sbp').value);
-      const hr = parseFloat(document.getElementById('v37_n2_hr').value);
-      const rr = parseFloat(document.getElementById('v37_n2_rr').value);
-      const spo2 = parseFloat(document.getElementById('v37_n2_spo2').value);
-      const temp = parseFloat(document.getElementById('v37_n2_temp').value);
-      const o2 = parseInt(document.getElementById('v37_n2_o2').value, 10) || 0;
-      if (isNaN(sbp) || isNaN(hr) || isNaN(rr) || isNaN(spo2)) return toast('حداقل SBP، HR، RR و SpO2 را وارد کنید');
-
-      let sc = o2;
-      sc += (rr <= 8 || rr >= 25) ? 3 : (rr >= 21 ? 2 : (rr <= 11 ? 1 : 0));
-      sc += (spo2 <= 91) ? 3 : (spo2 <= 93 ? 2 : (spo2 <= 95 ? 1 : 0));
-      sc += (sbp <= 90 || sbp >= 220) ? 3 : (sbp <= 100 ? 2 : (sbp <= 110 ? 1 : 0));
-      sc += (hr <= 40 || hr >= 131) ? 3 : (hr >= 111 ? 2 : (hr <= 50 || hr >= 91 ? 1 : 0));
-      if (!isNaN(temp)) sc += (temp <= 35.0) ? 3 : (temp >= 39.1 ? 2 : (temp <= 36.0 || temp >= 38.1 ? 1 : 0));
+      const core = window.CardiacCore;
+      const output = document.getElementById('v37_news2_out');
+      if (!core || typeof core.calculateNEWS2 !== 'function') {
+        toast('محاسبه‌گر NEWS2 بارگذاری نشده است.');
+        return;
+      }
+      const observations = {
+        sbp: document.getElementById('v37_n2_sbp').value,
+        hr: document.getElementById('v37_n2_hr').value,
+        rr: document.getElementById('v37_n2_rr').value,
+        spo2: document.getElementById('v37_n2_spo2').value,
+        temp: document.getElementById('v37_n2_temp').value,
+        o2: Number(document.getElementById('v37_n2_o2').value) === 2,
+        avpu: document.getElementById('v37_n2_avpu').value
+      };
+      const result = core.calculateNEWS2(observations);
+      if (!result.valid) {
+        output.innerHTML = `<div class="v37-alert warn"><b>${esc(result.labelFa)}</b> — ${esc(result.actionFa)}</div>`;
+        return;
+      }
+      const sc = result.score;
 
       const arr = lsGet(LS.VITALS, []);
-      arr.push({ t: nowHHMM(), sbp, hr, spo2, rr, news2: sc });
+      arr.push({
+        t: nowHHMM(),
+        sbp: Number(observations.sbp),
+        hr: Number(observations.hr),
+        spo2: Number(observations.spo2),
+        rr: Number(observations.rr),
+        temp: Number(observations.temp),
+        avpu: observations.avpu,
+        news2: sc
+      });
       lsSet(LS.VITALS, arr.slice(-12));
 
-      const cls = sc >= 7 ? 'crit' : (sc >= 5 ? 'warn' : 'ok');
-      const msg = sc >= 7 ? '🔴 ریسک بالا (≥7): ارزیابی فوری پزشک/تیم احیا و پایش مداوم'
-        : (sc >= 5 ? '🟠 ریسک متوسط (5–6): اطلاع فوری به پزشک و کنترل ساعتی' : '🟢 ریسک پایین (0–4): پایش روتین');
-      document.getElementById('v37_news2_out').innerHTML = `<div class="v37-alert ${cls}"><b>NEWS2 = ${sc}</b> — ${msg}</div>`;
+      const cls = result.level === 'crit' ? 'crit' : (result.level === 'watch' ? 'warn' : 'ok');
+      output.innerHTML = `<div class="v37-alert ${cls}"><b>NEWS2 = ${sc} — ${esc(result.labelFa)}</b><br>${esc(result.actionFa)}</div>`;
       this.renderNews2Chart();
     },
     renderNews2Chart() {
@@ -20205,7 +20221,7 @@ R (درخواست): لطفاً جهت بررسی و صدور دستور درما
 <script src="./lib/v45-3d-labs.js?v=46"></script>
 <script src="./lib/v46-workspaces.js?v=47"></script>
 <script src="./lib/v47-extended-workspaces.js?v=47"></script>
-<script src="./lib/v42-firebase-cloud.js?v=47"></script>
+<script src="./lib/v42-firebase-cloud.js?v=48"></script>
 <script src="./lib/v52-pro-billing.js?v=52.1"></script>
 <script src="./lib/v53-iv-cannulation-game.js?v=53.0"></script>
 </body>

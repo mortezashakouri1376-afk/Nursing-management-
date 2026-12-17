@@ -6,6 +6,14 @@ export interface AuthRequest extends Request {
   user?: DecodedIdToken;
 }
 
+export const verifyFirebaseIdToken = async (token: string): Promise<DecodedIdToken> => {
+  const decoded = await adminAuth.verifyIdToken(token);
+  if (decoded.email_verified !== true) {
+    throw new Error('A verified email address is required.');
+  }
+  return decoded;
+};
+
 export const requireAuth = async (
   req: AuthRequest,
   res: Response,
@@ -24,7 +32,7 @@ export const requireAuth = async (
   }
 
   try {
-    req.user = await adminAuth.verifyIdToken(token);
+    req.user = await verifyFirebaseIdToken(token);
     next();
     return;
   } catch (error) {
@@ -44,7 +52,7 @@ export const optionalAuth = async (
     const token = authHeader.slice('Bearer '.length).trim();
     if (token) {
       try {
-        req.user = await adminAuth.verifyIdToken(token);
+        req.user = await verifyFirebaseIdToken(token);
       } catch (_err) {
         // Invalid bearer token ignored for optional auth routes
       }

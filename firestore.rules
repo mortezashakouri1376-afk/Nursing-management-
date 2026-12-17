@@ -43,6 +43,13 @@ service cloud.firestore {
       return code is string && code.size() >= 6 && code.size() <= 12 && code.matches('^[A-Z0-9\\-]+$');
     }
 
+    function isJoinCodeForWard(joinCode, wardId) {
+      return isValidJoinCode(joinCode)
+        && exists(/databases/$(database)/documents/wardCodes/$(joinCode))
+        && get(/databases/$(database)/documents/wardCodes/$(joinCode)).data.joinCode == joinCode
+        && get(/databases/$(database)/documents/wardCodes/$(joinCode)).data.wardId == wardId;
+    }
+
     function isValidRedeemCodeId(code) {
       return code is string && code.size() >= 6 && code.size() <= 32 && code.matches('^[A-Z0-9\\-]+$');
     }
@@ -377,13 +384,14 @@ service cloud.firestore {
 
     function isValidWardMember(data, wardId, memberId) {
       return data.keys().hasAll(['uid', 'wardId', 'displayName', 'role', 'joinedAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'wardId', 'displayName', 'role', 'joinedAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'wardId', 'displayName', 'role', 'joinedAt', 'updatedAt', 'inviteCode'])
         && data.uid == memberId
         && isValidId(data.uid)
         && data.wardId == wardId
         && isValidId(data.wardId)
         && isStr(data.displayName, 1, 120)
         && data.role in ['owner', 'nurse']
+        && (!('inviteCode' in data) || (data.role == 'nurse' && isValidJoinCode(data.inviteCode)))
         && data.joinedAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -453,6 +461,82 @@ service cloud.firestore {
         && data.status in ['active', 'resolved']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isWardAssignee(wardId, data) {
+      return (data.assigneeUid == '' && data.assigneeName == '')
+        || (isValidId(data.assigneeUid)
+          && exists(/databases/$(database)/documents/wards/$(wardId)/members/$(data.assigneeUid))
+          && get(/databases/$(database)/documents/wards/$(wardId)/members/$(data.assigneeUid)).data.uid == data.assigneeUid
+          && get(/databases/$(database)/documents/wards/$(wardId)/members/$(data.assigneeUid)).data.displayName == data.assigneeName);
+    }
+
+    function isValidWardTask(data, wardId, taskId) {
+      return data.keys().hasAll([
+          'taskId', 'wardId', 'title', 'assigneeUid', 'assigneeName', 'dueAt',
+          'done', 'doneByUid', 'doneByName', 'doneAt',
+          'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'taskId', 'wardId', 'title', 'assigneeUid', 'assigneeName', 'dueAt',
+          'done', 'doneByUid', 'doneByName', 'doneAt',
+          'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.taskId == taskId
+        && data.wardId == wardId
+        && isValidId(data.taskId)
+        && isValidId(data.wardId)
+        && isStr(data.title, 1, 220)
+        && isStr(data.assigneeUid, 0, 128)
+        && (data.assigneeUid == '' || isValidId(data.assigneeUid))
+        && isStr(data.assigneeName, 0, 120)
+        && (data.dueAt == null || data.dueAt is timestamp)
+        && data.done is bool
+        && isStr(data.doneByUid, 0, 128)
+        && (data.doneByUid == '' || isValidId(data.doneByUid))
+        && isStr(data.doneByName, 0, 120)
+        && (data.doneAt == null || data.doneAt is timestamp)
+        && isValidId(data.createdByUid)
+        && isStr(data.createdByName, 1, 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWardHandover(data, wardId, handoverId) {
+      return data.keys().hasAll([
+          'handoverId', 'wardId', 'fromShift', 'toShift', 'summary',
+          'createdByUid', 'createdByName', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'handoverId', 'wardId', 'fromShift', 'toShift', 'summary',
+          'createdByUid', 'createdByName', 'createdAt'
+        ])
+        && data.handoverId == handoverId
+        && data.wardId == wardId
+        && isValidId(data.handoverId)
+        && isValidId(data.wardId)
+        && data.fromShift in ['صبح', 'عصر', 'شب']
+        && data.toShift in ['صبح', 'عصر', 'شب']
+        && data.fromShift != data.toShift
+        && isStr(data.summary, 1, 1200)
+        && data.createdByUid == request.auth.uid
+        && isValidId(data.createdByUid)
+        && isStr(data.createdByName, 1, 120)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWardHandoverAck(data, wardId, handoverId, memberId) {
+      return data.keys().hasAll(['handoverId', 'wardId', 'uid', 'displayName', 'createdAt'])
+        && data.keys().hasOnly(['handoverId', 'wardId', 'uid', 'displayName', 'createdAt'])
+        && data.handoverId == handoverId
+        && data.wardId == wardId
+        && data.uid == memberId
+        && data.uid == request.auth.uid
+        && isValidId(data.handoverId)
+        && isValidId(data.wardId)
+        && isValidId(data.uid)
+        && isStr(data.displayName, 1, 120)
+        && data.createdAt is timestamp;
     }
 
     function isValidBillingPublicConfig(data) {
@@ -981,7 +1065,8 @@ service cloud.firestore {
             (incoming().role == 'owner'
               && getAfter(/databases/$(database)/documents/wards/$(wardId)).data.ownerId == request.auth.uid)
             || (incoming().role == 'nurse'
-              && exists(/databases/$(database)/documents/wards/$(wardId)))
+              && exists(/databases/$(database)/documents/wards/$(wardId))
+              && isJoinCodeForWard(incoming().inviteCode, wardId))
           );
         allow update: if isVerifiedUser()
           && isValidId(wardId)
@@ -1037,6 +1122,82 @@ service cloud.firestore {
           && isValidId(messageId)
           && isWardMember(wardId)
           && (existing().authorUid == request.auth.uid || isWardOwner(wardId));
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isValidId(wardId) && isValidId(taskId) && isWardMember(wardId);
+        allow list: if isValidId(wardId) && isWardMember(wardId);
+        allow create: if isValidId(wardId)
+          && isValidId(taskId)
+          && isValidWardTask(incoming(), wardId, taskId)
+          && incoming().createdByUid == request.auth.uid
+            && incoming().createdByName == get(/databases/$(database)/documents/wards/$(wardId)/members/$(request.auth.uid)).data.displayName
+            && isWardAssignee(wardId, incoming())
+            && incoming().done == false
+            && incoming().doneByUid == ''
+            && incoming().doneByName == ''
+            && incoming().doneAt == null
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && isWardMember(wardId);
+        allow update: if isValidId(wardId)
+          && isValidId(taskId)
+          && isValidWardTask(incoming(), wardId, taskId)
+          && existing().taskId == incoming().taskId
+          && existing().wardId == incoming().wardId
+          && existing().title == incoming().title
+          && existing().assigneeUid == incoming().assigneeUid
+          && existing().assigneeName == incoming().assigneeName
+          && existing().dueAt == incoming().dueAt
+          && existing().createdByUid == incoming().createdByUid
+          && existing().createdByName == incoming().createdByName
+          && existing().createdAt == incoming().createdAt
+          && existing().done == false
+          && incoming().done == true
+          && incoming().doneByUid == request.auth.uid
+          && incoming().doneByName == get(/databases/$(database)/documents/wards/$(wardId)/members/$(request.auth.uid)).data.displayName
+          && incoming().doneAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'done', 'doneByUid', 'doneByName', 'doneAt', 'updatedAt'
+          ])
+          && isWardMember(wardId);
+        allow delete: if false;
+      }
+
+      match /handovers/{handoverId} {
+        allow get: if isValidId(wardId) && isValidId(handoverId) && isWardMember(wardId);
+        allow list: if isValidId(wardId) && isWardMember(wardId);
+        allow create: if isValidId(wardId)
+          && isValidId(handoverId)
+          && isValidWardHandover(incoming(), wardId, handoverId)
+          && incoming().createdByName == get(/databases/$(database)/documents/wards/$(wardId)/members/$(request.auth.uid)).data.displayName
+          && incoming().createdAt == request.time
+          && isWardMember(wardId);
+        allow update, delete: if false;
+
+        match /acks/{memberId} {
+          allow get: if isValidId(wardId)
+            && isValidId(handoverId)
+            && isValidId(memberId)
+            && isWardMember(wardId)
+            && exists(/databases/$(database)/documents/wards/$(wardId)/handovers/$(handoverId));
+          allow list: if isValidId(wardId)
+            && isValidId(handoverId)
+            && isWardMember(wardId)
+            && exists(/databases/$(database)/documents/wards/$(wardId)/handovers/$(handoverId));
+          allow create: if isValidId(wardId)
+            && isValidId(handoverId)
+            && isValidId(memberId)
+            && memberId == request.auth.uid
+            && isValidWardHandoverAck(incoming(), wardId, handoverId, memberId)
+            && incoming().displayName == get(/databases/$(database)/documents/wards/$(wardId)/members/$(request.auth.uid)).data.displayName
+            && incoming().createdAt == request.time
+            && exists(/databases/$(database)/documents/wards/$(wardId)/handovers/$(handoverId))
+            && get(/databases/$(database)/documents/wards/$(wardId)/handovers/$(handoverId)).data.createdByUid != request.auth.uid
+            && isWardMember(wardId);
+          allow update, delete: if false;
+        }
       }
 
       match /alerts/{alertId} {
