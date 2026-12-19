@@ -819,7 +819,7 @@ function getHealthPayload() {
       'parallel-ai-search', 'exa-neural-search', 'ncbi-pubmed-search',
       'firebase-cloud-sync', 'accreditation-simulator', 'code99-acls', 'smart-ccu-pump',
       'ccu-3d-twin-30beds', 'lung-3d-ventilator', 'multi-specialty-hub',
-      'specialty-3d-studios-12', 'specialty-aware-ai'
+      'specialty-3d-studios-12', 'specialty-aware-ai', 'shift-planner-ai', 'shift-planner-collab'
     ]
   };
 }
@@ -828,6 +828,7 @@ function getHealthPayload() {
 const PUBLIC_FILES = {
   '/index.html': { file: 'index.html', type: 'text/html; charset=utf-8', cache: 'no-cache' },
   '/hospital-error-reporter.html': { file: 'hospital-error-reporter.html', type: 'text/html; charset=utf-8', cache: 'no-cache' },
+  '/shift-planner.html': { file: 'shift-planner.html', type: 'text/html; charset=utf-8', cache: 'no-cache' },
   '/manifest.json': { file: 'manifest.json', type: 'application/manifest+json; charset=utf-8', cache: 'no-cache' },
   '/firebase-applet-config.json': { file: 'firebase-applet-config.json', type: 'application/json; charset=utf-8', cache: 'no-cache' },
   '/sw.js': { file: 'sw.js', type: 'application/javascript; charset=utf-8', cache: 'no-cache, max-age=0', swScope: '/' },
@@ -1418,6 +1419,566 @@ function buildChatPersonaInstruction(persona, specialtyId) {
   };
   return map[persona] || map.ccu_supervisor;
 }
+
+// Shift Planner AI Proxy: parses Persian ward configs & nurse requests via server-side Gemini Interactions API
+function clampNum(v, min, max, fallback) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function sanitizeShiftWardResult(parsed, fallbackCfg) {
+  const fb = fallbackCfg && typeof fallbackCfg === 'object' ? fallbackCfg : {};
+  const fbShifts = fb.shifts && typeof fb.shifts === 'object' ? fb.shifts : {};
+  const fbRules = fb.rules && typeof fb.rules === 'object' ? fb.rules : {};
+  const srcShifts = parsed && parsed.shifts && typeof parsed.shifts === 'object' ? parsed.shifts : {};
+  const srcRules = parsed && parsed.rules && typeof parsed.rules === 'object' ? parsed.rules : {};
+
+  const defaults = {
+    M: { enabled: true, normalCount: 4, holidayCount: 3, hours: 6.5, weight: 1.0 },
+    E: { enabled: true, normalCount: 3, holidayCount: 2, hours: 6.5, weight: 1.1 },
+    N: { enabled: true, normalCount: 2, holidayCount: 2, hours: 12.0, weight: 1.6 },
+    L: { enabled: false, normalCount: 0, holidayCount: 0, hours: 13.0, weight: 1.8 }
+  };
+
+  const shifts = {};
+  ['M', 'E', 'N', 'L'].forEach(code => {
+    const def = { ...defaults[code], ...(fbShifts[code] || {}) };
+    const s = srcShifts[code] && typeof srcShifts[code] === 'object' ? srcShifts[code] : {};
+    shifts[code] = {
+      enabled: typeof s.enabled === 'boolean' ? s.enabled : Boolean(def.enabled),
+      normalCount: Math.round(clampNum(s.normalCount, 0, 30, def.normalCount)),
+      holidayCount: Math.round(clampNum(s.holidayCount, 0, 30, def.holidayCount)),
+      hours: Math.round(clampNum(s.hours, 1, 24, def.hours) * 2) / 2,
+      weight: Math.round(clampNum(s.weight, 0.5, 5, def.weight) * 10) / 10
+    };
+  });
+
+  const restRaw = String(srcRules.restAfterNight || fbRules.restAfterNight || 'no_day_after');
+  const rules = {
+    restAfterNight: restRaw === 'strict_off' ? 'strict_off' : 'no_day_after',
+    maxConsecNights: Math.round(clampNum(srcRules.maxConsecNights, 1, 4, fbRules.maxConsecNights || 2)),
+    maxConsecWork: Math.round(clampNum(srcRules.maxConsecWork, 3, 10, fbRules.maxConsecWork || 5)),
+    minSenior: Math.round(clampNum(srcRules.minSenior, 0, 8, fbRules.minSenior ?? 1)),
+    maxNovice: Math.round(clampNum(srcRules.maxNovice, 0, 8, fbRules.maxNovice ?? 1)),
+    allowOpenSlot: typeof srcRules.allowOpenSlot === 'boolean' ? srcRules.allowOpenSlot : Boolean(fbRules.allowOpenSlot !== false)
+  };
+
+  const wardName = String(parsed?.wardName || fb.wardName || 'بخش پرستاری').trim().slice(0, 80);
+  const summaryFa = String(
+    parsed?.summaryFa ||
+    `${wardName}: عادی (${shifts.M.normalCount}ص / ${shifts.E.normalCount}ع / ${shifts.N.normalCount}ش) • تعطیل (${shifts.M.holidayCount}/${shifts.E.holidayCount}/${shifts.N.holidayCount}) • حداقل ${rules.minSenior} سنیور`
+  ).trim().slice(0, 260);
+
+  return { wardName, shifts, rules, summaryFa };
+}
+
+function sanitizeShiftConstraintsResult(parsed, startDay, endDay) {
+  const allowedCats = new Set(['STANDARD', 'SPECIAL']);
+  const allowedTypes = new Set([
+    'OFF_DAY', 'LOCK_SHIFT', 'AVOID_DOW', 'AVOID_SHIFT_ON_DOW',
+    'MIN_GAP_NIGHTS', 'MIN_GAP_SHIFTS', 'ALTERNATING_FRIDAYS', 'MAX_NIGHTS_MONTH'
+  ]);
+  const allowedPrios = new Set(['MANDATORY', 'PREFERRED', 'SUGGESTED']);
+  const allowedShifts = new Set(['M', 'E', 'N', 'L']);
+  const rawList = Array.isArray(parsed?.constraints) ? parsed.constraints : [];
+
+  const constraints = rawList.slice(0, 25).map(item => {
+    if (!item || typeof item !== 'object') return null;
+    const type = allowedTypes.has(item.type) ? item.type : null;
+    if (!type) return null;
+    const category = allowedCats.has(item.category)
+      ? item.category
+      : (type === 'OFF_DAY' || type === 'LOCK_SHIFT' ? 'STANDARD' : 'SPECIAL');
+    const priority = allowedPrios.has(item.priority) ? item.priority : 'PREFERRED';
+    const days = Array.isArray(item.days)
+      ? [...new Set(item.days.map(Number).filter(n => Number.isInteger(n) && n >= startDay && n <= endDay))]
+      : [];
+    const daysOfWeek = Array.isArray(item.daysOfWeek)
+      ? [...new Set(item.daysOfWeek.map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))]
+      : [];
+    const shifts = Array.isArray(item.shifts)
+      ? [...new Set(item.shifts.map(s => String(s).toUpperCase()).filter(s => allowedShifts.has(s)))]
+      : [];
+    const value = item.value === null || item.value === undefined
+      ? null
+      : Math.round(clampNum(item.value, 0, 31, 1));
+    const labelFa = String(item.labelFa || 'قید استخراج‌شده').trim().slice(0, 140);
+    return { category, type, priority, days, daysOfWeek, shifts, value, labelFa };
+  }).filter(Boolean);
+
+  return { constraints };
+}
+
+app.post('/api/shift/parse-ai', async (req, res) => {
+  try {
+    if (!await checkApiAuthorization(req)) {
+      return res.status(401).json({ ok: false, fallback: true, error: 'احراز هویت معتبر لازم است.' });
+    }
+    const mode = String(req.body?.mode || '').trim();
+    const text = String(req.body?.text || '').trim();
+    const context = (req.body?.context && typeof req.body.context === 'object') ? req.body.context : {};
+
+    if (mode !== 'ward' && mode !== 'request') {
+      return res.status(400).json({ ok: false, error: 'نوع درخواست تحلیل نامعتبر است.' });
+    }
+    if (!text || text.length > 2500) {
+      return res.status(400).json({ ok: false, error: 'متن فارسی باید بین ۱ تا ۲۵۰۰ کاراکتر باشد.' });
+    }
+
+    const geminiKeys = getGeminiKeys();
+    if (!geminiKeys.length) {
+      return res.json({ ok: false, fallback: true, error: 'تحلیل سرور در دسترس نیست؛ موتور آفلاین استفاده شد.' });
+    }
+
+    const startDay = Math.round(clampNum(context.startDay, 1, 31, 1));
+    const endDay = Math.round(clampNum(context.endDay, startDay, 31, 30));
+    const jYear = Math.round(clampNum(context.jYear, 1390, 1450, 1405));
+    const monthName = String(context.monthName || '').trim().slice(0, 24);
+    const currentConfig = context.currentConfig && typeof context.currentConfig === 'object' ? context.currentConfig : {};
+
+    const wardSchema = {
+      type: 'object',
+      properties: {
+        wardName: { type: 'string' },
+        shifts: {
+          type: 'object',
+          properties: {
+            M: { type: 'object', properties: { enabled: { type: 'boolean' }, normalCount: { type: 'integer' }, holidayCount: { type: 'integer' }, hours: { type: 'number' }, weight: { type: 'number' } }, required: ['enabled', 'normalCount', 'holidayCount', 'hours', 'weight'] },
+            E: { type: 'object', properties: { enabled: { type: 'boolean' }, normalCount: { type: 'integer' }, holidayCount: { type: 'integer' }, hours: { type: 'number' }, weight: { type: 'number' } }, required: ['enabled', 'normalCount', 'holidayCount', 'hours', 'weight'] },
+            N: { type: 'object', properties: { enabled: { type: 'boolean' }, normalCount: { type: 'integer' }, holidayCount: { type: 'integer' }, hours: { type: 'number' }, weight: { type: 'number' } }, required: ['enabled', 'normalCount', 'holidayCount', 'hours', 'weight'] },
+            L: { type: 'object', properties: { enabled: { type: 'boolean' }, normalCount: { type: 'integer' }, holidayCount: { type: 'integer' }, hours: { type: 'number' }, weight: { type: 'number' } }, required: ['enabled', 'normalCount', 'holidayCount', 'hours', 'weight'] }
+          },
+          required: ['M', 'E', 'N', 'L']
+        },
+        rules: {
+          type: 'object',
+          properties: {
+            restAfterNight: { type: 'string', enum: ['no_day_after', 'strict_off'] },
+            maxConsecNights: { type: 'integer' },
+            maxConsecWork: { type: 'integer' },
+            minSenior: { type: 'integer' },
+            maxNovice: { type: 'integer' },
+            allowOpenSlot: { type: 'boolean' }
+          },
+          required: ['restAfterNight', 'maxConsecNights', 'maxConsecWork', 'minSenior', 'maxNovice', 'allowOpenSlot']
+        },
+        summaryFa: { type: 'string' }
+      },
+      required: ['wardName', 'shifts', 'rules', 'summaryFa']
+    };
+
+    const requestSchema = {
+      type: 'object',
+      properties: {
+        constraints: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              category: { type: 'string', enum: ['STANDARD', 'SPECIAL'] },
+              type: {
+                type: 'string',
+                enum: ['OFF_DAY', 'LOCK_SHIFT', 'AVOID_DOW', 'AVOID_SHIFT_ON_DOW', 'MIN_GAP_NIGHTS', 'MIN_GAP_SHIFTS', 'ALTERNATING_FRIDAYS', 'MAX_NIGHTS_MONTH']
+              },
+              priority: { type: 'string', enum: ['MANDATORY', 'PREFERRED', 'SUGGESTED'] },
+              days: { type: 'array', items: { type: 'integer' } },
+              daysOfWeek: { type: 'array', items: { type: 'integer' } },
+              shifts: { type: 'array', items: { type: 'string', enum: ['M', 'E', 'N', 'L'] } },
+              value: { type: ['integer', 'null'] },
+              labelFa: { type: 'string' }
+            },
+            required: ['category', 'type', 'priority', 'days', 'daysOfWeek', 'shifts', 'value', 'labelFa']
+          }
+        }
+      },
+      required: ['constraints']
+    };
+
+    const systemInstruction = mode === 'ward'
+      ? `تو یک مهندس برنامه‌ریزی شیفت پرستاری بیمارستان‌های ایران هستی. متن فارسی سرپرستار درباره ساختار بخش را به JSON دقیق تبدیل کن.
+قواعد تبدیل:
+- اگر گفته شد «فردای شب آف کامل» یا «استراحت کامل بعد شب»، restAfterNight برابر "strict_off" و در غیر این صورت "no_day_after" باشد.
+- اگر تعداد روز تعطیل/جمعه ذکر نشده بود، برابر روز عادی باشد.
+- اگر درباره لانگ (L) صحبت شد و فعال بود enabled=true و در غیر این صورت مقادیر فعلی را حفظ کن.
+- مقادیر فعلی برای تکمیل بخش‌های ذکرنشده: ${JSON.stringify(currentConfig).slice(0, 1200)}`
+      : `تو یک تحلیل‌گر هوشمند درخواست‌های شیفت پرستاران ایران هستی. جمله فارسی محاوره‌ای پرستار را به لیستی از قیدها و شروط ویژه در قالب JSON تبدیل کن.
+تقویم دوره فعلی: ماه ${monthName} سال ${jYear} (روزهای ${startDay} تا ${endDay}).
+نگاشت daysOfWeek: 0=شنبه، 1=یکشنبه، 2=دوشنبه، 3=سه‌شنبه، 4=چهارشنبه، 5=پنج‌شنبه، 6=جمعه.
+روزهای زوج=[0,2,4]، روزهای فرد=[1,3,5].
+قواعد تفکیک:
+- تاریخ مشخص آف: category="STANDARD", type="OFF_DAY", days=[...]
+- الزام به شیفت مشخص در روز مشخص: category="STANDARD", type="LOCK_SHIFT", days=[...], shifts=["M"|"E"|"N"|"L"]
+- تکرار هفتگی آف: category="SPECIAL", type="AVOID_DOW", daysOfWeek=[...]
+- پرهیز از شیفت خاص در روزهای هفته: category="SPECIAL", type="AVOID_SHIFT_ON_DOW", daysOfWeek=[...], shifts=[...]
+- فاصله بین شب‌ها یا کشیک‌ها: category="SPECIAL", type="MIN_GAP_NIGHTS" یا "MIN_GAP_SHIFTS", value=عدد
+- جمعه‌های یک هفته در میان: category="SPECIAL", type="ALTERNATING_FRIDAYS", daysOfWeek=[6], value=1
+- سقف شب در ماه: category="SPECIAL", type="MAX_NIGHTS_MONTH", shifts=["N"], value=عدد
+- عروسی/امتحان/سفر/حتما/الزامی = MANDATORY؛ ترجیحا/کلاس = PREFERRED؛ اگر شد/پیشنهادی = SUGGESTED.`;
+
+    const modelCandidates = ['gemini-helium', 'gemini-3.5-flash-lite'];
+    let lastErr = '';
+
+    for (const apiKey of geminiKeys) {
+      const ai = new GoogleGenAI({ apiKey, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } });
+      for (const model of modelCandidates) {
+        if (isModelRecentlyFailed(`shift:${model}`)) continue;
+        try {
+          const interaction = await ai.interactions.create({
+            model,
+            store: false,
+            system_instruction: systemInstruction,
+            input: text,
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: mode === 'ward' ? wardSchema : requestSchema
+            }
+          });
+          const outText = interaction?.outputs?.[interaction.outputs.length - 1]?.text
+            || interaction?.output_text
+            || '';
+          if (!outText) {
+            lastErr = 'پاسخ خالی از سرویس هوش مصنوعی';
+            continue;
+          }
+          const parsed = JSON.parse(String(outText).replace(/```json|```/gi, '').trim());
+          const data = mode === 'ward'
+            ? sanitizeShiftWardResult(parsed, currentConfig)
+            : sanitizeShiftConstraintsResult(parsed, startDay, endDay);
+          return res.json({ ok: true, mode, model, via: `ai-server`, data });
+        } catch (err) {
+          lastErr = String(err?.message || err).slice(0, 140);
+          markModelFailed(`shift:${model}`);
+          if (/401|403|API_KEY_INVALID/i.test(lastErr)) break;
+        }
+      }
+    }
+
+    return res.json({ ok: false, fallback: true, error: lastErr || 'تحلیل سرور در دسترس نیست؛ موتور آفلاین فعال شد.' });
+  } catch (err) {
+    return res.json({ ok: false, fallback: true, error: 'خطا در پردازش سرور؛ موتور آفلاین فعال شد.' });
+  }
+});
+
+// =========================================================================
+// Shift Planner Phase 3: Secure Internal Room Sync (replaces external worker)
+// =========================================================================
+const SHIFT_ROOM_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const SHIFT_MAX_ROOMS = 500;
+const shiftSyncRooms = new Map();
+const shiftRateMap = new Map();
+
+function isValidShiftRoomCode(code) {
+  return /^WRD-[A-HJ-NP-Z2-9]{6}$/.test(String(code || '').trim());
+}
+
+function hashShiftToken(tok) {
+  return crypto.createHash('sha256').update(String(tok || '')).digest('hex');
+}
+
+function tokensEqualSafe(aHex, bHex) {
+  if (!aHex || !bHex || aHex.length !== bHex.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(aHex, 'hex'), Buffer.from(bHex, 'hex'));
+  } catch {
+    return false;
+  }
+}
+
+function checkShiftRateLimit(req, bucket, limit = 60, windowMs = 60000) {
+  const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'local').split(',')[0].trim();
+  const key = `${bucket}:${ip}`;
+  const now = Date.now();
+  const rec = shiftRateMap.get(key);
+  if (!rec || now > rec.resetAt) {
+    if (shiftRateMap.size > 2000) shiftRateMap.clear();
+    shiftRateMap.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  rec.count += 1;
+  return rec.count <= limit;
+}
+
+function pruneShiftRooms() {
+  const now = Date.now();
+  for (const [k, v] of shiftSyncRooms.entries()) {
+    if (!v || now - v.updatedAt > SHIFT_ROOM_TTL_MS) shiftSyncRooms.delete(k);
+  }
+  while (shiftSyncRooms.size > SHIFT_MAX_ROOMS) {
+    const oldestKey = shiftSyncRooms.keys().next().value;
+    if (!oldestKey) break;
+    shiftSyncRooms.delete(oldestKey);
+  }
+}
+
+function sanitizeShiftCode(sc) {
+  const s = String(sc || '').toUpperCase();
+  return ['M', 'E', 'N', 'L', 'OFF'].includes(s) ? s : 'OFF';
+}
+
+function sanitizeShiftRoomNurses(raw) {
+  if (!Array.isArray(raw)) return [];
+  const tiers = new Set(['senior', 'regular', 'novice']);
+  return raw.slice(0, 200).map((n, i) => ({
+    id: String(n?.id || `n_${i}`).trim().slice(0, 64),
+    name: String(n?.name || 'پرستار').trim().slice(0, 60),
+    tier: tiers.has(n?.tier) ? n.tier : 'regular',
+    targetHours: Math.round(clampNum(n?.targetHours, 20, 300, 160)),
+    flags: {
+      exemptNight: Boolean(n?.flags?.exemptNight),
+      fixedMorning: Boolean(n?.flags?.fixedMorning),
+      longWorker: Boolean(n?.flags?.longWorker)
+    }
+  }));
+}
+
+function sanitizeShiftRoomHolidays(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw)) {
+    const d = Number(k);
+    if (Number.isInteger(d) && d >= 1 && d <= 31) out[d] = Boolean(v);
+  }
+  return out;
+}
+
+function sanitizeShiftRoomInvite(raw, roomCode, nurses) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const allowedPeriods = new Set(['month', 'biweekly1', 'biweekly2', 'weekly']);
+  const tiers = new Set(['senior', 'regular', 'novice']);
+  const tupleNurses = Array.isArray(src.n) && src.n.length
+    ? src.n.slice(0, 200).map((arr, i) => [
+        String(arr?.[0] || `n_${i}`).slice(0, 64),
+        String(arr?.[1] || 'پرستار').trim().slice(0, 60),
+        tiers.has(arr?.[2]) ? arr[2] : 'regular'
+      ])
+    : nurses.map(x => [x.id, x.name, x.tier]);
+  return {
+    c: roomCode,
+    w: String(src.w || 'بخش پرستاری').trim().slice(0, 80),
+    y: Math.round(clampNum(src.y, 1404, 1410, 1405)),
+    m: Math.round(clampNum(src.m, 1, 12, 1)),
+    p: allowedPeriods.has(src.p) ? src.p : 'month',
+    h: sanitizeShiftRoomHolidays(src.h),
+    n: tupleNurses
+  };
+}
+
+function sanitizeShiftRoomPublished(raw, validIds) {
+  if (!raw || typeof raw !== 'object' || !raw.matrix || typeof raw.matrix !== 'object') return null;
+  const cleanMatrix = {};
+  for (const [nid, row] of Object.entries(raw.matrix)) {
+    if (!validIds.has(nid) || !Array.isArray(row)) continue;
+    cleanMatrix[nid] = row.slice(0, 31).map(sanitizeShiftCode);
+  }
+  return {
+    variantId: String(raw.variantId || 'custom').slice(0, 32),
+    title: String(raw.title || 'برنامه نهایی').trim().slice(0, 100),
+    publishedAt: String(raw.publishedAt || '').trim().slice(0, 30),
+    matrix: cleanMatrix
+  };
+}
+
+function isShiftRoomAdminAuthorized(req, room) {
+  const tok = String(req.headers['x-shift-room-token'] || '').trim();
+  if (tok && room.adminTokenHash && tokensEqualSafe(hashShiftToken(tok), room.adminTokenHash)) {
+    return true;
+  }
+  return !room.adminTokenHash;
+}
+
+app.post('/api/shift/room/:code', async (req, res) => {
+  try {
+    if (!await checkApiAuthorization(req)) {
+      return res.status(401).json({ ok: false, error: 'احراز هویت معتبر لازم است.' });
+    }
+    if (!checkShiftRateLimit(req, 'room-upsert', 40, 60000)) {
+      return res.status(429).json({ ok: false, error: 'تعداد درخواست‌ها زیاد است؛ کمی صبر کنید.' });
+    }
+    const code = String(req.params.code || '').trim().toUpperCase();
+    if (!isValidShiftRoomCode(code)) {
+      return res.status(400).json({ ok: false, error: 'کد اتاق بخش نامعتبر است.' });
+    }
+
+    pruneShiftRooms();
+    const existing = shiftSyncRooms.get(code);
+    let adminTokenToReturn = null;
+    if (existing) {
+      if (!isShiftRoomAdminAuthorized(req, existing)) {
+        return res.status(403).json({ ok: false, error: 'دسترسی مدیریتی به این اتاق مجاز نیست.' });
+      }
+    } else {
+      adminTokenToReturn = crypto.randomBytes(24).toString('hex');
+    }
+
+    const nurses = sanitizeShiftRoomNurses(req.body?.nurses);
+    if (!nurses.length) {
+      return res.status(400).json({ ok: false, error: 'لیست پرستاران بخش خالی است.' });
+    }
+    const validIds = new Set(nurses.map(n => n.id));
+    const invitePayload = sanitizeShiftRoomInvite(req.body?.invitePayload, code, nurses);
+    const wardCfg = sanitizeShiftWardResult(
+      { shifts: req.body?.shifts, rules: req.body?.rules, wardName: invitePayload.w },
+      {}
+    );
+    const publishedSchedule = sanitizeShiftRoomPublished(req.body?.publishedSchedule, validIds);
+
+    const room = {
+      code,
+      adminTokenHash: existing ? existing.adminTokenHash : hashShiftToken(adminTokenToReturn),
+      invitePayload,
+      nurses,
+      shifts: wardCfg.shifts,
+      rules: wardCfg.rules,
+      publishedSchedule,
+      submissions: existing ? existing.submissions : new Map(),
+      swaps: existing ? existing.swaps : [],
+      updatedAt: Date.now()
+    };
+    shiftSyncRooms.set(code, room);
+
+    return res.json({
+      ok: true,
+      code,
+      ...(adminTokenToReturn ? { adminToken: adminTokenToReturn } : {}),
+      submissionsCount: room.submissions.size,
+      swapsCount: room.swaps.length,
+      updatedAt: room.updatedAt
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: 'خطا در همگام‌سازی اتاق بخش.' });
+  }
+});
+
+app.get('/api/shift/room/:code', (req, res) => {
+  const code = String(req.params.code || '').trim().toUpperCase();
+  if (!isValidShiftRoomCode(code)) {
+    return res.status(400).json({ ok: false, error: 'کد اتاق نامعتبر است.' });
+  }
+  const room = shiftSyncRooms.get(code);
+  if (!room || Date.now() - room.updatedAt > SHIFT_ROOM_TTL_MS) {
+    return res.status(404).json({ ok: false, error: 'اتاق دعوت یافت نشد یا منقضی شده است.' });
+  }
+  // Public projection only — never expose admin hash, other nurses' submissions, or swap queue
+  return res.json({
+    ok: true,
+    code: room.code,
+    invitePayload: room.invitePayload,
+    nurses: room.nurses,
+    shifts: room.shifts,
+    rules: room.rules,
+    publishedSchedule: room.publishedSchedule,
+    updatedAt: room.updatedAt
+  });
+});
+
+app.post('/api/shift/room/:code/request', (req, res) => {
+  if (!checkShiftRateLimit(req, 'room-req', 60, 60000)) {
+    return res.status(429).json({ ok: false, error: 'تعداد درخواست‌ها زیاد است؛ کمی بعد تلاش کنید.' });
+  }
+  const code = String(req.params.code || '').trim().toUpperCase();
+  const room = shiftSyncRooms.get(code);
+  if (!room || Date.now() - room.updatedAt > SHIFT_ROOM_TTL_MS) {
+    return res.status(404).json({ ok: false, error: 'کد دعوت معتبر نیست یا منقضی شده است.' });
+  }
+  const nid = String(req.body?.nid || '').trim().slice(0, 64);
+  if (!room.nurses.some(n => n.id === nid)) {
+    return res.status(400).json({ ok: false, error: 'شناسه پرستار در این بخش یافت نشد.' });
+  }
+  const allowedReq = new Set(['OFF_MANDATORY', 'OFF_PREFERRED', 'OFF_SUGGESTED']);
+  const cleanReq = {};
+  const rawReq = req.body?.req;
+  if (rawReq && typeof rawReq === 'object' && !Array.isArray(rawReq)) {
+    for (const [dStr, prio] of Object.entries(rawReq)) {
+      const d = Number(dStr);
+      if (Number.isInteger(d) && d >= 1 && d <= 31 && allowedReq.has(prio)) {
+        cleanReq[d] = prio;
+      }
+    }
+  }
+  const entry = {
+    c: code,
+    nid,
+    req: cleanReq,
+    note: String(req.body?.note || '').trim().slice(0, 600),
+    at: String(req.body?.at || new Date().toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })).slice(0, 30)
+  };
+  if (room.submissions.size >= 250 && !room.submissions.has(nid)) {
+    return res.status(429).json({ ok: false, error: 'ظرفیت ثبت درخواست در این اتاق پر شده است.' });
+  }
+  room.submissions.set(nid, entry);
+  room.updatedAt = Date.now();
+  return res.json({ ok: true, savedAt: entry.at });
+});
+
+app.get('/api/shift/room/:code/submissions', async (req, res) => {
+  if (!await checkApiAuthorization(req)) {
+    return res.status(401).json({ ok: false, error: 'احراز هویت معتبر لازم است.' });
+  }
+  const code = String(req.params.code || '').trim().toUpperCase();
+  const room = shiftSyncRooms.get(code);
+  if (!room) {
+    return res.status(404).json({ ok: false, error: 'اتاقی با این کد روی سرور ثبت نشده است.' });
+  }
+  if (!isShiftRoomAdminAuthorized(req, room)) {
+    return res.status(403).json({ ok: false, error: 'دسترسی به درخواست‌های این اتاق مجاز نیست.' });
+  }
+  return res.json({ ok: true, submissions: [...room.submissions.values()] });
+});
+
+app.post('/api/shift/room/:code/swap', (req, res) => {
+  if (!checkShiftRateLimit(req, 'room-swap', 60, 60000)) {
+    return res.status(429).json({ ok: false, error: 'تعداد درخواست‌ها زیاد است؛ کمی بعد تلاش کنید.' });
+  }
+  const code = String(req.params.code || '').trim().toUpperCase();
+  const room = shiftSyncRooms.get(code);
+  if (!room || Date.now() - room.updatedAt > SHIFT_ROOM_TTL_MS) {
+    return res.status(404).json({ ok: false, error: 'کد برنامه معتبر نیست یا منقضی شده است.' });
+  }
+  const fromId = String(req.body?.fromId || '').trim().slice(0, 64);
+  const toId = String(req.body?.toId || '').trim().slice(0, 64);
+  const dayIdx = Number(req.body?.dayIdx);
+  const dayNum = Number(req.body?.dayNum);
+  const validIds = new Set(room.nurses.map(n => n.id));
+  if (!validIds.has(fromId) || !validIds.has(toId) || fromId === toId) {
+    return res.status(400).json({ ok: false, error: 'شناسه‌های پرستاران تعویض نامعتبر است.' });
+  }
+  if (!Number.isInteger(dayIdx) || dayIdx < 0 || dayIdx > 30 || !Number.isInteger(dayNum) || dayNum < 1 || dayNum > 31) {
+    return res.status(400).json({ ok: false, error: 'روز انتخاب‌شده نامعتبر است.' });
+  }
+  const id = String(req.body?.id || `SWP-${Date.now().toString(36).toUpperCase()}`).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48);
+  const entry = {
+    id,
+    fromId,
+    toId,
+    dayIdx,
+    dayNum,
+    reason: String(req.body?.reason || 'درخواست جابجایی همکار').trim().slice(0, 240),
+    at: String(req.body?.at || new Date().toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })).slice(0, 30)
+  };
+  if (!room.swaps.some(s => s.id === entry.id)) {
+    room.swaps.unshift(entry);
+    if (room.swaps.length > 200) room.swaps.length = 200;
+  }
+  room.updatedAt = Date.now();
+  return res.json({ ok: true, id: entry.id });
+});
+
+app.get('/api/shift/room/:code/swaps', async (req, res) => {
+  if (!await checkApiAuthorization(req)) {
+    return res.status(401).json({ ok: false, error: 'احراز هویت معتبر لازم است.' });
+  }
+  const code = String(req.params.code || '').trim().toUpperCase();
+  const room = shiftSyncRooms.get(code);
+  if (!room) {
+    return res.status(404).json({ ok: false, error: 'اتاقی با این کد روی سرور ثبت نشده است.' });
+  }
+  if (!isShiftRoomAdminAuthorized(req, room)) {
+    return res.status(403).json({ ok: false, error: 'دسترسی به صندوق تعویض شیفت این اتاق مجاز نیست.' });
+  }
+  return res.json({ ok: true, swaps: room.swaps });
+});
 
 app.post('/api/gemini/chat', async (req, res) => {
   try {

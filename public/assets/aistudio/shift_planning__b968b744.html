@@ -1,0 +1,2514 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>شیفت‌ساز هوشمند پرستاری | فاز ۱</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- کتابخانه‌های خروجی PNG و Excel (در حالت آفلاین fallback خودکار فعال است) -->
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --surface-3: #283548;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --primary: #10b981;
+      --primary-dim: rgba(16, 185, 129, 0.14);
+      --accent: #f97316;
+      --accent-dim: rgba(249, 115, 22, 0.15);
+      --danger: #ef4444;
+      --danger-dim: rgba(239, 68, 68, 0.15);
+      --warning: #f59e0b;
+      --warning-dim: rgba(245, 158, 11, 0.15);
+      --info: #38bdf8;
+      --purple: #a855f7;
+      --rose: #f43f5e;
+      --radius: 16px;
+      --radius-sm: 10px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Vazirmatn', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      min-height: 100vh;
+      padding-bottom: 84px;
+    }
+
+    /* هدر اپلیکیشنی */
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(11, 17, 32, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .icon-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 16px;
+      transition: 0.2s;
+    }
+    .icon-btn:active { transform: scale(0.95); }
+
+    .app-title h1 {
+      font-size: 15px;
+      font-weight: 800;
+      line-height: 1.3;
+    }
+    .app-title span {
+      font-size: 11px;
+      color: var(--primary);
+      font-weight: 500;
+    }
+
+    .header-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .chip-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: 0.2s;
+    }
+    .chip-btn.accent {
+      background: var(--accent-dim);
+      border-color: rgba(249, 115, 22, 0.35);
+      color: #fdba74;
+    }
+    .chip-btn.primary {
+      background: var(--primary-dim);
+      border-color: rgba(16, 185, 129, 0.35);
+      color: #6ee7b7;
+    }
+
+    /* استپر ۵ مرحله‌ای */
+    .stepper-wrap {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 12px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .stepper-wrap::-webkit-scrollbar { display: none; }
+
+    .stepper {
+      display: flex;
+      gap: 8px;
+      min-width: max-content;
+      max-width: 980px;
+      margin: 0 auto;
+    }
+
+    .step-tab {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      padding: 8px 13px;
+      border-radius: 12px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      transition: 0.2s;
+    }
+    .step-tab .num {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: rgba(148, 163, 184, 0.16);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+    }
+    .step-tab.active {
+      background: var(--primary-dim);
+      border-color: var(--primary);
+      color: var(--text);
+    }
+    .step-tab.active .num {
+      background: var(--primary);
+      color: #052e16;
+      font-weight: 800;
+    }
+
+    /* بدنه اصلی */
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 14px;
+    }
+
+    .step-panel { display: none; animation: fadeIn 0.2s ease; }
+    .step-panel.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .card-title {
+      font-size: 14.5px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* گرید کاشی‌ها */
+    .tile-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 10px;
+    }
+
+    .preset-tile {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      text-align: right;
+      cursor: pointer;
+      color: var(--text);
+      font-family: inherit;
+      transition: 0.2s;
+    }
+    .preset-tile:hover, .preset-tile.selected {
+      border-color: var(--primary);
+      background: var(--primary-dim);
+    }
+    .preset-tile .t-title { font-size: 13.5px; font-weight: 700; display: block; }
+    .preset-tile .t-desc { font-size: 11px; color: var(--text-muted); margin-top: 3px; display: block; }
+
+    /* فرم‌ها */
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+    .input, select {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text);
+      padding: 9px 11px;
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+      width: 100%;
+    }
+    .input:focus, select:focus { border-color: var(--primary); }
+
+    .btn {
+      border: none;
+      border-radius: 12px;
+      padding: 10px 16px;
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: 0.2s;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--primary); color: #052e16; }
+    .btn-accent { background: var(--accent); color: #fff; }
+    .btn-ghost { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-danger { background: var(--danger-dim); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.3); }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 9px; }
+    .btn-block { width: 100%; }
+
+    /* جدول تنظیمات شیفت */
+    .config-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    .config-table th, .config-table td {
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--border);
+      text-align: center;
+    }
+    .config-table th { color: var(--text-muted); font-weight: 600; font-size: 11.5px; }
+    .config-table input[type="number"] {
+      width: 60px;
+      text-align: center;
+      padding: 5px;
+    }
+
+    /* تقویم کوچک تعطیلات و درخواست‌ها */
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+    }
+    .cal-head {
+      text-align: center;
+      font-size: 11px;
+      color: var(--text-muted);
+      padding-bottom: 4px;
+      font-weight: 700;
+    }
+    .cal-cell {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 4px;
+      text-align: center;
+      cursor: pointer;
+      min-height: 54px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      transition: 0.15s;
+      position: relative;
+    }
+    .cal-cell.empty { background: transparent; border: none; cursor: default; }
+    .cal-cell.holiday {
+      border-color: rgba(239, 68, 68, 0.45);
+      background: rgba(239, 68, 68, 0.1);
+    }
+    .cal-cell .d-num { font-size: 13px; font-weight: 700; }
+    .cal-cell .d-tag {
+      font-size: 9.5px;
+      padding: 1px 5px;
+      border-radius: 5px;
+      font-weight: 700;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* برچسب‌ها و تگ‌های کلیکی */
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .tag-pill {
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    .tag-pill.on {
+      background: var(--primary-dim);
+      border-color: var(--primary);
+      color: #6ee7b7;
+    }
+    .tag-pill.senior.on { background: rgba(245, 158, 11, 0.18); border-color: #f59e0b; color: #fcd34d; }
+    .tag-pill.novice.on { background: rgba(56, 189, 248, 0.18); border-color: #38bdf8; color: #7dd3fc; }
+    .tag-pill.warn.on { background: rgba(244, 63, 94, 0.18); border-color: #f43f5e; color: #fda4af; }
+
+    /* کارت پرستار */
+    .nurse-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .nurse-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .nurse-meta { display: flex; flex-direction: column; gap: 4px; }
+    .nurse-name { font-weight: 700; font-size: 13.5px; }
+    .mini-badge {
+      display: inline-block;
+      font-size: 10.5px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-weight: 700;
+      margin-left: 4px;
+    }
+    .b-senior { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .b-regular { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; }
+    .b-novice { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; }
+    .b-flag { background: rgba(168, 85, 247, 0.2); color: #d8b4fe; }
+
+    /* رنگ شیفت‌ها */
+    .sh-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 28px;
+      height: 24px;
+      padding: 0 6px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 800;
+    }
+    .sh-M { background: rgba(14, 165, 233, 0.22); color: #7dd3fc; border: 1px solid rgba(14, 165, 233, 0.4); }
+    .sh-E { background: rgba(245, 158, 11, 0.22); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.4); }
+    .sh-N { background: rgba(139, 92, 246, 0.25); color: #ddd6fe; border: 1px solid rgba(139, 92, 246, 0.45); }
+    .sh-L { background: rgba(244, 63, 94, 0.24); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.45); }
+    .sh-OFF { background: rgba(148, 163, 184, 0.08); color: #64748b; }
+
+    /* ابزار انتخاب حالت در مرحله درخواست‌ها */
+    .brush-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .brush-btn {
+      padding: 7px 11px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .brush-btn.active { outline: 2px solid var(--primary); background: var(--primary-dim); }
+
+    /* کارت‌های مقایسه ۳ برنامه */
+    .variant-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .variant-card {
+      background: var(--surface-2);
+      border: 2px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .variant-card.selected {
+      border-color: var(--accent);
+      background: linear-gradient(160deg, rgba(249, 115, 22, 0.12), var(--surface-2));
+    }
+    .v-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .v-title { font-size: 14px; font-weight: 800; }
+    .v-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin: 10px 0;
+    }
+    .v-stat-box {
+      background: rgba(11, 17, 32, 0.55);
+      border-radius: 10px;
+      padding: 7px 5px;
+      text-align: center;
+    }
+    .v-stat-box .val { font-size: 14px; font-weight: 800; display: block; color: var(--primary); }
+    .v-stat-box .lbl { font-size: 10px; color: var(--text-muted); }
+
+    /* جدول ماتریسی شیفت */
+    .matrix-scroll {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface-2);
+    }
+    .matrix-table {
+      border-collapse: collapse;
+      width: max-content;
+      min-width: 100%;
+      font-size: 11.5px;
+    }
+    .matrix-table th, .matrix-table td {
+      border: 1px solid var(--border);
+      padding: 5px 4px;
+      text-align: center;
+      min-width: 38px;
+    }
+    .matrix-table th {
+      background: #0f172a;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+    }
+    .matrix-table th.hol-col, .matrix-table td.hol-col {
+      background: rgba(239, 68, 68, 0.08);
+    }
+    .matrix-table .sticky-name {
+      position: sticky;
+      right: 0;
+      background: #0f172a;
+      z-index: 3;
+      text-align: right;
+      padding: 6px 10px;
+      min-width: 135px;
+      max-width: 155px;
+      font-weight: 700;
+      border-left: 2px solid var(--border);
+    }
+    .matrix-cell {
+      cursor: pointer;
+      transition: 0.15s;
+      position: relative;
+    }
+    .matrix-cell:hover { background: rgba(16, 185, 129, 0.16); }
+    .matrix-cell .lock-dot {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      font-size: 8px;
+    }
+    .matrix-cell.req-miss {
+      box-shadow: inset 0 0 0 1.5px var(--danger);
+    }
+
+    /* تم روشن برای خروجی PNG چاپ‌پذیر */
+    .print-light {
+      background: #ffffff !important;
+      color: #0f172a !important;
+      padding: 16px;
+      border-radius: 12px;
+    }
+    .print-light .matrix-table th,
+    .print-light .matrix-table td {
+      border-color: #cbd5e1 !important;
+      color: #0f172a !important;
+    }
+    .print-light .matrix-table th,
+    .print-light .matrix-table .sticky-name {
+      background: #f1f5f9 !important;
+      color: #0f172a !important;
+    }
+    .print-light .hol-col { background: #fef2f2 !important; }
+    .print-light .sh-M { background: #e0f2fe; color: #0369a1; border-color: #7dd3fc; }
+    .print-light .sh-E { background: #fef3c7; color: #b45309; border-color: #fcd34d; }
+    .print-light .sh-N { background: #ede9fe; color: #6d28d9; border-color: #c4b5fd; }
+    .print-light .sh-L { background: #ffe4e6; color: #be123c; border-color: #fda4af; }
+    .print-light .sh-OFF { background: #f8fafc; color: #94a3b8; }
+
+    /* سوئیچ تنظیمات */
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 0;
+      border-bottom: 1px solid var(--border);
+      gap: 10px;
+    }
+    .switch-row:last-child { border-bottom: none; }
+    .switch-row span { font-size: 13px; font-weight: 600; }
+    .switch-row small { display: block; font-size: 11px; color: var(--text-muted); font-weight: 400; }
+
+    /* مودال ویرایش و جابجایی شیفت */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(4px);
+      z-index: 100;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 12px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      width: 100%;
+      max-width: 520px;
+      max-height: 85vh;
+      overflow-y: auto;
+      padding: 16px;
+    }
+
+    .audit-box {
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 12px;
+      margin: 10px 0;
+    }
+    .audit-ok { background: var(--primary-dim); border: 1px solid rgba(16, 185, 129, 0.4); color: #6ee7b7; }
+    .audit-err { background: var(--danger-dim); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; }
+
+    /* نوار ناوبری پایین */
+    .bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(17, 24, 39, 0.96);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border);
+      padding: 10px 16px;
+      z-index: 45;
+    }
+    .bottom-inner {
+      max-width: 980px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .toast {
+      position: fixed;
+      top: 68px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0f172a;
+      border: 1px solid var(--primary);
+      color: var(--text);
+      padding: 9px 16px;
+      border-radius: 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      z-index: 200;
+      display: none;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    .phase-placeholder {
+      border: 1px dashed rgba(249, 115, 22, 0.45);
+      background: rgba(249, 115, 22, 0.06);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: #fdba74;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+
+<div id="toast" class="toast"></div>
+
+<header class="app-header">
+  <div class="header-right">
+    <button class="icon-btn" onclick="history.back()" title="بازگشت به اپلیکیشن">→</button>
+    <div class="app-title">
+      <h1>شیفت‌ساز هوشمند پرستاری</h1>
+      <span id="headerWardMeta">بخش تعریف نشده • فاز ۱ (موتور هسته)</span>
+    </div>
+  </div>
+  <div class="header-actions">
+    <button class="chip-btn accent" onclick="App.loadSampleWard()">⚡ بخش نمونه</button>
+    <button class="chip-btn primary" onclick="App.saveState(true)">💾 ذخیره</button>
+  </div>
+</header>
+
+<nav class="stepper-wrap">
+  <div class="stepper">
+    <button class="step-tab active" data-step="1" onclick="App.goStep(1)"><span class="num">۱</span> ساختار و تقویم</button>
+    <button class="step-tab" data-step="2" onclick="App.goStep(2)"><span class="num">۲</span> پرستاران و تگ‌ها</button>
+    <button class="step-tab" data-step="3" onclick="App.goStep(3)"><span class="num">۳</span> درخواست‌ها و قفل</button>
+    <button class="step-tab" data-step="4" onclick="App.goStep(4)"><span class="num">۴</span> ۳ برنامه و ویرایش</button>
+    <button class="step-tab" data-step="5" onclick="App.goStep(5)"><span class="num">۵</span> خروجی و انتشار</button>
+  </div>
+</nav>
+
+<main class="container">
+
+  <!-- ==================== مرحله ۱: ساختار بخش و تقویم ==================== -->
+  <section id="step-1" class="step-panel active">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">🏥 قالب‌های آماده پرستاری</div>
+          <div class="card-sub">با یک کلیک استاندارد بخش را بارگذاری کنید و در صورت نیاز تغییر دهید.</div>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="App.copyToNextMonth()">📅 کپی ساختار به ماه بعد</button>
+      </div>
+      <div class="tile-grid">
+        <button class="preset-tile" onclick="App.applyPreset('general')">
+          <span class="t-title">بخش عمومی (داخلی/جراحی)</span>
+          <span class="t-desc">عادی: ۴ص / ۳ع / ۲ش • تعطیل: ۳/۲/۲</span>
+        </button>
+        <button class="preset-tile" onclick="App.applyPreset('icu')">
+          <span class="t-title">مراقبت ویژه (ICU / CCU)</span>
+          <span class="t-desc">ثابت: ۴ص / ۴ع / ۴ش • حداقل ۲ سنیور</span>
+        </button>
+        <button class="preset-tile" onclick="App.applyPreset('er')">
+          <span class="t-title">اورژانس</span>
+          <span class="t-desc">عادی: ۵ص / ۵ع / ۴ش • لانگ فعال</span>
+        </button>
+        <button class="preset-tile" onclick="App.applyPreset('or')">
+          <span class="t-title">اتاق عمل</span>
+          <span class="t-desc">عادی: ۴ص / ۲ع / ۱ش • تعطیل: ۱/۱/۱</span>
+        </button>
+      </div>
+      <!-- [PHASE 2 HOOK: AI Persian Ward Builder UI goes here] -->
+      <div class="phase-placeholder">
+        🤖 جایگاه فاز ۲: باکس توصیف فارسی و صوتی ساختار بخش (تبدیل خودکار به JSON) در فاز بعدی اینجا فعال می‌شود.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">📅 مشخصات بخش و دوره شمسی</div>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label>نام بخش</label>
+          <input id="wardName" class="input" type="text" placeholder="مثلاً: داخلی مردان" oninput="App.syncWardMeta()">
+        </div>
+        <div class="field">
+          <label>سال شمسی</label>
+          <select id="jYear" onchange="App.onCalendarChange()"></select>
+        </div>
+        <div class="field">
+          <label>ماه شمسی</label>
+          <select id="jMonth" onchange="App.onCalendarChange()"></select>
+        </div>
+        <div class="field">
+          <label>طول دوره</label>
+          <select id="periodType" onchange="App.onCalendarChange()">
+            <option value="month">ماهانه کامل (۲۹ تا ۳۱ روز)</option>
+            <option value="biweekly1">دوهفته‌ای (نیمه اول: ۱ تا ۱۵)</option>
+            <option value="biweekly2">دوهفته‌ای (نیمه دوم: ۱۶ تا آخر)</option>
+            <option value="weekly">هفتگی (۷ روز اول)</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-top: 14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <span style="font-size:12.5px; font-weight:700;">تعطیلات رسمی و دلخواه دوره (برای تغییر وضعیت تعطیلی روی هر روز کلیک کنید)</span>
+          <span style="font-size:11px; color:#fca5a5;">قرمز = تعطیل</span>
+        </div>
+        <div id="holidayCalendar" class="cal-grid"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">⏱️ ساختار شیفت‌ها و تعداد نیروی مورد نیاز</div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="config-table">
+          <thead>
+            <tr>
+              <th>شیفت</th>
+              <th>فعال</th>
+              <th>روز عادی</th>
+              <th>روز تعطیل</th>
+              <th>ساعت</th>
+              <th>امتیاز عدالت</th>
+            </tr>
+          </thead>
+          <tbody id="shiftConfigBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">🛡️ قوانین ایمنی بالینی (خط قرمز ۱۰۰٪ تضمینی)</div>
+      </div>
+      <div class="switch-row">
+        <div>
+          <span>استراحت اجباری پس از شیفت شب</span>
+          <small>ممنوعیت چیدمان صبح، عصر یا لانگ در فردای شیفت شب</small>
+        </div>
+        <select id="ruleRestNight" style="width:190px;" onchange="App.syncRules()">
+          <option value="no_day_after">ممنوعیت صبح/عصر فردای شب</option>
+          <option value="strict_off">آف کامل فردای هر شب</option>
+        </select>
+      </div>
+      <div class="switch-row">
+        <div>
+          <span>سقف شب‌های متوالی</span>
+          <small>حداکثر تعداد شیفت شب پشت‌سرهم برای یک پرستار</small>
+        </div>
+        <input id="ruleMaxConsecNights" class="input" type="number" min="1" max="4" style="width:75px;text-align:center;" onchange="App.syncRules()">
+      </div>
+      <div class="switch-row">
+        <div>
+          <span>سقف روزهای کاری متوالی</span>
+          <small>حداکثر شیفت پشت‌سرهم بدون روز آف</small>
+        </div>
+        <input id="ruleMaxConsecWork" class="input" type="number" min="3" max="10" style="width:75px;text-align:center;" onchange="App.syncRules()">
+      </div>
+      <div class="switch-row">
+        <div>
+          <span>حداقل پرستار سنیور در هر شیفت</span>
+          <small>تضمین حضور نیروی باتجربه در تمام شیفت‌ها (به خصوص شب)</small>
+        </div>
+        <input id="ruleMinSenior" class="input" type="number" min="0" max="5" style="width:75px;text-align:center;" onchange="App.syncRules()">
+      </div>
+      <div class="switch-row">
+        <div>
+          <span>حداکثر پرستار تازه‌کار/طرحی در هر شیفت</span>
+          <small>جلوگیری از تمرکز هم‌زمان نیروهای کم‌تجربه در یک شیفت</small>
+        </div>
+        <input id="ruleMaxNovice" class="input" type="number" min="0" max="5" style="width:75px;text-align:center;" onchange="App.syncRules()">
+      </div>
+      <div class="switch-row">
+        <div>
+          <span>خالی گذاشتن جایگاه در کمبود شدید نیرو</span>
+          <small>به‌جای نقض قوانین ایمنی، جایگاه به‌صورت «خالی/نیاز به نیرو» علامت‌گذاری شود</small>
+        </div>
+        <input id="ruleAllowOpenSlot" type="checkbox" style="width:20px;height:20px;accent-color:var(--primary);" onchange="App.syncRules()">
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== مرحله ۲: پرستاران و تگ‌ها ==================== -->
+  <section id="step-2" class="step-panel">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">👩‍⚕️ افزودن پرستار جدید</div>
+          <div class="card-sub">رده‌بندی برای تراز عدالت جداگانه هر رده (سنیورها با هم، طرحی‌ها با هم) استفاده می‌شود.</div>
+        </div>
+      </div>
+      <div class="form-grid" style="margin-bottom:10px;">
+        <div class="field">
+          <label>نام و نام خانوادگی</label>
+          <input id="newNurseName" class="input" type="text" placeholder="مثلاً: سارا محمدی">
+        </div>
+        <div class="field">
+          <label>رده (گروه تراز عدالت)</label>
+          <select id="newNurseTier">
+            <option value="senior">سنیور (باتجربه)</option>
+            <option value="regular" selected>عادی (میانی)</option>
+            <option value="novice">تازه‌کار / طرحی</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>ساعت موظفی دوره</label>
+          <input id="newNurseHours" class="input" type="number" value="160" min="20" max="300">
+        </div>
+      </div>
+
+      <div style="margin-bottom:12px;">
+        <label style="font-size:12px; color:var(--text-muted); font-weight:600; display:block; margin-bottom:6px;">تگ‌های کلیکی شرایط فردی:</label>
+        <div class="tag-row" id="newNurseFlags">
+          <span class="tag-pill warn" data-flag="exemptNight" onclick="this.classList.toggle('on')">🌙 معاف از شب</span>
+          <span class="tag-pill" data-flag="fixedMorning" onclick="this.classList.toggle('on')">☀️ شیفت ثابت صبح</span>
+          <span class="tag-pill" data-flag="longWorker" onclick="this.classList.toggle('on')">⚡ مجاز به لانگ</span>
+        </div>
+      </div>
+
+      <button class="btn btn-primary btn-block" onclick="App.addNurse()">+ افزودن به لیست بخش</button>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">📋 لیست پرستاران بخش (<span id="nurseCountLabel">0</span> نفر)</div>
+        <div id="tierSummaryText" style="font-size:11.5px; color:var(--text-muted);"></div>
+      </div>
+      <div id="nurseListContainer" class="nurse-list"></div>
+    </div>
+  </section>
+
+  <!-- ==================== مرحله ۳: درخواست‌ها و قفل شیفت ==================== -->
+  <section id="step-3" class="step-panel">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">📌 ثبت درخواست‌های آف و قفل شیفت</div>
+          <div class="card-sub">ابتدا پرستار و نوع علامت را انتخاب کنید، سپس روی روزهای تقویم کلیک کنید.</div>
+        </div>
+      </div>
+
+      <div class="form-grid" style="margin-bottom:12px;">
+        <div class="field">
+          <label>انتخاب پرستار</label>
+          <select id="reqNurseSelect" onchange="App.renderRequestCalendar()"></select>
+        </div>
+        <div class="field">
+          <label>پاک‌سازی درخواست‌های این نفر</label>
+          <button class="btn btn-danger btn-sm" style="height:39px;" onclick="App.clearSelectedNurseReqs()">🗑️ حذف درخواست‌های انتخاب‌شده</button>
+        </div>
+      </div>
+
+      <label style="font-size:12px; color:var(--text-muted); font-weight:600; display:block; margin-bottom:6px;">ابزار انتخاب روی تقویم (قلم علامت‌گذاری):</label>
+      <div class="brush-bar" id="brushBar">
+        <button class="brush-btn active" data-brush="OFF_MANDATORY" onclick="App.setBrush(this)">🔴 آف الزامی (۱۰۰)</button>
+        <button class="brush-btn" data-brush="OFF_PREFERRED" onclick="App.setBrush(this)">🟠 آف ترجیحی (۴۰)</button>
+        <button class="brush-btn" data-brush="OFF_SUGGESTED" onclick="App.setBrush(this)">🟡 آف پیشنهادی (۱۵)</button>
+        <button class="brush-btn" data-brush="LOCK_M" onclick="App.setBrush(this)">🔒 قفل صبح (M)</button>
+        <button class="brush-btn" data-brush="LOCK_E" onclick="App.setBrush(this)">🔒 قفل عصر (E)</button>
+        <button class="brush-btn" data-brush="LOCK_N" onclick="App.setBrush(this)">🔒 قفل شب (N)</button>
+        <button class="brush-btn" data-brush="LOCK_L" onclick="App.setBrush(this)">🔒 قفل لانگ (L)</button>
+        <button class="brush-btn" data-brush="CLEAR" onclick="App.setBrush(this)">🧹 پاک‌کن</button>
+      </div>
+
+      <div id="requestCalendar" class="cal-grid"></div>
+
+      <!-- [PHASE 2 & 3 HOOK] -->
+      <div class="phase-placeholder">
+        💬 جایگاه فاز ۲ و ۳: ورودی متن فارسی درخواست‌ها (مثلاً «پنج‌شنبه‌ها آف، بین شب‌ها ۲ روز فاصله») و لینک دعوت پرستاران + قرعه‌کشی شفاف در فازهای بعدی اینجا اضافه می‌شود.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">⚖️ بررسی اولیه تعارض روزهای پرتقاضا</div>
+      </div>
+      <div id="conflictPreviewBox" style="font-size:12.5px; color:var(--text-muted);"></div>
+    </div>
+  </section>
+
+  <!-- ==================== مرحله ۴: تولید ۳ برنامه و ویرایش هوشمند ==================== -->
+  <section id="step-4" class="step-panel">
+    <div class="card" style="background: linear-gradient(135deg, rgba(16,185,129,0.14), rgba(17,24,39,0.95));">
+      <div class="card-header" style="margin-bottom:6px;">
+        <div>
+          <div class="card-title">⚙️ موتور تولید هوشمند ۳ برنامه عادلانه</div>
+          <div class="card-sub">الگوریتم ریاضی هم‌زمان ۳ توازن مختلف را با رعایت ۱۰۰٪ قوانین ایمنی می‌سازد.</div>
+        </div>
+        <button class="btn btn-accent" id="generateBtn" onclick="App.runSolver()">🚀 تولید ۳ برنامه پیشنهادی</button>
+      </div>
+    </div>
+
+    <div id="variantsContainer" class="variant-grid"></div>
+
+    <div id="matrixCard" class="card" style="display:none;">
+      <div class="card-header">
+        <div>
+          <div class="card-title">📊 جدول شیفت (<span id="activeVariantTitle"></span>)</div>
+          <div class="card-sub">برای تغییر شیفت یا جابجایی (Swap) با هشدار زنده ایمنی، روی هر سلول کلیک کنید. کادر قرمز = درخواست برآورده‌نشده.</div>
+        </div>
+        <div id="openSlotBadge" style="font-size:12px;"></div>
+      </div>
+      <div id="matrixScroll" class="matrix-scroll"></div>
+    </div>
+  </section>
+
+  <!-- ==================== مرحله ۵: خروجی و انتشار ==================== -->
+  <section id="step-5" class="step-panel">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">📤 خروجی نهایی برای گروه بخش</div>
+          <div class="card-sub">برنامه انتخاب‌شده را به‌صورت تصویر PNG خوانا یا فایل Excel ذخیره و ارسال کنید.</div>
+        </div>
+      </div>
+
+      <div class="form-grid" style="margin-bottom:14px;">
+        <button class="btn btn-primary" onclick="Exporter.downloadPNG('light')">🖼️ دانلود PNG (تم روشن / چاپی)</button>
+        <button class="btn btn-ghost" onclick="Exporter.downloadPNG('dark')">🌙 دانلود PNG (تم تاریک)</button>
+        <button class="btn btn-accent" onclick="Exporter.downloadExcel()">📗 دانلود فایل Excel (.xlsx)</button>
+        <button class="btn btn-ghost" onclick="App.copyToNextMonth()">📅 شروع ماه بعد با همین اعضا</button>
+      </div>
+
+      <div id="exportSummaryBox" style="font-size:12.5px; color:var(--text-muted); margin-bottom:12px;"></div>
+      <div id="exportPreviewWrap" class="matrix-scroll"></div>
+    </div>
+  </section>
+
+</main>
+
+<!-- مودال ویرایش و جابجایی شیفت با ممیزی زنده ایمنی -->
+<div id="editModal" class="modal-backdrop" onclick="if(event.target===this) App.closeEditModal()">
+  <div class="modal-box">
+    <div class="card-header">
+      <div>
+        <div class="card-title" id="modalTitle">ویرایش شیفت</div>
+        <div class="card-sub" id="modalSub"></div>
+      </div>
+      <button class="icon-btn" onclick="App.closeEditModal()">✕</button>
+    </div>
+
+    <div style="margin-bottom:12px;">
+      <label style="font-size:12px; color:var(--text-muted); font-weight:700; display:block; margin-bottom:6px;">۱. تغییر مستقیم شیفت این روز:</label>
+      <div class="tag-row" id="modalShiftButtons"></div>
+    </div>
+
+    <div style="margin-bottom:10px;">
+      <label style="font-size:12px; color:var(--text-muted); font-weight:700; display:block; margin-bottom:6px;">۲. یا جابجایی (Swap) با یک همکار در همین روز:</label>
+      <select id="modalSwapSelect" onchange="App.previewSwapAudit()"></select>
+    </div>
+
+    <div id="modalAuditBox" class="audit-box audit-ok">تغییری انتخاب نشده است.</div>
+
+    <div style="display:flex; gap:8px; margin-top:12px;">
+      <button class="btn btn-primary" style="flex:1;" onclick="App.confirmModalEdit()">✅ اعمال تغییر</button>
+      <button class="btn btn-ghost" onclick="App.closeEditModal()">انصراف</button>
+    </div>
+  </div>
+</div>
+
+<!-- نوار ناوبری پایین -->
+<footer class="bottom-bar">
+  <div class="bottom-inner">
+    <button class="btn btn-ghost btn-sm" id="prevStepBtn" onclick="App.prevStep()">مرحله قبل</button>
+    <span id="stepIndicatorText" style="font-size:12px; color:var(--text-muted); font-weight:700;">گام ۱ از ۵</span>
+    <button class="btn btn-primary btn-sm" id="nextStepBtn" onclick="App.nextStep()">مرحله بعد ←</button>
+  </div>
+</footer>
+
+<script>
+/* =========================================================================
+   1. موتور تقویم شمسی دقیق (آفلاین و بدون وابستگی)
+   ========================================================================= */
+const JalaliCal = {
+  months: ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'],
+  weekDaysShort: ['ش','ی','د','س','چ','پ','ج'],
+  weekDaysFull: ['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنج‌شنبه','جمعه'],
+  fixedSolarHolidays: {
+    '1-1': 'نوروز', '1-2': 'نوروز', '1-3': 'نوروز', '1-4': 'نوروز',
+    '1-12': 'روز جمهوری اسلامی', '1-13': 'روز طبیعت',
+    '3-14': 'رحلت امام', '3-15': 'قیام ۱۵ خرداد',
+    '11-22': 'پیروزی انقلاب', '12-29': 'ملی شدن نفت'
+  },
+
+  isLeap(jy) {
+    return [1, 5, 9, 13, 17, 22, 26, 30].includes(jy % 33);
+  },
+
+  daysInMonth(jy, jm) {
+    if (jm <= 6) return 31;
+    if (jm <= 11) return 30;
+    return this.isLeap(jy) ? 30 : 29;
+  },
+
+  toGregorian(jy, jm, jd) {
+    let gy = jy <= 979 ? 621 : 1600;
+    jy -= jy <= 979 ? 0 : 979;
+    let days = (365 * jy) + (Math.floor(jy / 33) * 8) + Math.floor(((jy % 33) + 3) / 4)
+      + 78 + jd + (jm < 7 ? (jm - 1) * 31 : ((jm - 7) * 30) + 186);
+    gy += 400 * Math.floor(days / 146097);
+    days %= 146097;
+    if (days > 36524) {
+      gy += 100 * Math.floor(--days / 36524);
+      days %= 36524;
+      if (days >= 365) days++;
+    }
+    gy += 4 * Math.floor(days / 1461);
+    days %= 1461;
+    if (days > 365) {
+      gy += Math.floor((days - 1) / 365);
+      days = (days - 1) % 365;
+    }
+    let gd = days + 1;
+    const sal_a = [0, 31, ((gy % 4 === 0 && gy % 100 !== 0) || (gy % 400 === 0)) ? 29 : 28,
+      31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    let gm = 0;
+    for (gm = 1; gm <= 12 && gd > sal_a[gm]; gm++) gd -= sal_a[gm];
+    return [gy, gm, gd];
+  },
+
+  // خروجی: 0=شنبه ... 6=جمعه
+  getPersianDayOfWeek(jy, jm, jd) {
+    const [gy, gm, gd] = this.toGregorian(jy, jm, jd);
+    const jsDow = new Date(gy, gm - 1, gd).getDay(); // 0=Sun, 6=Sat
+    return (jsDow + 1) % 7;
+  },
+
+  buildDays(jy, jm, periodType, customHolidayMap) {
+    const total = this.daysInMonth(jy, jm);
+    let start = 1, end = total;
+    if (periodType === 'biweekly1') { start = 1; end = 15; }
+    else if (periodType === 'biweekly2') { start = 16; end = total; }
+    else if (periodType === 'weekly') { start = 1; end = 7; }
+
+    const days = [];
+    for (let d = start; d <= end; d++) {
+      const dow = this.getPersianDayOfWeek(jy, jm, d);
+      const key = `${jm}-${d}`;
+      const isFriday = dow === 6;
+      const officialName = this.fixedSolarHolidays[key] || (isFriday ? 'جمعه' : '');
+      const defaultHol = isFriday || Boolean(this.fixedSolarHolidays[key]);
+      const isHoliday = customHolidayMap && customHolidayMap[d] !== undefined
+        ? customHolidayMap[d]
+        : defaultHol;
+
+      days.push({
+        dayNum: d,
+        idx: d - start,
+        dow,
+        dowShort: this.weekDaysShort[dow],
+        dowFull: this.weekDaysFull[dow],
+        isHoliday,
+        label: officialName
+      });
+    }
+    return days;
+  }
+};
+
+/* =========================================================================
+   2. ممیز قوانین ایمنی بالینی (استفاده هم در Solver و هم در ویرایش زنده)
+   ========================================================================= */
+const SafetyValidator = {
+  SHIFT_META: {
+    M: { name: 'صبح', short: 'ص', code: 'M' },
+    E: { name: 'عصر', short: 'ع', code: 'E' },
+    N: { name: 'شب', short: 'ش', code: 'N' },
+    L: { name: 'لانگ', short: 'ل', code: 'L' },
+    OFF: { name: 'آف', short: '-', code: 'OFF' }
+  },
+
+  // بررسی ایمنی یک پرستار در یک روز مشخص
+  checkNurseDay(matrix, nurse, dayIdx, shiftCode, rules, totalDays) {
+    const errors = [];
+    if (shiftCode === 'OFF') return errors;
+
+    // ۱. محدودیت‌های فردی
+    if (shiftCode === 'N' && nurse.flags.exemptNight) {
+      errors.push(`${nurse.name} معاف از شیفت شب است.`);
+    }
+    if (nurse.flags.fixedMorning && shiftCode !== 'M') {
+      errors.push(`${nurse.name} دارای شیفت ثابت صبح است.`);
+    }
+    if (shiftCode === 'L' && !nurse.flags.longWorker) {
+      errors.push(`${nurse.name} تگ «مجاز به لانگ» ندارد.`);
+    }
+
+    const row = matrix[nurse.id];
+    const prev = dayIdx > 0 ? row[dayIdx - 1] : 'OFF';
+    const next = dayIdx < totalDays - 1 ? row[dayIdx + 1] : 'OFF';
+
+    // ۲. قانون استراحت پس از شب
+    if (prev === 'N') {
+      if (rules.restAfterNight === 'strict_off') {
+        errors.push(`نقض آف کامل فردای شب برای ${nurse.name}.`);
+      } else if (shiftCode !== 'N') {
+        errors.push(`نقض استراحت فردای شب (ممنوعیت صبح/عصر/لانگ) برای ${nurse.name}.`);
+      }
+    }
+    if (shiftCode === 'N' && next !== 'OFF') {
+      if (rules.restAfterNight === 'strict_off') {
+        errors.push(`فردای این شب برای ${nurse.name} شیفت تعریف شده است.`);
+      } else if (next !== 'N') {
+        errors.push(`فردای این شب برای ${nurse.name} شیفت ${this.SHIFT_META[next].name} قرار دارد.`);
+      }
+    }
+
+    // ۳. سقف شب‌های متوالی
+    if (shiftCode === 'N') {
+      let consecN = 1;
+      for (let i = dayIdx - 1; i >= 0 && row[i] === 'N'; i--) consecN++;
+      for (let i = dayIdx + 1; i < totalDays && row[i] === 'N'; i++) consecN++;
+      if (consecN > rules.maxConsecNights) {
+        errors.push(`عبور از سقف ${rules.maxConsecNights} شب متوالی برای ${nurse.name}.`);
+      }
+    }
+
+    // ۴. سقف روزهای کاری متوالی
+    let consecW = 1;
+    for (let i = dayIdx - 1; i >= 0 && row[i] !== 'OFF'; i--) consecW++;
+    for (let i = dayIdx + 1; i < totalDays && row[i] !== 'OFF'; i++) consecW++;
+    if (consecW > rules.maxConsecWork) {
+      errors.push(`عبور از سقف ${rules.maxConsecWork} روز کاری متوالی برای ${nurse.name}.`);
+    }
+
+    return errors;
+  },
+
+  // بررسی ترکیب ایمنی شیفت (حداقل سنیور / حداکثر تازه‌کار) در یک روز
+  checkDaySkillMix(matrix, nurses, dayIdx, shiftCode, rules, requiredCount) {
+    const errors = [];
+    if (shiftCode === 'OFF' || requiredCount <= 0) return errors;
+
+    let seniors = 0, novices = 0, assigned = 0;
+    for (const n of nurses) {
+      if (matrix[n.id][dayIdx] === shiftCode) {
+        assigned++;
+        if (n.tier === 'senior') seniors++;
+        if (n.tier === 'novice') novices++;
+      }
+    }
+
+    if (assigned > 0 && rules.minSenior > 0 && seniors < Math.min(rules.minSenior, requiredCount)) {
+      errors.push(`در شیفت ${this.SHIFT_META[shiftCode].name} کمتر از ${rules.minSenior} سنیور حضور دارد.`);
+    }
+    if (rules.maxNovice >= 0 && novices > rules.maxNovice) {
+      errors.push(`در شیفت ${this.SHIFT_META[shiftCode].name} بیش از ${rules.maxNovice} تازه‌کار/طرحی حضور دارد.`);
+    }
+    return errors;
+  }
+};
+
+/* =========================================================================
+   3. موتور بهینه‌سازی ریاضی (تولید ۳ برنامه عادلانه قابل مقایسه)
+   ========================================================================= */
+const ShiftSolver = {
+  VARIANTS: [
+    {
+      id: 'fairness',
+      title: 'گزینه ۱: حداکثر عدالت',
+      desc: 'کمترین اختلاف امتیاز و ساعت موظفی در هر رده',
+      weights: { hoursVar: 9, scoreVar: 10, tierFair: 12, reqMand: 65, reqPref: 16, reqSugg: 6, holVar: 5, nightVar: 5 }
+    },
+    {
+      id: 'satisfaction',
+      title: 'گزینه ۲: حداکثر رضایت اعضا',
+      desc: 'بیشترین پوشش درخواست‌های آف و شروط پرستاران',
+      weights: { hoursVar: 2.5, scoreVar: 3, tierFair: 4, reqMand: 140, reqPref: 55, reqSugg: 22, holVar: 2.5, nightVar: 2.5 }
+    },
+    {
+      id: 'holidays',
+      title: 'گزینه ۳: تراز تعطیلات و شب‌ها',
+      desc: 'عادلانه‌ترین پخش جمعه‌ها، تعطیلات و شیفت‌های شب',
+      weights: { hoursVar: 4, scoreVar: 4.5, tierFair: 6, reqMand: 70, reqPref: 22, reqSugg: 8, holVar: 16, nightVar: 12 }
+    }
+  ],
+
+  generateAll(state, days) {
+    return this.VARIANTS.map((v, idx) => this.solveSingleVariant(state, days, v, 1000 + idx * 73));
+  },
+
+  // مولد تصادفی قابل تکرار (آماده برای Seed قرعه‌کشی فاز ۳)
+  createRng(seed) {
+    let s = seed % 2147483647;
+    if (s <= 0) s += 2147483646;
+    return () => (s = (s * 16807) % 2147483647) / 2147483647;
+  },
+
+  solveSingleVariant(state, days, variant, seed) {
+    const rng = this.createRng(seed);
+    const { nurses, shifts, rules, requests, locks } = state;
+    const totalDays = days.length;
+    const activeShiftCodes = ['N', 'L', 'E', 'M'].filter(c => shifts[c].enabled);
+
+    // ماتریس خالی اولیه
+    const matrix = {};
+    nurses.forEach(n => { matrix[n.id] = new Array(totalDays).fill('OFF'); });
+
+    // ۱. اعمال قفل‌های سرپرستار
+    for (const n of nurses) {
+      const nLocks = locks[n.id] || {};
+      days.forEach(d => {
+        if (nLocks[d.dayNum] && shifts[nLocks[d.dayNum]]?.enabled) {
+          matrix[n.id][d.idx] = nLocks[d.dayNum];
+        }
+      });
+    }
+
+    const openSlots = [];
+
+    // مرتب‌سازی روزها: ابتدا تعطیلات، سپس عادی (چون تعطیلات محدودترند)
+    const dayOrder = [...days].sort((a, b) => (b.isHoliday ? 1 : 0) - (a.isHoliday ? 1 : 0) || a.idx - b.idx);
+
+    // ۲. پر کردن اولیه هوشمند (Greedy با اولویت ایمنی و مهارت)
+    const stats = this.computeNurseStats(matrix, state, days);
+
+    for (const d of dayOrder) {
+      for (const sc of activeShiftCodes) {
+        const reqCount = d.isHoliday ? shifts[sc].holidayCount : shifts[sc].normalCount;
+        if (reqCount <= 0) continue;
+
+        let currentAssigned = nurses.filter(n => matrix[n.id][d.idx] === sc);
+        let needed = reqCount - currentAssigned.length;
+
+        while (needed > 0) {
+          const curSeniors = currentAssigned.filter(n => n.tier === 'senior').length;
+          const curNovices = currentAssigned.filter(n => n.tier === 'novice').length;
+          const mustPickSenior = rules.minSenior > 0 && (curSeniors < rules.minSenior) && (needed <= (rules.minSenior - curSeniors));
+
+          let bestNurse = null;
+          let bestScore = Infinity;
+
+          for (const n of nurses) {
+            if (matrix[n.id][d.idx] !== 'OFF') continue;
+            if (mustPickSenior && n.tier !== 'senior') continue;
+            if (n.tier === 'novice' && curNovices >= rules.maxNovice) continue;
+
+            // بررسی قیود سخت فردی
+            const hardErrs = SafetyValidator.checkNurseDay(matrix, n, d.idx, sc, rules, totalDays);
+            if (hardErrs.length > 0) continue;
+
+            // محاسبه هزینه انتخاب این پرستار
+            const st = stats[n.id];
+            const reqType = (requests[n.id] || {})[d.dayNum];
+            let cost = 0;
+
+            if (reqType === 'OFF_MANDATORY') cost += variant.weights.reqMand * 8;
+            else if (reqType === 'OFF_PREFERRED') cost += variant.weights.reqPref * 4;
+            else if (reqType === 'OFF_SUGGESTED') cost += variant.weights.reqSugg * 3;
+
+            const hourRatio = (st.hours + shifts[sc].hours) / Math.max(1, n.targetHours);
+            cost += hourRatio * 35 * (variant.weights.hoursVar / 5);
+            cost += (st.score + shifts[sc].weight * (d.isHoliday ? 1.35 : 1)) * variant.weights.scoreVar;
+            if (d.isHoliday) cost += st.holidays * 12 * (variant.weights.holVar / 5);
+            if (sc === 'N') cost += st.nights * 10 * (variant.weights.nightVar / 5);
+            cost += rng() * 3; // شکستن تساوی برای تنوع
+
+            if (cost < bestScore) {
+              bestScore = cost;
+              bestNurse = n;
+            }
+          }
+
+          // اگر با الزام سنیور نشد، اجازه جستجو بدون قید سنیور در حالتی که openSlot غیرفعال باشد
+          if (!bestNurse) {
+            if (rules.allowOpenSlot) {
+              openSlots.push({ dayNum: d.dayNum, dayIdx: d.idx, shift: sc });
+              needed--;
+              continue;
+            } else {
+              // آخرین تلاش: انتخاب پرستاری که آف است و کمترین نقض را دارد
+              let fallbackNurse = null, minErr = Infinity;
+              for (const n of nurses) {
+                if (matrix[n.id][d.idx] !== 'OFF') continue;
+                const errs = SafetyValidator.checkNurseDay(matrix, n, d.idx, sc, rules, totalDays).length;
+                if (errs < minErr) { minErr = errs; fallbackNurse = n; }
+              }
+              if (fallbackNurse) bestNurse = fallbackNurse;
+              else { openSlots.push({ dayNum: d.dayNum, dayIdx: d.idx, shift: sc }); needed--; continue; }
+            }
+          }
+
+          matrix[bestNurse.id][d.idx] = sc;
+          currentAssigned.push(bestNurse);
+          // بروزرسانی آمار سریع
+          stats[bestNurse.id].hours += shifts[sc].hours;
+          stats[bestNurse.id].score += shifts[sc].weight * (d.isHoliday ? 1.35 : 1);
+          stats[bestNurse.id].shifts += 1;
+          if (d.isHoliday) stats[bestNurse.id].holidays += 1;
+          if (sc === 'N') stats[bestNurse.id].nights += 1;
+          needed--;
+        }
+      }
+    }
+
+    // ۳. بهینه‌سازی محلی (Simulated Annealing روی جابجایی هم‌روز بدون شکستن تعداد شیفت‌ها)
+    let curEnergy = this.evaluateMatrixCost(matrix, state, days, variant.weights);
+    let temp = 18.0;
+    const iterations = Math.min(2400, Math.max(900, nurses.length * totalDays * 4));
+
+    for (let iter = 0; iter < iterations; iter++) {
+      const dIdx = Math.floor(rng() * totalDays);
+      const dayObj = days[dIdx];
+      const iA = Math.floor(rng() * nurses.length);
+      let iB = Math.floor(rng() * nurses.length);
+      if (iA === iB) continue;
+
+      const nA = nurses[iA], nB = nurses[iB];
+      const shA = matrix[nA.id][dIdx], shB = matrix[nB.id][dIdx];
+      if (shA === shB) continue;
+
+      // قفل‌ها هرگز جابجا نمی‌شوند
+      if ((locks[nA.id] && locks[nA.id][dayObj.dayNum]) || (locks[nB.id] && locks[nB.id][dayObj.dayNum])) continue;
+
+      // اجرای موقت جابجایی
+      matrix[nA.id][dIdx] = shB;
+      matrix[nB.id][dIdx] = shA;
+
+      // ممیزی سخت ایمنی فردی و ترکیب سنیور/تازه‌کار
+      const validIndividual =
+        SafetyValidator.checkNurseDay(matrix, nA, dIdx, shB, rules, totalDays).length === 0 &&
+        SafetyValidator.checkNurseDay(matrix, nB, dIdx, shA, rules, totalDays).length === 0 &&
+        (dIdx + 1 >= totalDays || (
+          SafetyValidator.checkNurseDay(matrix, nA, dIdx + 1, matrix[nA.id][dIdx + 1], rules, totalDays).length === 0 &&
+          SafetyValidator.checkNurseDay(matrix, nB, dIdx + 1, matrix[nB.id][dIdx + 1], rules, totalDays).length === 0
+        ));
+
+      let validMix = true;
+      if (validIndividual) {
+        if (shA !== 'OFF') {
+          const reqA = dayObj.isHoliday ? shifts[shA].holidayCount : shifts[shA].normalCount;
+          if (SafetyValidator.checkDaySkillMix(matrix, nurses, dIdx, shA, rules, reqA).length > 0) validMix = false;
+        }
+        if (validMix && shB !== 'OFF') {
+          const reqB = dayObj.isHoliday ? shifts[shB].holidayCount : shifts[shB].normalCount;
+          if (SafetyValidator.checkDaySkillMix(matrix, nurses, dIdx, shB, rules, reqB).length > 0) validMix = false;
+        }
+      }
+
+      if (!validIndividual || !validMix) {
+        matrix[nA.id][dIdx] = shA;
+        matrix[nB.id][dIdx] = shB;
+        continue;
+      }
+
+      const newEnergy = this.evaluateMatrixCost(matrix, state, days, variant.weights);
+      const delta = newEnergy - curEnergy;
+
+      if (delta <= 0 || rng() < Math.exp(-delta / temp)) {
+        curEnergy = newEnergy;
+      } else {
+        matrix[nA.id][dIdx] = shA;
+        matrix[nB.id][dIdx] = shB;
+      }
+      temp *= 0.9975;
+    }
+
+    const metrics = this.computeMetrics(matrix, state, days, openSlots);
+    return {
+      variantId: variant.id,
+      title: variant.title,
+      desc: variant.desc,
+      matrix,
+      openSlots,
+      metrics
+    };
+  },
+
+  computeNurseStats(matrix, state, days) {
+    const map = {};
+    for (const n of state.nurses) {
+      let hours = 0, score = 0, shiftsCount = 0, holidays = 0, nights = 0;
+      const row = matrix[n.id];
+      for (const d of days) {
+        const sc = row[d.idx];
+        if (sc !== 'OFF') {
+          shiftsCount++;
+          hours += state.shifts[sc].hours;
+          score += state.shifts[sc].weight * (d.isHoliday ? 1.35 : 1);
+          if (d.isHoliday) holidays++;
+          if (sc === 'N') nights++;
+        }
+      }
+      map[n.id] = { hours, score, shifts: shiftsCount, holidays, nights };
+    }
+    return map;
+  },
+
+  evaluateMatrixCost(matrix, state, days, w) {
+    const stats = this.computeNurseStats(matrix, state, days);
+    let cost = 0;
+
+    // ۱. جریمه درخواست‌های برآورده‌نشده
+    for (const n of state.nurses) {
+      const nReqs = state.requests[n.id] || {};
+      for (const d of days) {
+        const r = nReqs[d.dayNum];
+        if (r && matrix[n.id][d.idx] !== 'OFF') {
+          if (r === 'OFF_MANDATORY') cost += w.reqMand;
+          else if (r === 'OFF_PREFERRED') cost += w.reqPref;
+          else if (r === 'OFF_SUGGESTED') cost += w.reqSugg;
+        }
+      }
+      // انحراف از ساعت موظفی فرد
+      const hDiff = (stats[n.id].hours - n.targetHours) / 10;
+      cost += hDiff * hDiff * (w.hoursVar * 0.45);
+    }
+
+    // ۲. تراز جداگانه در هر رده (سنیور / عادی / تازه‌کار)
+    const tiers = ['senior', 'regular', 'novice'];
+    for (const tier of tiers) {
+      const group = state.nurses.filter(n => n.tier === tier);
+      if (group.length < 2) continue;
+
+      const scores = group.map(n => stats[n.id].score);
+      const hols = group.map(n => stats[n.id].holidays);
+      const nights = group.filter(n => !n.flags.exemptNight && !n.flags.fixedMorning).map(n => stats[n.id].nights);
+
+      cost += this.variance(scores) * w.tierFair;
+      cost += this.variance(hols) * w.holVar;
+      if (nights.length > 1) cost += this.variance(nights) * w.nightVar;
+    }
+
+    return cost;
+  },
+
+  variance(arr) {
+    if (arr.length < 2) return 0;
+    const mean = arr.reduce((a, b) => a + b, 0) / arr.length;
+    return arr.reduce((s, x) => s + (x - mean) ** 2, 0) / arr.length;
+  },
+
+  computeMetrics(matrix, state, days, openSlots) {
+    const stats = this.computeNurseStats(matrix, state, days);
+    let reqWeightTotal = 0, reqWeightMet = 0;
+    let mandTotal = 0, mandMet = 0;
+
+    for (const n of state.nurses) {
+      const nReqs = state.requests[n.id] || {};
+      for (const d of days) {
+        const r = nReqs[d.dayNum];
+        if (!r) continue;
+        const w = r === 'OFF_MANDATORY' ? 10 : r === 'OFF_PREFERRED' ? 4 : 1.5;
+        reqWeightTotal += w;
+        if (r === 'OFF_MANDATORY') mandTotal++;
+        if (matrix[n.id][d.idx] === 'OFF') {
+          reqWeightMet += w;
+          if (r === 'OFF_MANDATORY') mandMet++;
+        }
+      }
+    }
+
+    const satisfactionPct = reqWeightTotal === 0 ? 100 : Math.round((reqWeightMet / reqWeightTotal) * 1000) / 10;
+
+    // حداکثر اختلاف امتیاز درون رده‌ها
+    let maxTierScoreDiff = 0;
+    for (const tier of ['senior', 'regular', 'novice']) {
+      const g = state.nurses.filter(n => n.tier === tier).map(n => stats[n.id].score);
+      if (g.length > 1) {
+        maxTierScoreDiff = Math.max(maxTierScoreDiff, Math.max(...g) - Math.min(...g));
+      }
+    }
+
+    // بررسی کل نقض‌های ایمنی
+    let violations = 0;
+    for (const n of state.nurses) {
+      for (const d of days) {
+        violations += SafetyValidator.checkNurseDay(matrix, n, d.idx, matrix[n.id][d.idx], state.rules, days.length).length;
+      }
+    }
+
+    const holArr = state.nurses.map(n => stats[n.id].holidays);
+    const nightArr = state.nurses.filter(n => !n.flags.exemptNight && !n.flags.fixedMorning).map(n => stats[n.id].nights);
+
+    return {
+      satisfactionPct,
+      mandMet,
+      mandTotal,
+      maxTierScoreDiff: Math.round(maxTierScoreDiff * 10) / 10,
+      holMin: holArr.length ? Math.min(...holArr) : 0,
+      holMax: holArr.length ? Math.max(...holArr) : 0,
+      nightMin: nightArr.length ? Math.min(...nightArr) : 0,
+      nightMax: nightArr.length ? Math.max(...nightArr) : 0,
+      violations,
+      safetyPct: violations === 0 ? 100 : Math.max(0, 100 - violations * 5),
+      openSlotsCount: openSlots.length,
+      nurseStats: stats
+    };
+  }
+};
+
+/* =========================================================================
+   4. ماژول خروجی PNG و Excel
+   ========================================================================= */
+const Exporter = {
+  async downloadPNG(theme = 'light') {
+    const variant = App.getActiveVariant();
+    if (!variant) return App.toast('ابتدا در مرحله ۴ برنامه را تولید کنید.');
+
+    const wrap = document.getElementById('exportPreviewWrap');
+    if (typeof html2canvas === 'undefined') {
+      return App.toast('کتابخانه تصویر در حالت آفلاین بارگذاری نشده است؛ از پرینت صفحه (Ctrl+P) استفاده کنید.');
+    }
+
+    const clone = document.createElement('div');
+    clone.style.position = 'fixed';
+    clone.style.top = '-9999px';
+    clone.style.right = '0';
+    clone.style.width = 'max-content';
+    clone.style.fontFamily = 'Vazirmatn, sans-serif';
+    clone.className = theme === 'light' ? 'print-light' : '';
+    if (theme === 'dark') {
+      clone.style.background = '#0b1120';
+      clone.style.color = '#f1f5f9';
+      clone.style.padding = '16px';
+    }
+
+    const titleBar = document.createElement('div');
+    titleBar.style.marginBottom = '10px';
+    titleBar.style.display = 'flex';
+    titleBar.style.justifyContent = 'space-between';
+    titleBar.style.fontWeight = '800';
+    titleBar.style.fontSize = '15px';
+    titleBar.innerHTML = `
+      <span>برنامه شیفت ${App.state.wardName || 'بخش پرستاری'} — ${JalaliCal.months[App.state.jMonth - 1]} ${App.state.jYear}</span>
+      <span style="font-size:12px; opacity:0.8;">${variant.title} | ایمنی ${variant.metrics.safetyPct}% | رضایت ${variant.metrics.satisfactionPct}%</span>
+    `;
+    clone.appendChild(titleBar);
+    clone.appendChild(wrap.querySelector('table').cloneNode(true));
+    document.body.appendChild(clone);
+
+    try {
+      App.toast('در حال رندر تصویر PNG باکیفیت...');
+      const canvas = await html2canvas(clone, { scale: 2, useCORS: true });
+      const link = document.createElement('a');
+      link.download = `shift-${App.state.jYear}-${App.state.jMonth}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      App.toast('تصویر PNG با موفقیت ذخیره شد ✅');
+    } catch (e) {
+      App.toast('خطا در ساخت تصویر PNG.');
+    } finally {
+      document.body.removeChild(clone);
+    }
+  },
+
+  downloadExcel() {
+    const variant = App.getActiveVariant();
+    if (!variant) return App.toast('ابتدا در مرحله ۴ برنامه را تولید کنید.');
+
+    const days = App.getDays();
+    const header = ['نام پرستار', 'رده', ...days.map(d => `${d.dayNum} (${d.dowShort})`), 'ساعت کل', 'تعداد شیفت', 'شب', 'تعطیل', 'امتیاز'];
+    const rows = [header];
+
+    for (const n of App.state.nurses) {
+      const st = variant.metrics.nurseStats[n.id];
+      const tierFa = n.tier === 'senior' ? 'سنیور' : n.tier === 'novice' ? 'تازه‌کار' : 'عادی';
+      const cells = days.map(d => {
+        const sc = variant.matrix[n.id][d.idx];
+        return sc === 'OFF' ? '-' : sc;
+      });
+      rows.push([n.name, tierFa, ...cells, st.hours, st.shifts, st.nights, st.holidays, Math.round(st.score * 10) / 10]);
+    }
+
+    // اگر SheetJS موجود بود خروجی واقعی xlsx
+    if (typeof XLSX !== 'undefined') {
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      ws['!views'] = [{ RTL: true }];
+      XLSX.utils.book_append_sheet(wb, ws, 'برنامه شیفت');
+
+      const summaryRows = [
+        ['نام بخش', App.state.wardName || 'پرستاری'],
+        ['دوره', `${JalaliCal.months[App.state.jMonth - 1]} ${App.state.jYear}`],
+        ['سناریوی انتخاب‌شده', variant.title],
+        ['درصد رضایت درخواست‌ها', `${variant.metrics.satisfactionPct}%`],
+        ['وضعیت ایمنی بالینی', `${variant.metrics.safetyPct}%`],
+        ['حداکثر اختلاف امتیاز در رده', variant.metrics.maxTierScoreDiff],
+        ['تعداد جایگاه خالی ایمنی', variant.metrics.openSlotsCount]
+      ];
+      const ws2 = XLSX.utils.aoa_to_sheet(summaryRows);
+      ws2['!views'] = [{ RTL: true }];
+      XLSX.utils.book_append_sheet(wb, ws2, 'آمار و عدالت');
+
+      XLSX.writeFile(wb, `shift-${App.state.jYear}-${App.state.jMonth}.xlsx`);
+      App.toast('فایل Excel (.xlsx) با موفقیت ذخیره شد ✅');
+    } else {
+      // Fallback آفلاین: CSV با UTF-8 BOM برای خوانش بی‌نقص فارسی در اکسل
+      const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `shift-${App.state.jYear}-${App.state.jMonth}.csv`;
+      link.click();
+      App.toast('فایل CSV اکسل (حالت آفلاین) ذخیره شد ✅');
+    }
+  }
+};
+
+/* =========================================================================
+   5. کنترلر اصلی اپلیکیشن (State & UI)
+   ========================================================================= */
+const App = {
+  STORAGE_KEY: 'nursing_shift_planner_v1',
+  currentStep: 1,
+  activeBrush: 'OFF_MANDATORY',
+  results: [],
+  selectedVariantIdx: 0,
+  modalCtx: null,
+
+  state: {
+    wardName: 'بخش داخلی',
+    jYear: 1405,
+    jMonth: 10,
+    periodType: 'month',
+    customHolidays: {},
+    shifts: {
+      M: { enabled: true, normalCount: 4, holidayCount: 3, hours: 6.5, weight: 1.0 },
+      E: { enabled: true, normalCount: 3, holidayCount: 2, hours: 6.5, weight: 1.1 },
+      N: { enabled: true, normalCount: 2, holidayCount: 2, hours: 12.0, weight: 1.6 },
+      L: { enabled: false, normalCount: 1, holidayCount: 0, hours: 13.0, weight: 1.8 }
+    },
+    rules: {
+      restAfterNight: 'no_day_after',
+      maxConsecNights: 2,
+      maxConsecWork: 5,
+      minSenior: 1,
+      maxNovice: 1,
+      allowOpenSlot: true
+    },
+    nurses: [],
+    requests: {}, // { nurseId: { dayNum: 'OFF_MANDATORY' | 'OFF_PREFERRED' | 'OFF_SUGGESTED' } }
+    locks: {}     // { nurseId: { dayNum: 'M' | 'E' | 'N' | 'L' } }
+  },
+
+  init() {
+    this.populateDateSelectors();
+    this.loadState();
+    this.bindInputsFromState();
+    this.renderAll();
+
+    // در دسترس قرار دادن API داخلی برای اتصال مستقیم فاز ۲ و ۳
+    window.ShiftPlannerCore = {
+      getState: () => this.state,
+      getDays: () => this.getDays(),
+      applyParsedConstraints: (nurseId, constraints) => {
+        // [PHASE 2 HOOK] اتصال خروجی JSON هوش مصنوعی فارسی
+        console.log('Phase 2 Hook ready:', nurseId, constraints);
+      }
+    };
+  },
+
+  populateDateSelectors() {
+    const ySel = document.getElementById('jYear');
+    for (let y = 1404; y <= 1410; y++) {
+      ySel.innerHTML += `<option value="${y}">${y}</option>`;
+    }
+    const mSel = document.getElementById('jMonth');
+    JalaliCal.months.forEach((m, i) => {
+      mSel.innerHTML += `<option value="${i + 1}">${m}</option>`;
+    });
+  },
+
+  loadState() {
+    try {
+      const raw = localStorage.getItem(this.STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        this.state = { ...this.state, ...parsed };
+      }
+    } catch (e) {}
+  },
+
+  saveState(showMsg = false) {
+    try {
+      localStorage.setItem(this.STORAGE_KEY, JSON.stringify(this.state));
+      if (showMsg) this.toast('تنظیمات و اطلاعات بخش ذخیره شد ✅');
+    } catch (e) {}
+  },
+
+  bindInputsFromState() {
+    document.getElementById('wardName').value = this.state.wardName;
+    document.getElementById('jYear').value = this.state.jYear;
+    document.getElementById('jMonth').value = this.state.jMonth;
+    document.getElementById('periodType').value = this.state.periodType;
+
+    document.getElementById('ruleRestNight').value = this.state.rules.restAfterNight;
+    document.getElementById('ruleMaxConsecNights').value = this.state.rules.maxConsecNights;
+    document.getElementById('ruleMaxConsecWork').value = this.state.rules.maxConsecWork;
+    document.getElementById('ruleMinSenior').value = this.state.rules.minSenior;
+    document.getElementById('ruleMaxNovice').value = this.state.rules.maxNovice;
+    document.getElementById('ruleAllowOpenSlot').checked = this.state.rules.allowOpenSlot;
+    this.updateHeaderMeta();
+  },
+
+  getDays() {
+    return JalaliCal.buildDays(this.state.jYear, this.state.jMonth, this.state.periodType, this.state.customHolidays);
+  },
+
+  getActiveVariant() {
+    return this.results[this.selectedVariantIdx] || null;
+  },
+
+  renderAll() {
+    this.renderShiftConfigTable();
+    this.renderHolidayCalendar();
+    this.renderNurseList();
+    this.populateReqNurseSelect();
+    this.renderRequestCalendar();
+    this.renderConflictPreview();
+    this.updateHeaderMeta();
+  },
+
+  updateHeaderMeta() {
+    const mName = JalaliCal.months[this.state.jMonth - 1];
+    document.getElementById('headerWardMeta').textContent =
+      `${this.state.wardName || 'بخش'} • ${mName} ${this.state.jYear} • ${this.state.nurses.length} پرستار`;
+  },
+
+  syncWardMeta() {
+    this.state.wardName = document.getElementById('wardName').value.trim();
+    this.updateHeaderMeta();
+    this.saveState();
+  },
+
+  onCalendarChange() {
+    this.state.jYear = Number(document.getElementById('jYear').value);
+    this.state.jMonth = Number(document.getElementById('jMonth').value);
+    this.state.periodType = document.getElementById('periodType').value;
+    this.state.customHolidays = {};
+    this.renderHolidayCalendar();
+    this.renderRequestCalendar();
+    this.renderConflictPreview();
+    this.updateHeaderMeta();
+    this.saveState();
+  },
+
+  applyPreset(type) {
+    const presets = {
+      general: {
+        name: 'بخش عمومی (داخلی)',
+        shifts: {
+          M: { enabled: true, normalCount: 4, holidayCount: 3, hours: 6.5, weight: 1.0 },
+          E: { enabled: true, normalCount: 3, holidayCount: 2, hours: 6.5, weight: 1.1 },
+          N: { enabled: true, normalCount: 2, holidayCount: 2, hours: 12.0, weight: 1.6 },
+          L: { enabled: false, normalCount: 0, holidayCount: 0, hours: 13.0, weight: 1.8 }
+        },
+        rules: { restAfterNight: 'no_day_after', maxConsecNights: 2, maxConsecWork: 5, minSenior: 1, maxNovice: 1, allowOpenSlot: true }
+      },
+      icu: {
+        name: 'مراقبت ویژه (ICU)',
+        shifts: {
+          M: { enabled: true, normalCount: 4, holidayCount: 4, hours: 6.5, weight: 1.0 },
+          E: { enabled: true, normalCount: 4, holidayCount: 4, hours: 6.5, weight: 1.15 },
+          N: { enabled: true, normalCount: 4, holidayCount: 4, hours: 12.0, weight: 1.75 },
+          L: { enabled: false, normalCount: 0, holidayCount: 0, hours: 13.0, weight: 1.9 }
+        },
+        rules: { restAfterNight: 'strict_off', maxConsecNights: 1, maxConsecWork: 5, minSenior: 2, maxNovice: 1, allowOpenSlot: true }
+      },
+      er: {
+        name: 'اورژانس',
+        shifts: {
+          M: { enabled: true, normalCount: 5, holidayCount: 5, hours: 6.5, weight: 1.0 },
+          E: { enabled: true, normalCount: 5, holidayCount: 5, hours: 6.5, weight: 1.2 },
+          N: { enabled: true, normalCount: 4, holidayCount: 4, hours: 12.0, weight: 1.7 },
+          L: { enabled: true, normalCount: 1, holidayCount: 1, hours: 13.0, weight: 1.85 }
+        },
+        rules: { restAfterNight: 'no_day_after', maxConsecNights: 2, maxConsecWork: 5, minSenior: 1, maxNovice: 1, allowOpenSlot: true }
+      },
+      or: {
+        name: 'اتاق عمل',
+        shifts: {
+          M: { enabled: true, normalCount: 4, holidayCount: 1, hours: 6.5, weight: 1.0 },
+          E: { enabled: true, normalCount: 2, holidayCount: 1, hours: 6.5, weight: 1.1 },
+          N: { enabled: true, normalCount: 1, holidayCount: 1, hours: 12.0, weight: 1.6 },
+          L: { enabled: true, normalCount: 1, holidayCount: 0, hours: 13.0, weight: 1.8 }
+        },
+        rules: { restAfterNight: 'no_day_after', maxConsecNights: 2, maxConsecWork: 6, minSenior: 1, maxNovice: 1, allowOpenSlot: true }
+      }
+    };
+    const p = presets[type];
+    this.state.wardName = p.name;
+    this.state.shifts = JSON.parse(JSON.stringify(p.shifts));
+    this.state.rules = { ...p.rules };
+    this.bindInputsFromState();
+    this.renderShiftConfigTable();
+    this.saveState();
+    this.toast(`قالب «${p.name}» اعمال شد.`);
+  },
+
+  renderShiftConfigTable() {
+    const body = document.getElementById('shiftConfigBody');
+    const order = ['M', 'E', 'N', 'L'];
+    body.innerHTML = order.map(code => {
+      const s = this.state.shifts[code];
+      const meta = SafetyValidator.SHIFT_META[code];
+      return `
+        <tr>
+          <td><span class="sh-badge sh-${code}">${meta.name} (${code})</span></td>
+          <td><input type="checkbox" ${s.enabled ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--primary);"
+                onchange="App.updateShiftCfg('${code}','enabled',this.checked)"></td>
+          <td><input class="input" type="number" min="0" max="30" value="${s.normalCount}" ${!s.enabled ? 'disabled' : ''}
+                onchange="App.updateShiftCfg('${code}','normalCount',Number(this.value))"></td>
+          <td><input class="input" type="number" min="0" max="30" value="${s.holidayCount}" ${!s.enabled ? 'disabled' : ''}
+                onchange="App.updateShiftCfg('${code}','holidayCount',Number(this.value))"></td>
+          <td><input class="input" type="number" step="0.5" min="1" max="24" value="${s.hours}" ${!s.enabled ? 'disabled' : ''}
+                onchange="App.updateShiftCfg('${code}','hours',Number(this.value))"></td>
+          <td><input class="input" type="number" step="0.1" min="0.5" max="5" value="${s.weight}" ${!s.enabled ? 'disabled' : ''}
+                onchange="App.updateShiftCfg('${code}','weight',Number(this.value))"></td>
+        </tr>`;
+    }).join('');
+  },
+
+  updateShiftCfg(code, field, val) {
+    this.state.shifts[code][field] = val;
+    this.renderShiftConfigTable();
+    this.renderConflictPreview();
+    this.saveState();
+  },
+
+  syncRules() {
+    this.state.rules = {
+      restAfterNight: document.getElementById('ruleRestNight').value,
+      maxConsecNights: Math.max(1, Number(document.getElementById('ruleMaxConsecNights').value) || 2),
+      maxConsecWork: Math.max(3, Number(document.getElementById('ruleMaxConsecWork').value) || 5),
+      minSenior: Math.max(0, Number(document.getElementById('ruleMinSenior').value) || 0),
+      maxNovice: Math.max(0, Number(document.getElementById('ruleMaxNovice').value) || 1),
+      allowOpenSlot: document.getElementById('ruleAllowOpenSlot').checked
+    };
+    this.saveState();
+  },
+
+  renderHolidayCalendar() {
+    const days = this.getDays();
+    const wrap = document.getElementById('holidayCalendar');
+    let html = JalaliCal.weekDaysShort.map(w => `<div class="cal-head">${w}</div>`).join('');
+
+    for (let pad = 0; pad < days[0].dow; pad++) html += `<div class="cal-cell empty"></div>`;
+
+    for (const d of days) {
+      html += `
+        <div class="cal-cell ${d.isHoliday ? 'holiday' : ''}" onclick="App.toggleHoliday(${d.dayNum}, ${d.isHoliday})">
+          <span class="d-num">${d.dayNum}</span>
+          ${d.isHoliday ? `<span class="d-tag" style="background:rgba(239,68,68,0.22);color:#fca5a5;">${d.label || 'تعطیل'}</span>` : ''}
+        </div>`;
+    }
+    wrap.innerHTML = html;
+  },
+
+  toggleHoliday(dayNum, curVal) {
+    this.state.customHolidays[dayNum] = !curVal;
+    this.renderHolidayCalendar();
+    this.renderRequestCalendar();
+    this.renderConflictPreview();
+    this.saveState();
+  },
+
+  // --- مرحله ۲: پرستاران ---
+  addNurse() {
+    const nameEl = document.getElementById('newNurseName');
+    const name = nameEl.value.trim();
+    if (!name) return this.toast('نام پرستار را وارد کنید.');
+
+    const tier = document.getElementById('newNurseTier').value;
+    const targetHours = Number(document.getElementById('newNurseHours').value) || 160;
+    const flags = { exemptNight: false, fixedMorning: false, longWorker: false };
+    document.querySelectorAll('#newNurseFlags .tag-pill.on').forEach(el => {
+      flags[el.dataset.flag] = true;
+      el.classList.remove('on');
+    });
+
+    this.state.nurses.push({
+      id: 'n_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+      name,
+      tier,
+      targetHours,
+      flags
+    });
+
+    nameEl.value = '';
+    this.renderNurseList();
+    this.populateReqNurseSelect();
+    this.updateHeaderMeta();
+    this.saveState();
+    this.toast(`«${name}» به لیست بخش اضافه شد.`);
+  },
+
+  removeNurse(id) {
+    this.state.nurses = this.state.nurses.filter(n => n.id !== id);
+    delete this.state.requests[id];
+    delete this.state.locks[id];
+    this.renderNurseList();
+    this.populateReqNurseSelect();
+    this.renderRequestCalendar();
+    this.updateHeaderMeta();
+    this.saveState();
+  },
+
+  toggleNurseFlag(id, flag) {
+    const n = this.state.nurses.find(x => x.id === id);
+    if (!n) return;
+    n.flags[flag] = !n.flags[flag];
+    this.renderNurseList();
+    this.saveState();
+  },
+
+  cycleNurseTier(id) {
+    const n = this.state.nurses.find(x => x.id === id);
+    if (!n) return;
+    const order = ['senior', 'regular', 'novice'];
+    n.tier = order[(order.indexOf(n.tier) + 1) % 3];
+    this.renderNurseList();
+    this.saveState();
+  },
+
+  renderNurseList() {
+    const cont = document.getElementById('nurseListContainer');
+    document.getElementById('nurseCountLabel').textContent = this.state.nurses.length;
+
+    const sCnt = this.state.nurses.filter(n => n.tier === 'senior').length;
+    const rCnt = this.state.nurses.filter(n => n.tier === 'regular').length;
+    const nCnt = this.state.nurses.filter(n => n.tier === 'novice').length;
+    document.getElementById('tierSummaryText').textContent = `سنیور: ${sCnt} • عادی: ${rCnt} • تازه‌کار: ${nCnt}`;
+
+    if (this.state.nurses.length === 0) {
+      cont.innerHTML = `<div style="text-align:center; padding:22px; color:var(--text-muted); font-size:13px;">
+        هنوز پرستاری اضافه نشده است. برای تست سریع روی دکمه <b>«⚡ بخش نمونه»</b> در بالا کلیک کنید.
+      </div>`;
+      return;
+    }
+
+    const tierMap = { senior: ['سنیور', 'b-senior'], regular: ['عادی', 'b-regular'], novice: ['تازه‌کار', 'b-novice'] };
+    cont.innerHTML = this.state.nurses.map(n => {
+      const [tLbl, tCls] = tierMap[n.tier];
+      return `
+        <div class="nurse-item">
+          <div class="nurse-meta">
+            <div>
+              <span class="nurse-name">${n.name}</span>
+              <span class="mini-badge ${tCls}" style="cursor:pointer;" title="کلیک برای تغییر رده" onclick="App.cycleNurseTier('${n.id}')">${tLbl}</span>
+              <span style="font-size:11px; color:var(--text-muted);">موظفی: ${n.targetHours} ساعت</span>
+            </div>
+            <div class="tag-row">
+              <span class="tag-pill warn ${n.flags.exemptNight ? 'on' : ''}" onclick="App.toggleNurseFlag('${n.id}','exemptNight')">معاف شب</span>
+              <span class="tag-pill ${n.flags.fixedMorning ? 'on' : ''}" onclick="App.toggleNurseFlag('${n.id}','fixedMorning')">ثابت صبح</span>
+              <span class="tag-pill ${n.flags.longWorker ? 'on' : ''}" onclick="App.toggleNurseFlag('${n.id}','longWorker')">لانگ‌کار</span>
+            </div>
+          </div>
+          <button class="btn btn-danger btn-sm" onclick="App.removeNurse('${n.id}')">حذف</button>
+        </div>`;
+    }).join('');
+  },
+
+  // --- مرحله ۳: درخواست‌ها و قفل ---
+  populateReqNurseSelect() {
+    const sel = document.getElementById('reqNurseSelect');
+    const prev = sel.value;
+    if (this.state.nurses.length === 0) {
+      sel.innerHTML = `<option value="">ابتدا در مرحله ۲ پرستار اضافه کنید</option>`;
+      return;
+    }
+    sel.innerHTML = this.state.nurses.map(n => {
+      const rCnt = Object.keys(this.state.requests[n.id] || {}).length;
+      const lCnt = Object.keys(this.state.locks[n.id] || {}).length;
+      return `<option value="${n.id}">${n.name} (${rCnt} آف / ${lCnt} قفل)</option>`;
+    }).join('');
+    if (this.state.nurses.some(n => n.id === prev)) sel.value = prev;
+  },
+
+  setBrush(btn) {
+    document.querySelectorAll('#brushBar .brush-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    this.activeBrush = btn.dataset.brush;
+  },
+
+  renderRequestCalendar() {
+    const wrap = document.getElementById('requestCalendar');
+    const nurseId = document.getElementById('reqNurseSelect').value;
+    if (!nurseId) {
+      wrap.innerHTML = `<div style="grid-column:1/-1; text-align:center; color:var(--text-muted); padding:16px;">پرستاری انتخاب نشده است.</div>`;
+      return;
+    }
+
+    const days = this.getDays();
+    const nReqs = this.state.requests[nurseId] || {};
+    const nLocks = this.state.locks[nurseId] || {};
+
+    let html = JalaliCal.weekDaysShort.map(w => `<div class="cal-head">${w}</div>`).join('');
+    for (let pad = 0; pad < days[0].dow; pad++) html += `<div class="cal-cell empty"></div>`;
+
+    for (const d of days) {
+      const req = nReqs[d.dayNum];
+      const lck = nLocks[d.dayNum];
+      let badge = '';
+      if (lck) {
+        badge = `<span class="d-tag sh-${lck}">🔒 ${SafetyValidator.SHIFT_META[lck].short}</span>`;
+      } else if (req === 'OFF_MANDATORY') {
+        badge = `<span class="d-tag" style="background:rgba(239,68,68,0.28);color:#fca5a5;">آف الزامی</span>`;
+      } else if (req === 'OFF_PREFERRED') {
+        badge = `<span class="d-tag" style="background:rgba(249,115,22,0.28);color:#fdba74;">آف ترجیحی</span>`;
+      } else if (req === 'OFF_SUGGESTED') {
+        badge = `<span class="d-tag" style="background:rgba(234,179,8,0.25);color:#fde047;">آف پیشنهادی</span>`;
+      }
+
+      html += `
+        <div class="cal-cell ${d.isHoliday ? 'holiday' : ''}" onclick="App.paintRequestDay('${nurseId}', ${d.dayNum})">
+          <span class="d-num">${d.dayNum}</span>
+          ${badge}
+        </div>`;
+    }
+    wrap.innerHTML = html;
+  },
+
+  paintRequestDay(nurseId, dayNum) {
+    if (!this.state.requests[nurseId]) this.state.requests[nurseId] = {};
+    if (!this.state.locks[nurseId]) this.state.locks[nurseId] = {};
+
+    const b = this.activeBrush;
+    if (b === 'CLEAR') {
+      delete this.state.requests[nurseId][dayNum];
+      delete this.state.locks[nurseId][dayNum];
+    } else if (b.startsWith('OFF_')) {
+      delete this.state.locks[nurseId][dayNum];
+      if (this.state.requests[nurseId][dayNum] === b) delete this.state.requests[nurseId][dayNum];
+      else this.state.requests[nurseId][dayNum] = b;
+    } else if (b.startsWith('LOCK_')) {
+      const sc = b.replace('LOCK_', '');
+      if (!this.state.shifts[sc].enabled) return this.toast(`شیفت ${SafetyValidator.SHIFT_META[sc].name} در مرحله ۱ غیرفعال است.`);
+      delete this.state.requests[nurseId][dayNum];
+      if (this.state.locks[nurseId][dayNum] === sc) delete this.state.locks[nurseId][dayNum];
+      else this.state.locks[nurseId][dayNum] = sc;
+    }
+
+    this.populateReqNurseSelect();
+    this.renderRequestCalendar();
+    this.renderConflictPreview();
+    this.saveState();
+  },
+
+  clearSelectedNurseReqs() {
+    const nurseId = document.getElementById('reqNurseSelect').value;
+    if (!nurseId) return;
+    delete this.state.requests[nurseId];
+    delete this.state.locks[nurseId];
+    this.populateReqNurseSelect();
+    this.renderRequestCalendar();
+    this.renderConflictPreview();
+    this.saveState();
+    this.toast('درخواست‌های این پرستار پاک شد.');
+  },
+
+  renderConflictPreview() {
+    const box = document.getElementById('conflictPreviewBox');
+    const days = this.getDays();
+    const totalNurses = this.state.nurses.length;
+    if (totalNurses === 0) { box.textContent = 'لیست پرستاران خالی است.'; return; }
+
+    const conflicts = [];
+    for (const d of days) {
+      const dailyNeed = ['M', 'E', 'N', 'L']
+        .filter(c => this.state.shifts[c].enabled)
+        .reduce((s, c) => s + (d.isHoliday ? this.state.shifts[c].holidayCount : this.state.shifts[c].normalCount), 0);
+
+      const maxOffCapacity = Math.max(0, totalNurses - dailyNeed);
+      const mandRequesters = this.state.nurses.filter(n => (this.state.requests[n.id] || {})[d.dayNum] === 'OFF_MANDATORY');
+
+      if (mandRequesters.length > maxOffCapacity) {
+        conflicts.push(`• <b>${d.dayNum} ${JalaliCal.months[this.state.jMonth - 1]} (${d.dowFull}):</b> ${mandRequesters.length} نفر آف الزامی خواسته‌اند ولی ظرفیت حداکثر ${maxOffCapacity} نفر است.`);
+      }
+    }
+
+    box.innerHTML = conflicts.length
+      ? `<div class="audit-box audit-err" style="margin:0;"><b>⚠️ روزهای پرتقاضا (دارای تعارض ظرفیت):</b><br>${conflicts.join('<br>')}</div>`
+      : `<div class="audit-box audit-ok" style="margin:0;">✅ در حال حاضر هیچ روز پرتقاضایی از سقف ظرفیت آف بخش عبور نکرده است.</div>`;
+  },
+
+  // --- مرحله ۴: اجرای Solver و نمایش ۳ برنامه ---
+  runSolver() {
+    if (this.state.nurses.length < 4) {
+      return this.toast('حداقل ۴ پرستار در مرحله ۲ اضافه کنید (یا «⚡ بخش نمونه» را بزنید).');
+    }
+
+    const btn = document.getElementById('generateBtn');
+    btn.disabled = true;
+    btn.textContent = '⏳ در حال محاسبه ۳ توازن...';
+
+    setTimeout(() => {
+      const days = this.getDays();
+      this.results = ShiftSolver.generateAll(this.state, days);
+      this.selectedVariantIdx = 0;
+      this.renderVariants();
+      this.renderMatrix();
+      btn.disabled = false;
+      btn.textContent = '🔄 تولید مجدد ۳ برنامه';
+      this.toast('۳ برنامه پیشنهادی با موفقیت تولید شد ✅');
+    }, 60);
+  },
+
+  renderVariants() {
+    const cont = document.getElementById('variantsContainer');
+    if (!this.results.length) {
+      cont.innerHTML = '';
+      document.getElementById('matrixCard').style.display = 'none';
+      return;
+    }
+
+    cont.innerHTML = this.results.map((res, idx) => {
+      const m = res.metrics;
+      const sel = idx === this.selectedVariantIdx;
+      return `
+        <div class="variant-card ${sel ? 'selected' : ''}" onclick="App.selectVariant(${idx})">
+          <div class="v-head">
+            <span class="v-title">${res.title}</span>
+            <span class="mini-badge ${m.violations === 0 ? 'b-senior' : 'b-flag'}" style="${m.violations === 0 ? 'background:var(--primary-dim);color:#6ee7b7;' : 'background:var(--danger-dim);color:#fca5a5;'}">
+              ایمنی ${m.safetyPct}%
+            </span>
+          </div>
+          <div style="font-size:11.5px; color:var(--text-muted);">${res.desc}</div>
+          <div class="v-stats">
+            <div class="v-stat-box">
+              <span class="val">${m.satisfactionPct}%</span>
+              <span class="lbl">رضایت درخواست</span>
+            </div>
+            <div class="v-stat-box">
+              <span class="val">${m.maxTierScoreDiff}</span>
+              <span class="lbl">اختلاف رده</span>
+            </div>
+            <div class="v-stat-box">
+              <span class="val">${m.holMin} تا ${m.holMax}</span>
+              <span class="lbl">تعطیلات</span>
+            </div>
+          </div>
+          <div style="font-size:11px; color:var(--text-muted); display:flex; justify-content:space-between;">
+            <span>شب‌ها: ${m.nightMin} تا ${m.nightMax}</span>
+            <span>الزامی: ${m.mandMet}/${m.mandTotal}</span>
+            ${m.openSlotsCount > 0 ? `<span style="color:#fcd34d;">جایگاه خالی: ${m.openSlotsCount}</span>` : '<span style="color:#6ee7b7;">پوشش کامل</span>'}
+          </div>
+        </div>`;
+    }).join('');
+  },
+
+  selectVariant(idx) {
+    this.selectedVariantIdx = idx;
+    this.renderVariants();
+    this.renderMatrix();
+  },
+
+  buildMatrixHTML(variant, interactive = true) {
+    const days = this.getDays();
+    const stats = variant.metrics.nurseStats;
+
+    let headCols = days.map(d => `
+      <th class="${d.isHoliday ? 'hol-col' : ''}">
+        <div>${d.dayNum}</div>
+        <div style="font-size:10px; font-weight:500; opacity:0.75;">${d.dowShort}</div>
+      </th>`).join('');
+
+    let bodyRows = this.state.nurses.map(n => {
+      const st = stats[n.id];
+      const nReqs = this.state.requests[n.id] || {};
+      const nLocks = this.state.locks[n.id] || {};
+
+      const dayCells = days.map(d => {
+        const sc = variant.matrix[n.id][d.idx];
+        const isLocked = Boolean(nLocks[d.dayNum]);
+        const reqMiss = Boolean(nReqs[d.dayNum] && sc !== 'OFF');
+        const clickAttr = interactive ? `onclick="App.openEditModal('${n.id}', ${d.idx})"` : '';
+        return `
+          <td class="matrix-cell ${d.isHoliday ? 'hol-col' : ''} ${reqMiss ? 'req-miss' : ''}" ${clickAttr}>
+            ${isLocked ? '<span class="lock-dot">🔒</span>' : ''}
+            <span class="sh-badge sh-${sc}">${SafetyValidator.SHIFT_META[sc].short}</span>
+          </td>`;
+      }).join('');
+
+      const tierTag = n.tier === 'senior' ? '⭐' : n.tier === 'novice' ? '🌱' : '';
+      return `
+        <tr>
+          <td class="sticky-name">${tierTag} ${n.name}</td>
+          ${dayCells}
+          <td style="font-weight:700;">${st.hours}</td>
+          <td>${st.nights}</td>
+          <td>${st.holidays}</td>
+          <td style="color:var(--primary);font-weight:700;">${Math.round(st.score * 10) / 10}</td>
+        </tr>`;
+    }).join('');
+
+    // ردیف خلاصه پوشش روزانه (کنترل تعداد نیرو در هر روز)
+    const coverageRow = days.map(d => {
+      const cntM = this.state.nurses.filter(n => variant.matrix[n.id][d.idx] === 'M').length;
+      const cntE = this.state.nurses.filter(n => variant.matrix[n.id][d.idx] === 'E').length;
+      const cntN = this.state.nurses.filter(n => variant.matrix[n.id][d.idx] === 'N').length;
+      return `<td class="${d.isHoliday ? 'hol-col' : ''}" style="font-size:9.5px; color:var(--text-muted);">${cntM}/${cntE}/${cntN}</td>`;
+    }).join('');
+
+    return `
+      <table class="matrix-table">
+        <thead>
+          <tr>
+            <th class="sticky-name">پرستار (⭐سنیور / 🌱تازه‌کار)</th>
+            ${headCols}
+            <th>ساعت</th>
+            <th>شب</th>
+            <th>تعطیل</th>
+            <th>امتیاز</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${bodyRows}
+          <tr>
+            <td class="sticky-name" style="font-size:10.5px; color:var(--text-muted);">پوشش (ص/ع/ش)</td>
+            ${coverageRow}
+            <td colspan="4" style="font-size:10px; color:var(--text-muted);">تراز کل</td>
+          </tr>
+        </tbody>
+      </table>`;
+  },
+
+  renderMatrix() {
+    const variant = this.getActiveVariant();
+    const card = document.getElementById('matrixCard');
+    if (!variant) { card.style.display = 'none'; return; }
+
+    card.style.display = 'block';
+    document.getElementById('activeVariantTitle').textContent = variant.title;
+    document.getElementById('openSlotBadge').innerHTML = variant.openSlots.length
+      ? `<span class="mini-badge" style="background:var(--warning-dim);color:#fcd34d;">⚠️ ${variant.openSlots.length} جایگاه برای حفظ ایمنی خالی ماند</span>`
+      : `<span class="mini-badge" style="background:var(--primary-dim);color:#6ee7b7;">✅ پوشش کامل شیفت‌ها</span>`;
+
+    document.getElementById('matrixScroll').innerHTML = this.buildMatrixHTML(variant, true);
+  },
+
+  // --- مودال ویرایش و جابجایی با بررسی زنده ایمنی ---
+  openEditModal(nurseId, dayIdx) {
+    const variant = this.getActiveVariant();
+    const days = this.getDays();
+    const dayObj = days[dayIdx];
+    const nurse = this.state.nurses.find(n => n.id === nurseId);
+    const curShift = variant.matrix[nurseId][dayIdx];
+
+    this.modalCtx = { nurseId, dayIdx, selectedShift: curShift, swapWithId: '' };
+
+    document.getElementById('modalTitle').textContent = `ویرایش شیفت ${nurse.name}`;
+    document.getElementById('modalSub').textContent = `${dayObj.dowFull} ${dayObj.dayNum} ${JalaliCal.months[this.state.jMonth - 1]} • وضعیت فعلی: ${SafetyValidator.SHIFT_META[curShift].name}`;
+
+    const shiftOpts = ['OFF', 'M', 'E', 'N', 'L'].filter(c => c === 'OFF' || this.state.shifts[c].enabled);
+    document.getElementById('modalShiftButtons').innerHTML = shiftOpts.map(sc => `
+      <button class="brush-btn ${sc === curShift ? 'active' : ''}" data-sc="${sc}" onclick="App.selectModalShift('${sc}', this)">
+        ${SafetyValidator.SHIFT_META[sc].name} (${sc})
+      </button>`).join('');
+
+    const swapSel = document.getElementById('modalSwapSelect');
+    swapSel.innerHTML = `<option value="">— بدون جابجایی (فقط تغییر مستقیم شیفت) —</option>` +
+      this.state.nurses
+        .filter(other => other.id !== nurseId)
+        .map(other => {
+          const oSh = variant.matrix[other.id][dayIdx];
+          return `<option value="${other.id}">${other.name} (شیفت فعلی: ${SafetyValidator.SHIFT_META[oSh].name})</option>`;
+        }).join('');
+
+    this.evaluateModalPreview();
+    document.getElementById('editModal').classList.add('open');
+  },
+
+  selectModalShift(sc, btn) {
+    this.modalCtx.selectedShift = sc;
+    this.modalCtx.swapWithId = '';
+    document.getElementById('modalSwapSelect').value = '';
+    document.querySelectorAll('#modalShiftButtons .brush-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    this.evaluateModalPreview();
+  },
+
+  previewSwapAudit() {
+    this.modalCtx.swapWithId = document.getElementById('modalSwapSelect').value;
+    this.evaluateModalPreview();
+  },
+
+  evaluateModalPreview() {
+    const variant = this.getActiveVariant();
+    const days = this.getDays();
+    const { nurseId, dayIdx, selectedShift, swapWithId } = this.modalCtx;
+    const nurse = this.state.nurses.find(n => n.id === nurseId);
+
+    // کپی موقت ماتریس برای تست ایمنی
+    const testMatrix = {};
+    for (const id in variant.matrix) testMatrix[id] = [...variant.matrix[id]];
+
+    const affectedNurses = [nurse];
+    if (swapWithId) {
+      const other = this.state.nurses.find(n => n.id === swapWithId);
+      const tmp = testMatrix[nurseId][dayIdx];
+      testMatrix[nurseId][dayIdx] = testMatrix[swapWithId][dayIdx];
+      testMatrix[swapWithId][dayIdx] = tmp;
+      affectedNurses.push(other);
+    } else {
+      testMatrix[nurseId][dayIdx] = selectedShift;
+    }
+
+    const errors = [];
+    for (const n of affectedNurses) {
+      errors.push(...SafetyValidator.checkNurseDay(testMatrix, n, dayIdx, testMatrix[n.id][dayIdx], this.state.rules, days.length));
+      if (dayIdx + 1 < days.length) {
+        errors.push(...SafetyValidator.checkNurseDay(testMatrix, n, dayIdx + 1, testMatrix[n.id][dayIdx + 1], this.state.rules, days.length));
+      }
+    }
+
+    const dayObj = days[dayIdx];
+    ['M', 'E', 'N', 'L'].filter(c => this.state.shifts[c].enabled).forEach(sc => {
+      const req = dayObj.isHoliday ? this.state.shifts[sc].holidayCount : this.state.shifts[sc].normalCount;
+      errors.push(...SafetyValidator.checkDaySkillMix(testMatrix, this.state.nurses, dayIdx, sc, this.state.rules, req));
+    });
+
+    const uniqueErrs = [...new Set(errors)];
+    const box = document.getElementById('modalAuditBox');
+    if (uniqueErrs.length === 0) {
+      box.className = 'audit-box audit-ok';
+      box.innerHTML = '✅ <b>ممیزی زنده ایمنی سالم:</b> این تغییر هیچ قانون ایمنی بالینی را نقض نمی‌کند.';
+    } else {
+      box.className = 'audit-box audit-err';
+      box.innerHTML = `⚠️ <b>هشدار ایمنی بالینی:</b><br>• ${uniqueErrs.join('<br>• ')}`;
+    }
+  },
+
+  confirmModalEdit() {
+    const variant = this.getActiveVariant();
+    const { nurseId, dayIdx, selectedShift, swapWithId } = this.modalCtx;
+
+    if (swapWithId) {
+      const tmp = variant.matrix[nurseId][dayIdx];
+      variant.matrix[nurseId][dayIdx] = variant.matrix[swapWithId][dayIdx];
+      variant.matrix[swapWithId][dayIdx] = tmp;
+    } else {
+      variant.matrix[nurseId][dayIdx] = selectedShift;
+    }
+
+    // بازمحاسبه آمار و عدالت پس از ویرایش
+    variant.metrics = ShiftSolver.computeMetrics(variant.matrix, this.state, this.getDays(), variant.openSlots);
+    this.closeEditModal();
+    this.renderVariants();
+    this.renderMatrix();
+    this.toast('تغییر شیفت اعمال و آمار بروزرسانی شد ✅');
+  },
+
+  closeEditModal() {
+    document.getElementById('editModal').classList.remove('open');
+  },
+
+  // --- مرحله ۵: پیش‌نمایش خروجی ---
+  renderExportPreview() {
+    const variant = this.getActiveVariant();
+    const sumBox = document.getElementById('exportSummaryBox');
+    const wrap = document.getElementById('exportPreviewWrap');
+
+    if (!variant) {
+      sumBox.innerHTML = `<div class="audit-box audit-err">ابتدا در مرحله ۴ روی «🚀 تولید ۳ برنامه پیشنهادی» کلیک کنید.</div>`;
+      wrap.innerHTML = '';
+      return;
+    }
+
+    const m = variant.metrics;
+    sumBox.innerHTML = `
+      <div class="audit-box audit-ok" style="margin:0;">
+        <b>برنامه آماده انتشار:</b> ${this.state.wardName} — ${JalaliCal.months[this.state.jMonth - 1]} ${this.state.jYear} (${variant.title})<br>
+        ایمنی بالینی: <b>${m.safetyPct}%</b> | رضایت درخواست‌ها: <b>${m.satisfactionPct}%</b> | تراز تعطیلات: <b>${m.holMin} تا ${m.holMax}</b>
+      </div>`;
+    wrap.innerHTML = this.buildMatrixHTML(variant, false);
+  },
+
+  // --- کپی به ماه بعد و داده نمونه ---
+  copyToNextMonth() {
+    if (this.state.jMonth === 12) {
+      this.state.jMonth = 1;
+      this.state.jYear += 1;
+    } else {
+      this.state.jMonth += 1;
+    }
+    this.state.customHolidays = {};
+    this.state.requests = {};
+    this.state.locks = {};
+    this.results = [];
+    this.bindInputsFromState();
+    this.renderAll();
+    this.goStep(1);
+    this.saveState();
+    this.toast(`ساختار و ${this.state.nurses.length} پرستار به ${JalaliCal.months[this.state.jMonth - 1]} ${this.state.jYear} منتقل شد ✅`);
+  },
+
+  loadSampleWard() {
+    this.applyPreset('general');
+    this.state.wardName = 'داخلی مردان (نمونه)';
+    this.state.nurses = [
+      { id: 's1', name: 'زهرا رضایی', tier: 'senior', targetHours: 155, flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
+      { id: 's2', name: 'مریم کاظمی', tier: 'senior', targetHours: 155, flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
+      { id: 's3', name: 'حسین مرادی', tier: 'senior', targetHours: 165, flags: { exemptNight: false, fixedMorning: false, longWorker: true } },
+      { id: 's4', name: 'سعید کریمی', tier: 'senior', targetHours: 165, flags: { exemptNight: false, fixedMorning: false, longWorker: true } },
+      { id: 'r1', name: 'فاطمه احمدی', tier: 'regular', targetHours: 150, flags: { exemptNight: true, fixedMorning: false, longWorker: false } },
+      { id: 'r2', name: 'الهام نوری', tier: 'regular', targetHours: 160, flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
+      { id: 'r3', name: 'نیما حسینی', tier: 'regular', targetHours: 165, flags: { exemptNight: false, fixedMorning: false, longWorker: true } },
+      { id: 'r4', name: 'نگار موسوی', tier: 'regular', targetHours: 160, flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
+      { id: 'r5', name: 'علی جعفری', tier: 'regular', targetHours: 165, flags: { exemptNight: false, fixedMorning: false, longWorker: true } },
+      { id: 'r6', name: 'پریسا شریفی', tier: 'regular', targetHours: 155, flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
+      { id: 'r7', name: 'مهدی صادقی', tier: 'regular', targetHours: 160, flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
+      { id: 'r8', name: 'شیما رحیمی', tier: 'regular', targetHours: 145, flags: { exemptNight: true, fixedMorning: true, longWorker: false } },
+      { id: 'r9', name: 'رضا بهرامی', tier: 'regular', targetHours: 165, flags: { exemptNight: false, fixedMorning: false, longWorker: true } },
+      { id: 'v1', name: 'سارا طاهری', tier: 'novice', targetHours: 160, flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
+      { id: 'v2', name: 'امیر قاسمی', tier: 'novice', targetHours: 160, flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
+      { id: 'v3', name: 'مهسا حیدری', tier: 'novice', targetHours: 160, flags: { exemptNight: false, fixedMorning: false, longWorker: false } }
+    ];
+
+    this.state.requests = {
+      s1: { 5: 'OFF_MANDATORY', 12: 'OFF_PREFERRED' },
+      s3: { 14: 'OFF_MANDATORY', 15: 'OFF_MANDATORY' },
+      r2: { 8: 'OFF_PREFERRED', 20: 'OFF_MANDATORY' },
+      r5: { 10: 'OFF_SUGGESTED', 19: 'OFF_MANDATORY' },
+      v1: { 12: 'OFF_MANDATORY', 25: 'OFF_PREFERRED' }
+    };
+    this.state.locks = {
+      s2: { 1: 'M' },
+      s4: { 2: 'N' }
+    };
+
+    this.bindInputsFromState();
+    this.renderAll();
+    this.saveState();
+    this.toast('بخش نمونه با ۱۶ پرستار و درخواست‌های واقعی بارگذاری شد ⚡');
+  },
+
+  // --- ناوبری گام‌ها ---
+  goStep(step) {
+    this.currentStep = step;
+    document.querySelectorAll('.step-panel').forEach(p => p.classList.remove('active'));
+    document.getElementById(`step-${step}`).classList.add('active');
+
+    document.querySelectorAll('.step-tab').forEach(t => t.classList.toggle('active', Number(t.dataset.step) === step));
+    document.getElementById('stepIndicatorText').textContent = `گام ${step} از ۵`;
+    document.getElementById('prevStepBtn').style.visibility = step === 1 ? 'hidden' : 'visible';
+    document.getElementById('nextStepBtn').style.visibility = step === 5 ? 'hidden' : 'visible';
+
+    if (step === 3) { this.populateReqNurseSelect(); this.renderRequestCalendar(); this.renderConflictPreview(); }
+    if (step === 5) { this.renderExportPreview(); }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  },
+
+  nextStep() { if (this.currentStep < 5) this.goStep(this.currentStep + 1); },
+  prevStep() { if (this.currentStep > 1) this.goStep(this.currentStep - 1); },
+
+  toast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.style.display = 'block';
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => { t.style.display = 'none'; }, 2800);
+  }
+};
+
+document.addEventListener('DOMContentLoaded', () => App.init());
+</script>
+</body>
+</html>

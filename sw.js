@@ -1,8 +1,9 @@
-const CACHE_NAME = 'cardiac-ward-v58-4';
+const CACHE_NAME = 'cardiac-ward-v58-7';
 const CORE_ASSETS = [
   './',
   './index.html',
   './hospital-error-reporter.html',
+  './shift-planner.html',
   './manifest.json',
   './firebase-applet-config.json',
   './lib/clinical-core.js',
