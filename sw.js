@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cardiac-ward-v58-9';
+const CACHE_NAME = 'cardiac-ward-v58-14';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -148,7 +148,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first with 3s timeout race for HTML, manifest, config, and /lib/ modules so flaky H+/offline boots immediately from cache
+  // Network-first with 7s timeout race for HTML, manifest, config, and /lib/ modules so VPN/mobile fetches fresh builds before falling back to cache
   if (
     req.mode === 'navigate' ||
     url.pathname.endsWith('.html') ||
@@ -157,7 +157,7 @@ self.addEventListener('fetch', (event) => {
     url.pathname.endsWith('/firebase-applet-config.json') ||
     /\/lib\//.test(url.pathname)
   ) {
-    event.respondWith(networkFirstWithTimeout(req, req.mode === 'navigate', 3000));
+    event.respondWith(networkFirstWithTimeout(req, req.mode === 'navigate', 7000));
     return;
   }
 

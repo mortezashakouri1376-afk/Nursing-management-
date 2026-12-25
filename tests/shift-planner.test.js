@@ -384,12 +384,12 @@ test('Phase 3 TransparentLottery is deterministic, prioritizes compensatory poin
   App.loadSampleWard();
   const state = core.getState();
   const days = core.getDays();
-  // Create guaranteed conflict on day 14: set requests for ALL 16 nurses to OFF_MANDATORY
+  // Create guaranteed conflict on day 14: set requests for ALL 20 nurses to OFF_MANDATORY
   state.nurses.forEach(n => {
     state.requests[n.id] = state.requests[n.id] || {};
     state.requests[n.id][14] = 'OFF_MANDATORY';
   });
-  state.compensatoryPoints = { v3: 3, v2: 2 };
+  state.compensatoryPoints = { dh16: 3, dh15: 2 };
 
   const conflicts = core.TransparentLottery.getConflicts(state, days);
   const c14 = conflicts.find(c => c.day.dayNum === 14);
@@ -400,8 +400,8 @@ test('Phase 3 TransparentLottery is deterministic, prioritizes compensatory poin
   const draw2 = core.TransparentLottery.computeDraw(state, c14, state.inviteCode);
   assert.equal(draw1.trackingCode, draw2.trackingCode);
   assert.deepEqual(draw1.winners.map(w => w.id), draw2.winners.map(w => w.id));
-  assert.equal(draw1.winners[0].id, 'v3', 'Highest compensatory points must win priority first');
-  assert.equal(draw1.winners[1].id, 'v2', 'Second highest compensatory points must win next');
+  assert.equal(draw1.winners[0].id, 'dh16', 'Highest compensatory points must win priority first');
+  assert.equal(draw1.winners[1].id, 'dh15', 'Second highest compensatory points must win next');
 
   // Run lottery and check state updates + receipt + Undo
   const undoBefore = App.undoStack.length;
@@ -482,17 +482,17 @@ test('Deep audit fixes: Codec embedded token, parseWard long active count, remov
   // 3. removeNurse cleans compensatoryPoints, submittedMembers, and swapRequests
   App.loadSampleWard();
   const st = core.getState();
-  st.compensatoryPoints.s1 = 2;
-  st.submittedMembers.s1 = { at: '10:00', note: 'test' };
-  st.swapRequests = [{ id: 'SWP-1', fromId: 's1', toId: 's2', dayIdx: 0, dayNum: 1, reason: 'r', status: 'PENDING' }];
-  App.removeNurse('s1');
-  assert.equal(core.getState().compensatoryPoints.s1, undefined);
-  assert.equal(core.getState().submittedMembers.s1, undefined);
+  st.compensatoryPoints.dh15 = 2;
+  st.submittedMembers.dh15 = { at: '10:00', note: 'test' };
+  st.swapRequests = [{ id: 'SWP-1', fromId: 'dh15', toId: 'dh16', dayIdx: 0, dayNum: 1, reason: 'r', status: 'PENDING' }];
+  App.removeNurse('dh15');
+  assert.equal(core.getState().compensatoryPoints.dh15, undefined);
+  assert.equal(core.getState().submittedMembers.dh15, undefined);
   assert.equal(core.getState().swapRequests.length, 0);
 
   // 4. loadSampleWard clears stale Phase 3 data
-  core.getState().compensatoryPoints.s2 = 5;
-  core.getState().submittedMembers.s2 = { at: '11:00', note: 'old' };
+  core.getState().compensatoryPoints.dh16 = 5;
+  core.getState().submittedMembers.dh16 = { at: '11:00', note: 'old' };
   core.getState().lotteryRecords[5] = { dayNum: 5, winners: [], losers: [] };
   App.loadSampleWard();
   assert.equal(Object.keys(core.getState().compensatoryPoints).length, 0);
@@ -589,11 +589,33 @@ test('Iranian teaching hospital policy keeps head/staff at 0 overtime and shifts
   h.App.loadSampleWard();
   const state = h.core.getState();
   const days = h.core.getDays();
-  assert.equal(state.rules.workloadPolicy, 'iran_teaching');
-  assert.equal(state.nurses.filter(n => n.tier === 'head').length, 1);
-  assert.equal(state.nurses.filter(n => n.tier === 'staff').length, 1);
-  assert.equal(state.nurses.filter(n => n.tier === 'senior').length, 5);
-  assert.equal(state.nurses.filter(n => n.tier === 'novice').length, 4);
+  // Synthetic teaching-ward configuration where head/staff explicitly have 0 maxOvertime
+  state.productivity = { ...state.productivity, enabled: false };
+  state.shifts = {
+    M: { enabled: true, normalCount: 5, holidayCount: 4, hours: 6.5, weight: 1.0 },
+    E: { enabled: true, normalCount: 4, holidayCount: 3, hours: 6.5, weight: 1.1 },
+    N: { enabled: true, normalCount: 3, holidayCount: 3, hours: 12.0, weight: 1.6 },
+    L: { enabled: false, normalCount: 0, holidayCount: 0, hours: 13.0, weight: 1.8 }
+  };
+  state.rules = {
+    ...state.rules,
+    workloadPolicy: 'iran_teaching',
+    maxNovice: 2,
+    allowED: false,
+    allowDN: false,
+    allowEN: false,
+    requireShiftSupervisor: false
+  };
+  state.nurses = [
+    { id: 'h1', name: 'سرپرستار', tier: 'head', shiftPattern: 'M', targetHours: 125, maxOvertime: 0, reductionHours: 24, flags: { exemptNight: true, fixedMorning: true, longWorker: false } },
+    { id: 'st1', name: 'استف', tier: 'staff', shiftPattern: 'M', targetHours: 125, maxOvertime: 0, reductionHours: 24, flags: { exemptNight: true, fixedMorning: true, longWorker: false } },
+    ...Array.from({ length: 5 }, (_, i) => ({ id: `sn${i+1}`, name: `ارشد ${i+1}`, tier: 'senior', shiftPattern: 'MEN', targetHours: 128, maxOvertime: 30, reductionHours: 20, flags: { exemptNight: false, fixedMorning: false, longWorker: false } })),
+    ...Array.from({ length: 5 }, (_, i) => ({ id: `rg${i+1}`, name: `رسمی ${i+1}`, tier: 'regular', shiftPattern: 'MEN', targetHours: 132, maxOvertime: 60, reductionHours: 16, flags: { exemptNight: false, fixedMorning: false, longWorker: false } })),
+    ...Array.from({ length: 4 }, (_, i) => ({ id: `nv${i+1}`, name: `طرحی ${i+1}`, tier: 'novice', shiftPattern: 'MEN', targetHours: 135, maxOvertime: 100, reductionHours: 12, flags: { exemptNight: false, fixedMorning: false, longWorker: true } }))
+  ];
+  state.requests = {};
+  state.locks = {};
+  state.specialRules = {};
 
   const variants = h.core.ShiftSolver.generateAll(state, days);
   assert.equal(variants.length, 3);
@@ -809,5 +831,437 @@ test('Combined shifts Codec round-trip, backup schema, solver pending proposal, 
   assert.equal(backup.state.rules.allowEN, true);
   assert.equal(backup.state.rules.combinedRequireApproval, true);
   assert.ok(backup.results[0].combinedApprovals.length > 0);
+});
+
+test('Productivity Law engine computes exact duty hours and normal/holiday/combined shift hours', () => {
+  const { calcAutoTargetHours, calcShiftHoursForDay, formatHoursMM } = core;
+  const prod = {
+    enabled: true,
+    baseMonthlyHours: 145,
+    baseHoursZeroRed: 146 + 40/60,
+    reductionFactorMin: 50,
+    morningNormalMult: 1.0,
+    morningHolidayMult: 1.5,
+    eveningNormalMult: 1.2,
+    eveningHolidayMult: 1.5,
+    nightNormalMult: 1.5,
+    nightHolidayMult: 1.5,
+    legalOvertimeCap: 80
+  };
+  const shifts = {
+    M: { enabled: true, hours: 7.0 },
+    E: { enabled: true, hours: 7.0 },
+    N: { enabled: true, hours: 13.0 },
+    L: { enabled: false, hours: 13.0 }
+  };
+
+  // Auto duty formula (موظفی بر اساس کاهش کار)
+  assert.equal(formatHoursMM(calcAutoTargetHours(0, prod)), '146:40');
+  assert.equal(formatHoursMM(calcAutoTargetHours(12, prod)), '135:00');
+  assert.equal(formatHoursMM(calcAutoTargetHours(16, prod)), '131:40');
+  assert.equal(formatHoursMM(calcAutoTargetHours(20, prod)), '128:20');
+  assert.equal(formatHoursMM(calcAutoTargetHours(24, prod)), '125:00');
+  assert.equal(formatHoursMM(calcAutoTargetHours(28, prod)), '121:40');
+
+  // Normal day vs Holiday multipliers (sc, isHoliday, shiftsCfg, prod)
+  assert.equal(formatHoursMM(calcShiftHoursForDay('M', false, shifts, prod)), '7:00');
+  assert.equal(formatHoursMM(calcShiftHoursForDay('M', true, shifts, prod)), '10:30');
+  assert.equal(formatHoursMM(calcShiftHoursForDay('E', false, shifts, prod)), '8:24');
+  assert.equal(formatHoursMM(calcShiftHoursForDay('E', true, shifts, prod)), '10:30');
+  assert.equal(formatHoursMM(calcShiftHoursForDay('N', false, shifts, prod)), '19:30');
+  assert.equal(formatHoursMM(calcShiftHoursForDay('N', true, shifts, prod)), '19:30');
+  // Combined shifts sum component minutes for that day
+  assert.equal(formatHoursMM(calcShiftHoursForDay('ED', false, shifts, prod)), '15:24');
+  assert.equal(formatHoursMM(calcShiftHoursForDay('ED', true, shifts, prod)), '21:00');
+  assert.equal(formatHoursMM(calcShiftHoursForDay('DN', false, shifts, prod)), '26:30');
+  assert.equal(formatHoursMM(calcShiftHoursForDay('EN', false, shifts, prod)), '27:54');
+  assert.equal(formatHoursMM(calcShiftHoursForDay('EN', true, shifts, prod)), '30:00');
+});
+
+test('Confirmed 17-nurse Dr. Heshmat Bahman 1405 roster enforces 6-group habits, hard 120h OT cap, E->D ban, *E/*N eligibility, Ashkan 7-8x EN, zero deficit, and auto-scheduled students', () => {
+  const h = createHarness();
+  h.App.loadSampleWard();
+  const state = h.core.getState();
+  const days = h.core.getDays();
+
+  assert.equal(state.nurses.length, 17, 'Must contain strictly the 17 confirmed real nurses');
+  assert.equal(state.jYear, 1405);
+  assert.equal(state.jMonth, 11, 'Bahman 1405 must be loaded by default');
+  assert.equal(days.length, 30);
+  assert.equal(days[0].dow, 5, '1 Bahman 1405 must be Thursday');
+  assert.deepEqual(
+    Array.from(days.filter(d => d.isHoliday).map(d => d.dayNum)),
+    [2, 4, 9, 16, 22, 23, 30],
+    'Bahman 1405 holidays must include Fridays plus 4 Bahman (Nim-e Shaban) and 22 Bahman'
+  );
+  assert.equal(state.productivity.hardOvertimeCap, 120);
+  assert.equal(state.rules.maxConsecNights, 1);
+  assert.equal(state.rules.forbidEveningToMorning, true);
+  assert.equal(state.rules.requireShiftSupervisor, true);
+  assert.equal(state.rules.restrictCombinedToGroup5, true);
+
+  const expectedNames = [
+    'سکینه مولائی ویشکائی',
+    'لیلا مبرهن یکتا',
+    'محمود آرزومندی',
+    'ایوب بهاری',
+    'سیده شیوا سید مدلل کار',
+    'معصومه خرسند بنکدهی',
+    'اشکان کرمی چروده',
+    'سیده مریم زبردست',
+    'سیده هانیه درندی شیرکوهی',
+    'مهسا پورشادمان',
+    'فتانه خلیلی',
+    'سیده سمانه جلالی اصلی چکوسری',
+    'مرتضی شکوری زارع',
+    'حسین هژبر سروندانی',
+    'آیدین شفقت رودسری',
+    'محمدمهدی محمدی',
+    'علی محمدی'
+  ];
+  assert.deepEqual(Array.from(state.nurses.map(n => n.name)), expectedNames);
+
+  const dh16 = state.nurses.find(n => n.id === 'dh16');
+  const dh17 = state.nurses.find(n => n.id === 'dh17');
+  const dh4 = state.nurses.find(n => n.id === 'dh4');
+  assert.equal(dh16.name, 'محمدمهدی محمدی');
+  assert.equal(dh17.name, 'علی محمدی');
+  assert.equal(dh16.seniority, '0,9');
+  assert.equal(dh17.seniority, '0,9');
+  assert.equal(dh16.employmentType, 'طرحی');
+  assert.equal(dh17.employmentType, 'طرحی');
+  assert.equal(h.core.formatHoursMM(dh16.targetHours), '135:00');
+  assert.equal(h.core.formatHoursMM(dh17.targetHours), '135:00');
+  assert.ok(state.nurses.indexOf(dh16) < state.nurses.indexOf(dh17), 'محمدمهدی محمدی must rank above علی محمدی');
+
+  // Supervisor eligibility guardrails (explicit excluded staff + eligible pool)
+  const excludedSupIds = ['dh3', 'dh4', 'dh7', 'dh10', 'dh13', 'dh15', 'dh16', 'dh17'];
+  const eligibleSupIds = ['dh5', 'dh6', 'dh8', 'dh9', 'dh11', 'dh12', 'dh14'];
+  for (const id of excludedSupIds) {
+    assert.equal(h.core.isNurseEligibleSupervisor(state.nurses.find(n => n.id === id)), false, `${id} must NOT be eligible supervisor`);
+  }
+  for (const id of eligibleSupIds) {
+    assert.equal(h.core.isNurseEligibleSupervisor(state.nurses.find(n => n.id === id)), true, `${id} MUST be eligible supervisor`);
+  }
+
+  const dh7 = state.nurses.find(n => n.id === 'dh7');
+  assert.equal(dh7.shiftPattern, 'EN');
+  assert.equal(dh7.strictOnlyCombinedEN, true);
+  assert.equal(dh7.habitGroup, 5);
+  assert.equal(dh7.combinedTargetMin, 7);
+  assert.equal(dh7.combinedTargetMax, 8);
+
+  const dh8 = state.nurses.find(n => n.id === 'dh8');
+  const dh12 = state.nurses.find(n => n.id === 'dh12');
+  assert.equal(dh8.flags.clinicNurse, true);
+  assert.equal(dh12.flags.clinicNurse, true);
+
+  // Verify default 2 auto-scheduled auxiliary students (A, B)
+  assert.equal(state.students.enabled, true);
+  assert.equal(state.students.count, 2);
+  assert.equal(state.students.autoSchedule, true);
+
+  // Verify SafetyValidator enforces clinic nurse (Sat-Wed M only; Thu/Fri/Holiday M or E), strict EN, Group 5 combined ban, and E->D ban directly
+  const nonHolSatWed = days.find(d => !d.isHoliday && d.dow >= 0 && d.dow <= 4);
+  const thuNonHol = days.find(d => !d.isHoliday && d.dow === 5);
+  const holDay = days.find(d => d.isHoliday);
+  assert.ok(h.core.SafetyValidator.checkNurseDay({ dh8: Array(days.length).fill('OFF') }, dh8, nonHolSatWed.idx, 'E', state.rules, days.length, state.shifts, nonHolSatWed).length > 0);
+  assert.equal(h.core.SafetyValidator.checkNurseDay({ dh8: Array(days.length).fill('OFF') }, dh8, nonHolSatWed.idx, 'M', state.rules, days.length, state.shifts, nonHolSatWed).length, 0);
+  assert.equal(h.core.SafetyValidator.checkNurseDay({ dh8: Array(days.length).fill('OFF') }, dh8, thuNonHol.idx, 'E', state.rules, days.length, state.shifts, thuNonHol).length, 0);
+  assert.equal(h.core.SafetyValidator.checkNurseDay({ dh8: Array(days.length).fill('OFF') }, dh8, holDay.idx, 'E', state.rules, days.length, state.shifts, holDay).length, 0);
+  assert.ok(h.core.SafetyValidator.checkNurseDay({ dh8: Array(days.length).fill('OFF') }, dh8, holDay.idx, 'N', state.rules, days.length, state.shifts, holDay).length > 0);
+  assert.ok(h.core.SafetyValidator.checkNurseDay({ dh7: Array(days.length).fill('OFF') }, dh7, nonHolSatWed.idx, 'M', state.rules, days.length, state.shifts, nonHolSatWed).length > 0);
+  assert.ok(h.core.SafetyValidator.checkNurseDay({ dh7: Array(days.length).fill('OFF') }, dh7, nonHolSatWed.idx, 'E', state.rules, days.length, state.shifts, nonHolSatWed).length > 0);
+  assert.ok(h.core.SafetyValidator.checkNurseDay({ dh7: Array(days.length).fill('OFF') }, dh7, nonHolSatWed.idx, 'N', state.rules, days.length, state.shifts, nonHolSatWed).length > 0);
+  // Group 4 nurse cannot take combined shifts
+  const dh6 = state.nurses.find(n => n.id === 'dh6');
+  assert.ok(h.core.SafetyValidator.checkNurseDay({ dh6: Array(days.length).fill('OFF') }, dh6, nonHolSatWed.idx, 'EN', state.rules, days.length, state.shifts, nonHolSatWed).length > 0);
+  // Reverse E->D rotation forbidden
+  const edRow = Array(days.length).fill('OFF');
+  edRow[0] = 'E';
+  edRow[1] = 'M';
+  assert.ok(h.core.SafetyValidator.checkNurseDay({ dh6: edRow }, dh6, 1, 'M', state.rules, days.length, state.shifts, days[1]).length > 0);
+
+  // Verify ALL 3 generated variants obey every hard constraint
+  const group5Ids = new Set(['dh7', 'dh13', 'dh14', 'dh15', 'dh16', 'dh17']);
+  const bannedSupIds = new Set(['dh1', 'dh2', ...excludedSupIds]);
+  assert.equal(h.App.results.length, 3);
+  for (const v of h.App.results) {
+    const stats = h.core.ShiftSolver.computeNurseStats(v.matrix, state, days);
+    assert.equal(v.metrics.openSlotsCount, 0, `${v.variantId}: must have 0 open slots`);
+    assert.equal(v.metrics.deficitCount, 0, `${v.variantId}: must have 0 deficit nurses`);
+    assert.equal(v.metrics.reverseEDTotal, 0, `${v.variantId}: must have 0 reverse E->D transitions`);
+    assert.equal(v.metrics.missingSupDays, 0, `${v.variantId}: every day must have eligible *E and *N supervisors`);
+    assert.ok(stats.dh1.overtime <= 35 + 0.01, `${v.variantId}: dh1 exceeded 35h OT cap`);
+    assert.ok(stats.dh2.overtime <= 65 + 0.01, `${v.variantId}: dh2 exceeded 65h OT cap`);
+    assert.ok(stats.dh8.overtime <= 40 + 0.01, `${v.variantId}: dh8 exceeded 40h OT cap`);
+    assert.ok(stats.dh3.overtime <= 80 + 0.01, `${v.variantId}: dh3 exceeded 80h OT cap`);
+    for (const n of state.nurses) {
+      assert.ok(stats[n.id].overtime <= 120 + 0.001, `${v.variantId}: ${n.id} exceeded 120h OT cap (${h.core.formatHoursMM(stats[n.id].overtime)})`);
+      assert.ok(stats[n.id].deficit <= 0.01, `${v.variantId}: ${n.id} has deficit (${h.core.formatHoursMM(stats[n.id].deficit)})`);
+      // Combined shifts strictly restricted to Group 5
+      if (!group5Ids.has(n.id)) {
+        const hasComb = v.matrix[n.id].some(sc => h.core.isCombinedShift(sc));
+        assert.equal(hasComb, false, `${v.variantId}: non-Group-5 nurse ${n.id} got a combined shift`);
+      }
+    }
+    // Check supervisor map never picks excluded staff, and dh5 is ALWAYS *E on her 3-4 E shifts
+    const supMap = h.core.computeSupervisorMap(v.matrix, state.nurses, days);
+    let dh5ECount = 0;
+    for (const d of days) {
+      for (const sc of ['E', 'N']) {
+        const sid = supMap[d.idx]?.[sc];
+        assert.ok(sid && !bannedSupIds.has(sid), `${v.variantId}: invalid supervisor ${sid} on day ${d.dayNum} ${sc}`);
+      }
+      if (v.matrix.dh5[d.idx] === 'E') {
+        dh5ECount++;
+        assert.equal(supMap[d.idx]?.E, 'dh5', `${v.variantId}: dh5 on day ${d.dayNum} E must be *E supervisor`);
+      }
+    }
+    assert.ok(dh5ECount >= 3 && dh5ECount <= 4, `${v.variantId}: dh5 E count ${dh5ECount} must be in [3..4]`);
+    // Clinic rule: non-holiday Sat-Wed strictly M/OFF; Thu/Fri/Holidays M/E/OFF (2-4 E shifts)
+    for (const cId of ['dh8', 'dh12']) {
+      let cECnt = 0;
+      for (const d of days) {
+        const sc = v.matrix[cId][d.idx];
+        const canWardE = d.isHoliday || d.dow === 5 || d.dow === 6;
+        if (!canWardE) {
+          assert.ok(sc === 'M' || sc === 'OFF', `${v.variantId}: clinic nurse ${cId} on Sat-Wed day ${d.dayNum} got ${sc}`);
+        } else {
+          assert.ok(sc === 'M' || sc === 'E' || sc === 'OFF', `${v.variantId}: clinic nurse ${cId} on Thu/Fri/Hol day ${d.dayNum} got ${sc}`);
+          if (sc === 'E') cECnt++;
+        }
+      }
+      assert.ok(cECnt >= 2 && cECnt <= 4, `${v.variantId}: clinic nurse ${cId} E count ${cECnt} must be in [2..4]`);
+    }
+    // Ashkan strict 100% EN (7-8x/month) with min 3-day spacing (EN, OFF, OFF)
+    const ashRow = v.matrix.dh7;
+    const ashEnIdx = [];
+    ashRow.forEach((s, idx) => {
+      assert.ok(s === 'EN' || s === 'OFF', `${v.variantId}: dh7 must work ONLY EN or OFF, got ${s} on idx ${idx}`);
+      if (s === 'EN') ashEnIdx.push(idx);
+    });
+    assert.ok(ashEnIdx.length >= 7 && ashEnIdx.length <= 8, `${v.variantId}: dh7 must have 7-8 EN shifts, got ${ashEnIdx.length}`);
+    for (let i = 1; i < ashEnIdx.length; i++) {
+      assert.ok(ashEnIdx[i] - ashEnIdx[i - 1] >= 3, `${v.variantId}: dh7 EN spacing < 3 days`);
+    }
+    // Auto-scheduled students A & B: only E (1-3) and N (5-7), zero D, <= 146:40
+    const activeStu = h.core.getActiveStudents(state);
+    assert.equal(activeStu.length, 2);
+    for (const stu of activeStu) {
+      let eCnt = 0, nCnt = 0, mins = 0;
+      for (const d of days) {
+        const sc = h.core.getStudentShiftOnDay(v, stu, d);
+        assert.ok(sc === 'OFF' || sc === 'E' || sc === 'N', `${v.variantId}: student ${stu.id} got ${sc}`);
+        if (sc === 'E') eCnt++;
+        if (sc === 'N') nCnt++;
+        if (sc !== 'OFF') mins += h.core.calcShiftMinutesForDay(sc, d.isHoliday, state.shifts, state.productivity);
+      }
+      assert.ok(nCnt >= 5 && nCnt <= 7, `${v.variantId}: student ${stu.id} N count ${nCnt} out of [5..7]`);
+      assert.ok(eCnt >= 1 && eCnt <= 3, `${v.variantId}: student ${stu.id} E count ${eCnt} out of [1..3]`);
+      assert.ok(mins / 60 <= (146 + 40 / 60) + 0.01, `${v.variantId}: student ${stu.id} exceeded 146:40 target`);
+    }
+    assert.equal(v.metrics.roleSummary.head.count, 1);
+    assert.equal(v.metrics.roleSummary.staff.count, 1);
+    assert.equal(v.metrics.roleSummary.senior.count, 7);
+    assert.equal(v.metrics.roleSummary.regular.count, 4);
+    assert.equal(v.metrics.roleSummary.novice.count, 4);
+  }
+});
+
+test('Weekday staffing defaults, per-day overrides, and auxiliary students behave accurately across exports and backups', () => {
+  const h = createHarness();
+  h.App.loadSampleWard();
+  const state = h.core.getState();
+  const days = h.core.getDays();
+
+  const satWed = days.find(d => !d.isHoliday && d.dow >= 0 && d.dow <= 4);
+  const thu = days.find(d => d.dow === 5 && !d.label);
+  const fri = days.find(d => d.dow === 6);
+  const midHol = days.find(d => d.isHoliday && d.dow >= 0 && d.dow <= 4);
+  assert.ok(satWed && thu && fri && midHol, 'Bahman 1405 must contain Sat-Wed, Thu, Fri, and mid-week holiday (4 Bahman)');
+  const day22 = days.find(d => d.dayNum === 22);
+  assert.equal(h.core.getDayCategory(day22), 'holiday', '22 Bahman (Thursday) must be categorized as official holiday');
+  assert.equal(h.core.isStrictStaffingDay(day22), false);
+
+  assert.equal(h.core.getRequiredCount(state, satWed, 'M'), 6);
+  assert.equal(h.core.getRequiredCount(state, satWed, 'E'), 3);
+  assert.equal(h.core.getRequiredCount(state, satWed, 'N'), 3);
+  assert.equal(h.core.getRequiredCount(state, thu, 'M'), 4);
+  assert.equal(h.core.getRequiredCount(state, thu, 'E'), 2);
+  assert.equal(h.core.getRequiredCount(state, thu, 'N'), 2);
+  assert.equal(h.core.getRequiredCount(state, fri, 'M'), 3);
+  assert.equal(h.core.getRequiredCount(state, midHol, 'M'), 3);
+  assert.equal(h.core.isStrictStaffingDay(satWed), true);
+  assert.equal(h.core.isStrictStaffingDay(thu), true);
+  assert.equal(h.core.isStrictStaffingDay(fri), false);
+  assert.equal(h.core.isStrictStaffingDay(midHol), false);
+
+  // Per-day override beats weekday default
+  state.dailyOverrides[satWed.dayNum] = { M: 5, E: 4, N: 2 };
+  assert.equal(h.core.getRequiredCount(state, satWed, 'M'), 5);
+  assert.equal(h.core.getRequiredCount(state, satWed, 'E'), 4);
+  assert.equal(h.core.getRequiredCount(state, satWed, 'N'), 2);
+  delete state.dailyOverrides[satWed.dayNum];
+
+  // Enable auxiliary students (A, B, C) — must appear in HTML/Excel without changing nurse headcount/totals
+  state.students.enabled = true;
+  state.students.count = 3;
+  state.students.list[2].active = true;
+  state.students.list[0].days = [fri.dayNum];
+  state.students.list[1].days = [fri.dayNum];
+  state.students.list[2].days = [midHol.dayNum];
+  const officialHtml = h.core.Exporter.buildOfficialTableHTML(h.App.results[0]);
+  assert.ok(officialHtml.includes('جمع پرسنل: 17'), 'Auxiliary students must NOT inflate main nurse count');
+  assert.ok(officialHtml.includes('دانشجوی A (کمکی)') && officialHtml.includes('دانشجوی B (کمکی)') && officialHtml.includes('دانشجوی C (کمکی)'));
+  assert.ok(officialHtml.includes('جدول کنترل روزانه'), 'Official export HTML must include Daily Audit table');
+
+  const cleaned = h.core.validateBackupSchema({
+    state,
+    results: h.App.results,
+    selectedVariantIdx: 0
+  });
+  assert.equal(cleaned.state.productivity.enabled, true);
+  assert.equal(cleaned.state.productivity.hardOvertimeCap, 120);
+  assert.equal(cleaned.state.productivity.eveningNormalMult, 1.2);
+  assert.equal(cleaned.state.productivity.nightNormalMult, 1.5);
+  assert.equal(cleaned.state.productivity.morningHolidayMult, 1.5);
+  assert.equal(cleaned.state.productivity.legalOvertimeCap, 80);
+  assert.equal(cleaned.state.weekdayDefaults.thursday.M, 4);
+  assert.equal(cleaned.state.rules.forbidEveningToMorning, true);
+  assert.equal(cleaned.state.rules.requireShiftSupervisor, true);
+  assert.equal(cleaned.state.rules.restrictCombinedToGroup5, true);
+  assert.equal(cleaned.state.students.enabled, true);
+  assert.equal(cleaned.state.students.autoSchedule, true);
+  assert.equal(cleaned.state.students.list.length, 3);
+  assert.equal(cleaned.state.nurses.find(n => n.id === 'dh7').shiftPattern, 'EN');
+  assert.equal(cleaned.state.nurses.find(n => n.id === 'dh7').strictOnlyCombinedEN, true);
+  assert.equal(cleaned.state.nurses.find(n => n.id === 'dh7').maxCombinedPerMonth, 8);
+  assert.equal(cleaned.state.nurses.find(n => n.id === 'dh4').canSupervise, false);
+  assert.equal(cleaned.state.nurses.find(n => n.id === 'dh8').flags.clinicNurse, true);
+  assert.equal(cleaned.state.nurses.find(n => n.id === 'dh12').flags.clinicNurse, true);
+  assert.ok(cleaned.results[0].studentMatrix?.stu_a, 'studentMatrix must survive backup round-trip');
+
+  // Mock minimal XLSX writer to inspect Sheet 1 (roster), Sheet 2 (کنترل روزانه), and Sheet 3 (آمار و تفکیک رده)
+  const capturedSheets = {};
+  h.ctx.XLSX = {
+    utils: {
+      aoa_to_sheet: (aoa) => {
+        const ws = {};
+        aoa.forEach((row, r) => row.forEach((v, c) => {
+          ws[h.core.Exporter.colLetter(c) + (r + 1)] = { v, t: typeof v === 'number' ? 'n' : 's' };
+        }));
+        return ws;
+      },
+      book_new: () => ({ SheetNames: [], Sheets: {} }),
+      book_append_sheet: (wb, ws, name) => { capturedSheets[name] = ws; wb.SheetNames.push(name); wb.Sheets[name] = ws; }
+    },
+    writeFile: () => {}
+  };
+  // Export guardrail must block Excel while combined shifts remain PENDING
+  h.core.Exporter.downloadExcel(h.App.results[0]);
+  assert.equal(Object.keys(capturedSheets).length, 0, 'Excel export must be blocked while combined shifts await approval');
+  h.App.approveAllCombinedShifts();
+  h.core.Exporter.downloadExcel(h.App.results[0]);
+  const sheetNames = Object.keys(capturedSheets);
+  assert.equal(sheetNames.length, 3, 'Workbook must contain 3 sheets (roster, daily audit, stats)');
+  const capturedSheet = capturedSheets[sheetNames[0]];
+  assert.ok(capturedSheet, 'Workbook Sheet 1 must be generated');
+  const auditSheet = capturedSheets['کنترل روزانه'];
+  assert.ok(auditSheet, 'Workbook must include Sheet 2 (کنترل روزانه)');
+  const statsSheet = capturedSheets['آمار و تفکیک رده'];
+  assert.ok(statsSheet, 'Workbook must include Sheet 3 (آمار و تفکیک رده)');
+  const statsVals = Object.values(statsSheet).map(c => String(c?.v ?? ''));
+  assert.ok(statsVals.includes('E,N') && statsVals.includes('D,E') && statsVals.includes('D,N'), 'Sheet 3 must include per-nurse shift count breakdown');
+  const formulaCells = Object.values(capturedSheet).filter(c => c && typeof c.f === 'string' && c.f.includes('COUNTIF'));
+  assert.ok(formulaCells.length >= 17, 'Each of the 17 nurse rows must have a live COUNTIF productivity formula');
+  assert.ok(formulaCells[0].f.includes('10.5') || formulaCells[0].f.includes('8.4') || formulaCells[0].f.includes('19.5'),
+    `Formula must apply normal/holiday productivity weights, got: ${formulaCells[0].f}`);
+  const sheetVals = Object.values(capturedSheet).map(c => String(c?.v ?? ''));
+  assert.ok(sheetVals.includes('دانشجوی A (کمکی)') && sheetVals.includes('+'), 'Auxiliary students must render in Excel with + marker');
+  assert.ok(capturedSheet['!cols'][1].wch >= 29, 'Name column in Excel must be widened to avoid clipping long names');
+});
+
+test('Obsolete Dr. Heshmat draft rosters migrate safely, option edits never mutate nurses, and saveState survives quota errors', () => {
+  const h = createHarness();
+  const confirmed = h.core.CONFIRMED_DR_HESHMAT_NURSES;
+  assert.equal(confirmed.length, 17);
+  assert.equal(h.core.isLegacyDrHeshmatRoster(confirmed), false);
+  assert.equal(h.core.isLegacyDrHeshmatRoster([{ name: 'الهام یتیمی' }]), true);
+  assert.equal(h.core.isLegacyDrHeshmatRoster([{ name: 'سیده شیوا سید منال کار' }]), true);
+  assert.equal(h.core.isLegacyDrHeshmatRoster([{ name: 'زهرا رضایی' }, { name: 'سارا احمدی' }]), false);
+
+  // 1. Legacy 20-nurse draft in localStorage migrates cleanly while keeping user-edited rules
+  const legacyPayload = {
+    state: {
+      wardName: 'دکتر حشمت',
+      jYear: 1405,
+      jMonth: 10,
+      periodType: 'month',
+      shifts: { M: { enabled: true, normalCount: 6, holidayCount: 3, hours: 7, weight: 1 } },
+      rules: { maxConsecNights: 3, maxConsecWork: 5, minSenior: 2, maxNovice: 2, allowEN: true },
+      weekdayDefaults: { enabled: true, normal: { M: 5, E: 3, N: 3, L: 0 }, thursday: { M: 4, E: 2, N: 2, L: 0 }, friday: { M: 3, E: 2, N: 2, L: 0 }, holiday: { M: 3, E: 2, N: 2, L: 0 } },
+      nurses: [
+        { id: 'dh5', name: 'سیده شیوا سید منال کار', tier: 'senior', targetHours: 121.67 },
+        { id: 'dh19', name: 'الهام یتیمی', tier: 'novice', targetHours: 146.67 }
+      ]
+    },
+    results: [{ variantId: 'old', matrix: { dh19: ['M'] }, metrics: { safetyPct: 100 } }],
+    selectedVariantIdx: 0
+  };
+  h.ctx.localStorage.setItem('nursing_shift_planner_v2', JSON.stringify(legacyPayload));
+  h.App.loadState();
+  assert.equal(h.App.state.nurses.length, 17, 'Legacy draft must migrate to exact 17 confirmed nurses');
+  assert.equal(h.App.state.nurses[4].name, 'سیده شیوا سید مدلل کار');
+  assert.equal(h.App.state.nurses[15].name, 'محمدمهدی محمدی');
+  assert.equal(h.App.state.nurses[16].name, 'علی محمدی');
+  assert.equal(h.App.state.rules.maxConsecNights, 3, 'User-edited rules must be preserved during migration');
+  assert.equal(h.App.state.weekdayDefaults.normal.M, 5, 'User-edited weekday defaults must be preserved during migration');
+  assert.equal(h.App.results.length, 0, 'Stale mismatched results must be cleared after roster migration');
+
+  // 2. Custom ward roster is NEVER overwritten by migration
+  const customPayload = {
+    state: {
+      wardName: 'CCU شخصی',
+      shifts: { M: { enabled: true, normalCount: 2, holidayCount: 2, hours: 7, weight: 1 } },
+      nurses: [
+        { id: 'c1', name: 'مریم رضایی', tier: 'head', targetHours: 125 },
+        { id: 'c2', name: 'نگار کریمی', tier: 'novice', targetHours: 135 }
+      ]
+    }
+  };
+  h.ctx.localStorage.setItem('nursing_shift_planner_v2', JSON.stringify(customPayload));
+  h.App.loadState();
+  assert.deepEqual(Array.from(h.App.state.nurses.map(n => n.name)), ['مریم رضایی', 'نگار کریمی']);
+
+  // 3. Changing options never mutates nurses list
+  h.App.loadSampleWard();
+  const snapBefore = JSON.stringify(h.App.state.nurses);
+  h.App.syncProductivity();
+  h.App.syncWeekdayDefaults();
+  h.App.updateDailyOverride(5, 'M', 5);
+  h.App.resetDailyOverrides();
+  h.App.syncStudentsEnabled(true);
+  h.App.syncStudentsAutoSchedule(false);
+  h.App.syncStudentsAutoSchedule(true);
+  h.App.syncStudentsEnabled(false);
+  h.App.updateShiftCfg('M', 'normalCount', 5);
+  h.App.syncRules();
+  h.App.applyPreset('general');
+  h.App.toggleHoliday(5, false);
+  h.App.syncExportMeta(true);
+  assert.equal(JSON.stringify(h.App.state.nurses), snapBefore, 'Option changes must never alter the nurse list');
+
+  // 4. saveState falls back to state-only when full payload exceeds localStorage quota
+  let savedRaw = null;
+  h.ctx.localStorage.setItem = (k, v) => {
+    if (String(v).length > 25000) throw new Error('QuotaExceededError');
+    savedRaw = String(v);
+  };
+  h.App.saveState(false);
+  assert.ok(savedRaw, 'saveState must fall back to saving state without heavy results on quota errors');
+  const recovered = JSON.parse(savedRaw);
+  assert.equal(recovered.state.nurses.length, 17);
+  assert.deepEqual(recovered.results, []);
 });
 
