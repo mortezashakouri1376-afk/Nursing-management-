@@ -582,8 +582,108 @@
       color: var(--text);
       cursor: pointer;
     }
+    .tier-btn.head { border-color: rgba(16, 185, 129, 0.55); color: var(--primary-ink); background: var(--primary-dim); }
+    .tier-btn.staff { border-color: rgba(168, 85, 247, 0.5); color: #c084fc; background: rgba(168, 85, 247, 0.14); }
+    html[data-theme="light"] .tier-btn.staff { color: #7e22ce; background: #f3e8ff; border-color: #c084fc; }
     .tier-btn.senior { border-color: rgba(245, 158, 11, 0.45); color: var(--accent-ink); background: var(--accent-dim); }
     .tier-btn.novice { border-color: rgba(14, 165, 233, 0.45); color: #38bdf8; background: rgba(14, 165, 233, 0.12); }
+    html[data-theme="light"] .tier-btn.novice { color: #0369a1; background: #e0f2fe; border-color: #7dd3fc; }
+    .nurse-inline-inputs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+    .nurse-mini-field { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-muted); }
+    .nurse-mini-field input, .nurse-mini-field select {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 2px 5px;
+      font-size: 11px;
+      font-family: inherit;
+      height: 24px;
+    }
+    .nurse-mini-field input[type="number"] { width: 52px; text-align: center; font-variant-numeric: tabular-nums; }
+    .nurse-mini-field input[type="text"] { width: 48px; text-align: center; font-variant-numeric: tabular-nums; }
+    .ot-warn-badge {
+      display: inline-block;
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: var(--danger-dim);
+      color: var(--danger-ink);
+      margin-right: 2px;
+    }
+    .official-sheet-wrap {
+      background: #ffffff;
+      color: #0f172a;
+      border: 1.5px solid #1e293b;
+      border-radius: 6px;
+      padding: 10px;
+      overflow-x: auto;
+      font-family: Vazirmatn, Tahoma, sans-serif;
+    }
+    .official-sheet-head {
+      text-align: center;
+      margin-bottom: 8px;
+      line-height: 1.55;
+      color: #0f172a;
+    }
+    .official-sheet-head h3 { font-size: 13.5px; font-weight: 800; margin: 0; }
+    .official-sheet-head p { font-size: 11px; margin: 0; color: #334155; }
+    .official-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10.5px;
+      color: #0f172a;
+      background: #ffffff;
+      direction: rtl;
+    }
+    .official-table th, .official-table td {
+      border: 1px solid #475569;
+      padding: 3px 3px;
+      text-align: center;
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+    .official-table thead th { background: #f1f5f9; font-weight: 800; color: #0f172a; font-size: 9.5px; }
+    .official-table .hol-col { background: #e2e8f0 !important; }
+    .official-table .name-col { text-align: right; padding: 3px 6px; font-weight: 700; min-width: 115px; }
+    .official-table .day-hdr { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 9px; padding: 4px 1px; line-height: 1.1; }
+    .official-table .sup-star { color: #b91c1c; font-weight: 900; }
+    .official-table .sh-off-txt { color: #64748b; font-size: 8.5px; font-weight: 700; }
+    .official-table .sh-rest-txt { color: #0f172a; font-weight: 900; font-size: 12px; }
+    .official-table .num-col { font-variant-numeric: tabular-nums; font-weight: 700; direction: ltr; }
+    .official-footer-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10px;
+      color: #0f172a;
+    }
+    .official-chip {
+      border: 1px solid #475569;
+      padding: 2px 7px;
+      border-radius: 3px;
+      background: #f8fafc;
+      font-weight: 700;
+      display: inline-flex;
+      gap: 4px;
+      align-items: center;
+    }
+    .official-sig-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 10px;
+      padding-top: 6px;
+      border-top: 1px dashed #64748b;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #0f172a;
+      flex-wrap: wrap;
+    }
 
     /* نشانگرهای وضعیت شیفت */
     .sh-badge {
@@ -601,13 +701,51 @@
     .sh-E { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
     .sh-N { background: rgba(139, 92, 246, 0.22); color: #c4b5fd; border: 1px solid rgba(139, 92, 246, 0.4); }
     .sh-L { background: rgba(225, 29, 72, 0.2); color: #fda4af; border: 1px solid rgba(225, 29, 72, 0.4); }
+    .sh-ED { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.42); }
+    .sh-DN { background: rgba(236, 72, 153, 0.2); color: #f9a8d4; border: 1px solid rgba(236, 72, 153, 0.42); }
+    .sh-EN { background: rgba(249, 115, 22, 0.22); color: #fdba74; border: 1px solid rgba(249, 115, 22, 0.42); }
     .sh-OFF { background: transparent; color: var(--text-muted); }
 
     html[data-theme="light"] .sh-M { background: #e0f2fe; color: #0369a1; border-color: #7dd3fc; }
     html[data-theme="light"] .sh-E { background: #fef3c7; color: #b45309; border-color: #fcd34d; }
     html[data-theme="light"] .sh-N { background: #ede9fe; color: #6d28d9; border-color: #c4b5fd; }
     html[data-theme="light"] .sh-L { background: #ffe4e6; color: #be123c; border-color: #fda4af; }
+    html[data-theme="light"] .sh-ED { background: #d1fae5; color: #047857; border-color: #6ee7b7; }
+    html[data-theme="light"] .sh-DN { background: #fce7f3; color: #be185d; border-color: #f9a8d4; }
+    html[data-theme="light"] .sh-EN { background: #ffedd5; color: #c2410c; border-color: #fdba74; }
     html[data-theme="light"] .sh-OFF { background: #f8fafc; color: #94a3b8; }
+
+    .matrix-cell.pending-combined-cell {
+      box-shadow: inset 0 0 0 1.8px #f59e0b;
+      background: rgba(245, 158, 11, 0.12);
+    }
+    .matrix-cell .pending-dot {
+      position: absolute;
+      top: 1px;
+      right: 2px;
+      font-size: 9px;
+      font-weight: 900;
+      color: #f59e0b;
+    }
+    .combined-approval-card {
+      border: 1px solid rgba(245, 158, 11, 0.55);
+      background: rgba(245, 158, 11, 0.08);
+    }
+    .combined-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 9px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      margin-top: 7px;
+      font-size: 12.5px;
+    }
+    .combined-item.approved { border-color: rgba(16, 185, 129, 0.45); opacity: 0.85; }
+    .combined-item.rejected { border-color: rgba(239, 68, 68, 0.35); opacity: 0.65; }
 
     /* ابزار قلم */
     .brush-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
@@ -701,6 +839,9 @@
     .print-light .sh-E { background: #fef3c7; color: #b45309; border-color: #fcd34d; }
     .print-light .sh-N { background: #ede9fe; color: #6d28d9; border-color: #c4b5fd; }
     .print-light .sh-L { background: #ffe4e6; color: #be123c; border-color: #fda4af; }
+    .print-light .sh-ED { background: #d1fae5; color: #047857; border-color: #6ee7b7; }
+    .print-light .sh-DN { background: #fce7f3; color: #be185d; border-color: #f9a8d4; }
+    .print-light .sh-EN { background: #ffedd5; color: #c2410c; border-color: #fdba74; }
     .print-light .sh-OFF { background: #f8fafc; color: #94a3b8; }
 
     /* سطر تنظیمات */
@@ -1106,10 +1247,44 @@
       </div>
       <div class="switch-row">
         <div>
+          <span class="s-lbl">سیاست توزیع ساعت و اضافه‌کاری</span>
+          <small>در حالت بیمارستان آموزشی ایران، طرحی/تازه‌کار اضافه‌کاری بیشتری می‌گیرد و سرپرستار و استف بدون اضافه‌کاری می‌مانند</small>
+        </div>
+        <select id="ruleWorkloadPolicy" style="width:240px;" onchange="App.syncRules()">
+          <option value="iran_teaching">بیمارستان آموزشی ایران (اولویت طرحی)</option>
+          <option value="equal">توزیع برابر همه رده‌ها</option>
+        </select>
+      </div>
+      <div class="switch-row">
+        <div>
           <span class="s-lbl">خالی گذاشتن جایگاه در کمبود شدید نیرو</span>
           <small>به‌جای نقض ایمنی، جایگاه بدون پوشش علامت‌گذاری شود</small>
         </div>
         <input id="ruleAllowOpenSlot" type="checkbox" style="width:18px;height:18px;accent-color:var(--primary);" onchange="App.syncRules()">
+      </div>
+      <div class="switch-row" style="align-items:flex-start;">
+        <div>
+          <span class="s-lbl">شیفت‌های ترکیبی (دوبل) مجاز</span>
+          <small>در صورت فعال بودن، هنگام کمبود نیرو یا ویرایش دستی می‌توان از شیفت‌های ترکیبی استفاده کرد. هر شیفت ترکیبی نیازمند تأیید کاربر است.</small>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:6px; font-size:12px;">
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:700;">
+            <input id="ruleAllowED" type="checkbox" style="width:16px;height:16px;accent-color:var(--primary);" onchange="App.syncRules()">
+            <span>ED — صبح و عصر (D,E)</span>
+          </label>
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:700;">
+            <input id="ruleAllowDN" type="checkbox" style="width:16px;height:16px;accent-color:var(--primary);" onchange="App.syncRules()">
+            <span>DN — صبح و شب (D,N)</span>
+          </label>
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:700;">
+            <input id="ruleAllowEN" type="checkbox" style="width:16px;height:16px;accent-color:var(--primary);" onchange="App.syncRules()">
+            <span>EN — عصر و شب (E,N)</span>
+          </label>
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer; color:var(--accent-ink); font-weight:700; margin-top:2px;">
+            <input id="ruleCombinedRequireApproval" type="checkbox" checked style="width:16px;height:16px;accent-color:#f59e0b;" onchange="App.syncRules()">
+            <span>الزام تأیید دستی کاربر پیش از خروجی و انتشار</span>
+          </label>
+        </div>
       </div>
     </div>
   </section>
@@ -1129,16 +1304,48 @@
           <input id="newNurseName" class="input" type="text" maxlength="60" placeholder="مثلاً: سارا محمدی" onkeydown="if(event.key==='Enter') App.addNurse()">
         </div>
         <div class="field">
-          <label for="newNurseTier">رده تجربه</label>
-          <select id="newNurseTier">
-            <option value="senior">ارشد (سنیور)</option>
+          <label for="newNurseTier">سمت / رده تجربه</label>
+          <select id="newNurseTier" onchange="App.applyRoleDefaultsToNewForm()">
+            <option value="head">سرپرستار (ثابت صبح / اضافه‌کار ۰)</option>
+            <option value="staff">استف / مسئول (ثابت صبح / اضافه‌کار ۰)</option>
+            <option value="senior">ارشد / سابقه بالا</option>
             <option value="regular" selected>عادی (میانی)</option>
-            <option value="novice">تازه‌کار / طرحی</option>
+            <option value="novice">طرحی / تازه‌کار</option>
           </select>
         </div>
         <div class="field">
           <label for="newNurseHours">ساعت موظفی دوره</label>
-          <input id="newNurseHours" class="input tabular" type="number" value="160" min="20" max="300">
+          <input id="newNurseHours" class="input tabular" type="number" value="138" min="20" max="300">
+        </div>
+        <div class="field">
+          <label for="newNurseMaxOT">سقف اضافه‌کاری (ساعت)</label>
+          <input id="newNurseMaxOT" class="input tabular" type="number" value="45" min="0" max="200">
+        </div>
+        <div class="field">
+          <label for="newNurseReduction">کاهش کار / بهره‌وری (ساعت)</label>
+          <input id="newNurseReduction" class="input tabular" type="number" value="16" min="0" max="60">
+        </div>
+        <div class="field">
+          <label for="newNurseEmployment">نوع استخدام</label>
+          <select id="newNurseEmployment">
+            <option value="رسمی">رسمی</option>
+            <option value="پیمانی" selected>پیمانی</option>
+            <option value="قراردادی">قراردادی</option>
+            <option value="طرحی">طرحی</option>
+            <option value="دانشجو">دانشجو</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="newNurseEducation">مدرک تحصیلی</label>
+          <select id="newNurseEducation">
+            <option value="لیسانس" selected>لیسانس / کارشناسی</option>
+            <option value="کارشناسی ارشد">کارشناسی ارشد</option>
+            <option value="دانشجو">دانشجو</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="newNurseSeniority">سابقه (سال,ماه)</label>
+          <input id="newNurseSeniority" class="input tabular" type="text" maxlength="10" value="7,0" placeholder="مثلاً 12,4">
         </div>
       </div>
       <div style="margin-bottom:10px;">
@@ -1156,16 +1363,18 @@
       <div class="panel-header">
         <div>
           <div class="panel-title">کادر پرستاری (<span id="nurseCountLabel" class="tabular">0</span> نفر)</div>
-          <div class="panel-sub tabular" id="tierSummaryText">ارشد: 0 · عادی: 0 · تازه‌کار: 0</div>
+          <div class="panel-sub tabular" id="tierSummaryText">سرپرستار: 0 · استف: 0 · ارشد: 0 · عادی: 0 · طرحی: 0</div>
         </div>
       </div>
       <div class="toolbar-row">
         <input id="nurseSearchInput" class="input search-input" type="search" placeholder="جستجو با نام پرستار..." oninput="App.renderNurseList()">
         <select id="nurseTierFilter" onchange="App.renderNurseList()">
           <option value="all">همه رده‌ها</option>
+          <option value="head">فقط سرپرستار</option>
+          <option value="staff">فقط استف / مسئول</option>
           <option value="senior">فقط ارشد</option>
           <option value="regular">فقط عادی</option>
-          <option value="novice">فقط تازه‌کار</option>
+          <option value="novice">فقط طرحی / تازه‌کار</option>
         </select>
       </div>
       <div id="nurseListContainer"></div>
@@ -1247,6 +1456,7 @@
 
     <div id="variantsContainer" class="variant-grid"></div>
     <div id="specialAuditCard" class="panel" style="display:none;"></div>
+    <div id="combinedApprovalCard" class="panel combined-approval-card" style="display:none;"></div>
 
     <div id="matrixCard" class="panel" style="display:none;">
       <div class="panel-header">
@@ -1260,9 +1470,11 @@
         <input id="matrixSearchInput" class="input search-input" type="search" placeholder="فیلتر نام پرستار در جدول..." oninput="App.renderMatrix()">
         <select id="matrixFilterSelect" onchange="App.renderMatrix()">
           <option value="all">نمایش همه پرستاران</option>
+          <option value="head">فقط سرپرستار</option>
+          <option value="staff">فقط استف / مسئول</option>
           <option value="senior">فقط ارشد</option>
           <option value="regular">فقط عادی</option>
-          <option value="novice">فقط تازه‌کار</option>
+          <option value="novice">فقط طرحی / تازه‌کار</option>
           <option value="missed">دارای درخواست برآورده‌نشده</option>
         </select>
       </div>
@@ -1275,20 +1487,54 @@
     <div class="panel">
       <div class="panel-header">
         <div>
-          <div class="panel-title">خروجی و اشتراک‌گذاری برنامه</div>
-          <div class="panel-sub">خروجی تصویر با پس‌زمینه چاپی روشن یا تاریک و فایل اکسل/CSV قابل‌استفاده حتی بدون اینترنت.</div>
+          <div class="panel-title">خروجی رسمی A4 افقی (PNG چاپی و اکسل با فرمول زنده)</div>
+          <div class="panel-sub">مطابق قالب استاندارد بیمارستان‌های آموزشی (ردیف، نوع شیفت، سمت، استخدام، مدرک، سابقه، کاهش کار، روزها، کارکرد/موظفی/اضافه‌کار/کسرکار، راهنما و امضا).</div>
         </div>
       </div>
+
+      <div class="form-grid" style="margin-bottom:10px;">
+        <div class="field">
+          <label for="expUniversity">نام دانشگاه علوم پزشکی</label>
+          <input id="expUniversity" class="input" type="text" maxlength="90" placeholder="مثلاً: دانشگاه علوم پزشکی گیلان" oninput="App.syncExportMeta()">
+        </div>
+        <div class="field">
+          <label for="expHospital">نام مرکز / بیمارستان</label>
+          <input id="expHospital" class="input" type="text" maxlength="90" placeholder="مثلاً: مرکز آموزشی درمانی ..." oninput="App.syncExportMeta()">
+        </div>
+        <div class="field">
+          <label for="expHeadNurse">نام سرپرستار (خط امضا)</label>
+          <input id="expHeadNurse" class="input" type="text" maxlength="60" placeholder="نام سرپرستار بخش" oninput="App.syncExportMeta()">
+        </div>
+        <div class="field">
+          <label for="expSupervisor">نام سوپروایزر / مترون</label>
+          <input id="expSupervisor" class="input" type="text" maxlength="60" placeholder="تأییدکننده برنامه" oninput="App.syncExportMeta()">
+        </div>
+        <div class="field">
+          <label for="expSymbolMode">نماد شیفت‌ها در خروجی</label>
+          <select id="expSymbolMode" onchange="App.syncExportMeta(true)">
+            <option value="en_hospital">استاندارد بیمارستان (D / E / N / - / OFF)</option>
+            <option value="fa_short">فارسی کوتاه (ص / ع / ش / - / آف)</option>
+          </select>
+        </div>
+        <div class="field" style="justify-content:flex-end;">
+          <label style="display:flex; align-items:center; gap:7px; cursor:pointer; height:36px; font-weight:700;">
+            <input id="expBlankOff" type="checkbox" style="width:17px;height:17px;accent-color:var(--primary);" onchange="App.syncExportMeta(true)">
+            <span>خالی گذاشتن سلول‌های آف (OFF)</span>
+          </label>
+        </div>
+      </div>
+
       <div class="form-grid" style="margin-bottom:12px;">
-        <button type="button" class="btn btn-primary" onclick="Exporter.downloadPNG('light')">دانلود PNG (روشن / چاپی)</button>
+        <button type="button" class="btn btn-primary" onclick="Exporter.downloadPNG('official')">دانلود PNG رسمی چاپی (A4 افقی)</button>
+        <button type="button" class="btn btn-ghost" onclick="Exporter.downloadPNG('pastel')">دانلود PNG رنگی (پاستلی)</button>
         <button type="button" class="btn btn-ghost" onclick="Exporter.downloadPNG('dark')">دانلود PNG (تاریک)</button>
-        <button type="button" class="btn btn-accent" onclick="Exporter.downloadExcel()">دانلود Excel / CSV</button>
+        <button type="button" class="btn btn-accent" onclick="Exporter.downloadExcel()">دانلود Excel رسمی (.xlsx)</button>
         <button type="button" class="btn btn-ghost" onclick="App.saveSnapshotPrompt()">ذخیره نسخه در تاریخچه</button>
         <button type="button" class="btn btn-ghost" onclick="window.print()">چاپ مستقیم</button>
         <button type="button" class="btn btn-ghost" onclick="App.copyToNextMonth()">شروع ماه بعد</button>
       </div>
       <div id="exportSummaryBox" style="font-size:12.5px; margin-bottom:10px;"></div>
-      <div id="exportPreviewWrap" class="matrix-scroll"></div>
+      <div id="exportPreviewWrap"></div>
     </div>
     <div id="phase3PublishSwapCard" class="panel"></div>
   </section>
@@ -1313,6 +1559,12 @@
       <select id="modalSwapSelect" onchange="App.previewSwapAudit()"></select>
     </div>
     <div id="modalAuditBox" class="audit-box audit-ok">تغییری انتخاب نشده است.</div>
+    <div id="modalCombinedConfirmBox" class="audit-box audit-warn" style="display:none; margin-top:8px;">
+      <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:700; font-size:12.5px;">
+        <input id="modalCombinedApproveChk" type="checkbox" style="width:17px;height:17px;accent-color:#f59e0b;">
+        <span id="modalCombinedApproveText">تأیید می‌کنم این شیفت ترکیبی با بررسی و مسئولیت من ثبت شود.</span>
+      </label>
+    </div>
     <div style="display:flex; gap:8px; margin-top:12px;">
       <button type="button" class="btn btn-primary" style="flex:1;" onclick="App.confirmModalEdit()">اعمال تغییر</button>
       <button type="button" class="btn btn-ghost" onclick="App.closeEditModal()">انصراف</button>
@@ -1434,6 +1686,174 @@ function deepClone(obj) {
   return JSON.parse(JSON.stringify(obj));
 }
 
+const ROLE_ORDER = ['head', 'staff', 'senior', 'regular', 'novice'];
+const ROLE_META = {
+  head: {
+    label: 'سرپرستار', roleCol: 'سرپرستار', rank: 0, targetHours: 125, maxOvertime: 0,
+    reductionHours: 24, employmentType: 'رسمی', education: 'لیسانس', seniority: '22,0',
+    fixedMorning: true, exemptNight: true, otWeight: 18.0
+  },
+  staff: {
+    label: 'استف / مسئول', roleCol: 'استف', rank: 1, targetHours: 125, maxOvertime: 0,
+    reductionHours: 24, employmentType: 'رسمی', education: 'لیسانس', seniority: '18,0',
+    fixedMorning: true, exemptNight: true, otWeight: 14.0
+  },
+  senior: {
+    label: 'ارشد', roleCol: 'پرستار', rank: 2, targetHours: 130, maxOvertime: 20,
+    reductionHours: 24, employmentType: 'رسمی', education: 'لیسانس', seniority: '15,0',
+    fixedMorning: false, exemptNight: false, otWeight: 3.0
+  },
+  regular: {
+    label: 'عادی', roleCol: 'پرستار', rank: 3, targetHours: 135, maxOvertime: 48,
+    reductionHours: 16, employmentType: 'پیمانی', education: 'لیسانس', seniority: '7,0',
+    fixedMorning: false, exemptNight: false, otWeight: 1.0
+  },
+  novice: {
+    label: 'طرحی / تازه‌کار', roleCol: 'پرستار', rank: 4, targetHours: 135, maxOvertime: 110,
+    reductionHours: 12, employmentType: 'طرحی', education: 'لیسانس', seniority: '1,6',
+    fixedMorning: false, exemptNight: false, otWeight: 0.3
+  }
+};
+
+function normalizeTier(tier) {
+  return ROLE_ORDER.includes(tier) ? tier : 'regular';
+}
+
+function getRoleMeta(tier) {
+  return ROLE_META[normalizeTier(tier)] || ROLE_META.regular;
+}
+
+function formatHoursMM(hours) {
+  const num = Number(hours);
+  if (!Number.isFinite(num) || num <= 0) return '0:00';
+  const totalMins = Math.round(num * 60);
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  return `${h}:${String(m).padStart(2, '0')}`;
+}
+
+function deriveShiftType(nurse) {
+  const f = nurse?.flags || {};
+  if (f.fixedMorning) return 'M';
+  if (f.exemptNight) return 'ME';
+  return 'MEN';
+}
+
+function sortNursesByRole(nurses) {
+  return [...(nurses || [])].sort((a, b) => {
+    const rA = getRoleMeta(a.tier).rank;
+    const rB = getRoleMeta(b.tier).rank;
+    return rA - rB;
+  });
+}
+
+function parseSeniorityYears(str) {
+  const norm = normalizeFa(String(str || '0')).replace(',', '.');
+  const m = norm.match(/(\d+(?:\.\d+)?)/);
+  return m ? Number(m[1]) : 0;
+}
+
+const COMBINED_CODES = ['ED', 'DN', 'EN'];
+const BASE_SHIFT_CODES = ['M', 'E', 'N', 'L'];
+const ALL_WORK_CODES = ['M', 'E', 'N', 'L', 'ED', 'DN', 'EN'];
+const ALL_SHIFT_CODES = ['OFF', 'M', 'E', 'N', 'L', 'ED', 'DN', 'EN'];
+
+function isCombinedShift(sc) {
+  return COMBINED_CODES.includes(sc);
+}
+
+function getShiftComponents(sc) {
+  if (sc === 'M') return ['M'];
+  if (sc === 'E') return ['E'];
+  if (sc === 'N') return ['N'];
+  if (sc === 'L' || sc === 'ED') return ['M', 'E'];
+  if (sc === 'DN') return ['M', 'N'];
+  if (sc === 'EN') return ['E', 'N'];
+  return [];
+}
+
+function hasNightComponent(sc) {
+  return getShiftComponents(sc).includes('N');
+}
+
+function isCombinedAllowed(sc, rules) {
+  if (!isCombinedShift(sc)) return true;
+  if (sc === 'ED') return Boolean(rules?.allowED);
+  if (sc === 'DN') return Boolean(rules?.allowDN);
+  if (sc === 'EN') return Boolean(rules?.allowEN);
+  return false;
+}
+
+function getShiftHours(sc, shiftsCfg) {
+  if (!sc || sc === 'OFF') return 0;
+  const cfg = shiftsCfg || {};
+  const hM = Number(cfg.M?.hours) || 6.5;
+  const hE = Number(cfg.E?.hours) || 6.5;
+  const hN = Number(cfg.N?.hours) || 12.0;
+  const hL = Number(cfg.L?.hours) || 13.0;
+  if (sc === 'M') return hM;
+  if (sc === 'E') return hE;
+  if (sc === 'N') return hN;
+  if (sc === 'L') return hL;
+  if (sc === 'ED') return Math.round((hM + hE) * 100) / 100;
+  if (sc === 'DN') return Math.round((hM + hN) * 100) / 100;
+  if (sc === 'EN') return Math.round((hE + hN) * 100) / 100;
+  return 0;
+}
+
+function getShiftWeight(sc, shiftsCfg) {
+  if (!sc || sc === 'OFF') return 0;
+  const cfg = shiftsCfg || {};
+  const wM = Number(cfg.M?.weight) || 1.0;
+  const wE = Number(cfg.E?.weight) || 1.1;
+  const wN = Number(cfg.N?.weight) || 1.6;
+  const wL = Number(cfg.L?.weight) || 1.8;
+  if (sc === 'M') return wM;
+  if (sc === 'E') return wE;
+  if (sc === 'N') return wN;
+  if (sc === 'L') return wL;
+  if (sc === 'ED') return Math.round((wM + wE) * 1.05 * 100) / 100;
+  if (sc === 'DN') return Math.round((wM + wN) * 1.05 * 100) / 100;
+  if (sc === 'EN') return Math.round((wE + wN) * 1.05 * 100) / 100;
+  return 0;
+}
+
+function computeSupervisorMap(matrix, nurses, days) {
+  const supMap = {};
+  for (const d of days) {
+    supMap[d.idx] = {};
+    for (const sc of BASE_SHIFT_CODES) {
+      const assigned = nurses.filter(n => getShiftComponents(matrix[n.id]?.[d.idx]).includes(sc));
+      if (assigned.length < 2) continue;
+      assigned.sort((a, b) => {
+        const ra = getRoleMeta(a.tier).rank;
+        const rb = getRoleMeta(b.tier).rank;
+        if (ra !== rb) return ra - rb;
+        return parseSeniorityYears(b.seniority) - parseSeniorityYears(a.seniority);
+      });
+      if (['head', 'staff', 'senior'].includes(assigned[0].tier)) {
+        supMap[d.idx][sc] = assigned[0].id;
+      }
+    }
+  }
+  return supMap;
+}
+
+function isNurseSupervisorOnCell(supDayMap, nurseId, sc) {
+  if (!supDayMap || !nurseId || !sc || sc === 'OFF') return false;
+  return getShiftComponents(sc).some(c => supDayMap[c] === nurseId);
+}
+
+function formatHospitalCell(sc, prevSc, isSupervisor, mode = 'en_hospital', blankOff = false) {
+  const isPostNightRest = sc === 'OFF' && hasNightComponent(prevSc);
+  if (isPostNightRest) return { text: '-', isSup: false, kind: 'rest' };
+  if (sc === 'OFF') return { text: blankOff ? '' : (mode === 'fa_short' ? 'آف' : 'OFF'), isSup: false, kind: 'off' };
+  const mapEn = { M: 'D', E: 'E', N: 'N', L: 'D,E', ED: 'D,E', DN: 'D,N', EN: 'E,N' };
+  const mapFa = { M: 'ص', E: 'ع', N: 'ش', L: 'ل', ED: 'ع/ص', DN: 'ش/ص', EN: 'ش/ع' };
+  const base = (mode === 'fa_short' ? mapFa[sc] : mapEn[sc]) || sc;
+  return { text: isSupervisor ? `*${base}` : base, isSup: Boolean(isSupervisor), kind: sc };
+}
+
 /* =========================================================================
    1. موتور تقویم شمسی دقیق (کاملاً آفلاین)
    ========================================================================= */
@@ -1531,6 +1951,9 @@ const SafetyValidator = {
     E: { name: 'عصر', short: 'ع', code: 'E' },
     N: { name: 'شب', short: 'ش', code: 'N' },
     L: { name: 'لانگ', short: 'ل', code: 'L' },
+    ED: { name: 'صبح و عصر (ED)', short: 'ع/ص', code: 'ED' },
+    DN: { name: 'صبح و شب (DN)', short: 'ش/ص', code: 'DN' },
+    EN: { name: 'عصر و شب (EN)', short: 'ش/ع', code: 'EN' },
     OFF: { name: 'آف', short: '-', code: 'OFF' }
   },
 
@@ -1543,12 +1966,24 @@ const SafetyValidator = {
       errors.push(`کد شیفت نامعتبر (${shiftCode}) برای ${nurse.name}.`);
       return errors;
     }
-    if (shiftsCfg && shiftsCfg[shiftCode] && !shiftsCfg[shiftCode].enabled) {
+    if (isCombinedShift(shiftCode)) {
+      if (!isCombinedAllowed(shiftCode, rules)) {
+        errors.push(`شیفت ترکیبی ${this.SHIFT_META[shiftCode].name} در تنظیمات بخش فعال نیست.`);
+      }
+      if (shiftsCfg) {
+        for (const comp of getShiftComponents(shiftCode)) {
+          if (shiftsCfg[comp] && !shiftsCfg[comp].enabled) {
+            errors.push(`زیرشیفت ${this.SHIFT_META[comp].name} برای ${shiftCode} غیرفعال است.`);
+          }
+        }
+      }
+    } else if (shiftsCfg && shiftsCfg[shiftCode] && !shiftsCfg[shiftCode].enabled) {
       errors.push(`شیفت ${this.SHIFT_META[shiftCode].name} در تنظیمات بخش غیرفعال است.`);
     }
 
     const flags = nurse.flags || {};
-    if (shiftCode === 'N' && flags.exemptNight) {
+    const curHasNight = hasNightComponent(shiftCode);
+    if (curHasNight && flags.exemptNight) {
       errors.push(`${nurse.name} معاف از شیفت شب است.`);
     }
     if (flags.fixedMorning && shiftCode !== 'M') {
@@ -1561,15 +1996,16 @@ const SafetyValidator = {
     const row = matrix[nurse.id];
     const prev = dayIdx > 0 ? row[dayIdx - 1] : 'OFF';
     const next = dayIdx < totalDays - 1 ? row[dayIdx + 1] : 'OFF';
+    const prevHasNight = hasNightComponent(prev);
 
-    if (prev === 'N') {
+    if (prevHasNight) {
       if (rules.restAfterNight === 'strict_off') {
         errors.push(`نقض آف کامل فردای شب برای ${nurse.name}.`);
       } else if (shiftCode !== 'N') {
         errors.push(`نقض استراحت فردای شب برای ${nurse.name}.`);
       }
     }
-    if (shiftCode === 'N' && next !== 'OFF') {
+    if (curHasNight && next !== 'OFF') {
       if (rules.restAfterNight === 'strict_off') {
         errors.push(`فردای این شب برای ${nurse.name} شیفت تعریف شده است.`);
       } else if (next !== 'N') {
@@ -1578,10 +2014,10 @@ const SafetyValidator = {
       }
     }
 
-    if (shiftCode === 'N') {
+    if (curHasNight) {
       let consecN = 1;
-      for (let i = dayIdx - 1; i >= 0 && row[i] === 'N'; i--) consecN++;
-      for (let i = dayIdx + 1; i < totalDays && row[i] === 'N'; i++) consecN++;
+      for (let i = dayIdx - 1; i >= 0 && hasNightComponent(row[i]); i--) consecN++;
+      for (let i = dayIdx + 1; i < totalDays && hasNightComponent(row[i]); i++) consecN++;
       if (consecN > rules.maxConsecNights) {
         errors.push(`عبور از سقف ${rules.maxConsecNights} شب متوالی برای ${nurse.name}.`);
       }
@@ -1603,18 +2039,20 @@ const SafetyValidator = {
 
     let seniors = 0, novices = 0, assigned = 0;
     for (const n of nurses) {
-      if (matrix[n.id]?.[dayIdx] === shiftCode) {
+      const cell = matrix[n.id]?.[dayIdx];
+      const matches = isCombinedShift(shiftCode) ? cell === shiftCode : getShiftComponents(cell).includes(shiftCode);
+      if (matches) {
         assigned++;
-        if (n.tier === 'senior') seniors++;
+        if (['head', 'staff', 'senior'].includes(n.tier)) seniors++;
         if (n.tier === 'novice') novices++;
       }
     }
 
     if (assigned > 0 && rules.minSenior > 0 && seniors < Math.min(rules.minSenior, requiredCount)) {
-      errors.push(`در شیفت ${this.SHIFT_META[shiftCode].name} کمتر از ${rules.minSenior} ارشد حضور دارد.`);
+      errors.push(`در شیفت ${this.SHIFT_META[shiftCode].name} کمتر از ${rules.minSenior} ارشد/مسئول حضور دارد.`);
     }
     if (rules.maxNovice >= 0 && novices > rules.maxNovice) {
-      errors.push(`در شیفت ${this.SHIFT_META[shiftCode].name} بیش از ${rules.maxNovice} تازه‌کار حضور دارد.`);
+      errors.push(`در شیفت ${this.SHIFT_META[shiftCode].name} بیش از ${rules.maxNovice} طرحی/تازه‌کار حضور دارد.`);
     }
     return errors;
   }
@@ -1660,7 +2098,8 @@ const SpecialRuleEvaluator = {
       const targetDows = Array.isArray(rule.daysOfWeek) ? rule.daysOfWeek : [];
       for (const d of days) {
         const dowMatch = targetDows.length === 0 || targetDows.includes(d.dow);
-        if (dowMatch && targetShifts.includes(row[d.idx])) misses++;
+        const comps = getShiftComponents(row[d.idx]);
+        if (dowMatch && (targetShifts.includes(row[d.idx]) || comps.some(c => targetShifts.includes(c)))) misses++;
       }
       return { passed: misses === 0, misses };
     }
@@ -1669,7 +2108,7 @@ const SpecialRuleEvaluator = {
       const minGap = Math.max(1, Number(rule.value) || 2);
       let lastN = -99;
       for (let i = 0; i < totalDays; i++) {
-        if (row[i] === 'N') {
+        if (hasNightComponent(row[i])) {
           if (lastN >= 0 && (i - lastN - 1) < minGap) misses++;
           lastN = i;
         }
@@ -1699,7 +2138,7 @@ const SpecialRuleEvaluator = {
 
     if (rule.type === 'MAX_NIGHTS_MONTH') {
       const limit = Math.max(0, Number(rule.value) ?? 4);
-      const nCount = row.filter(s => s === 'N').length;
+      const nCount = row.filter(s => hasNightComponent(s)).length;
       if (nCount > limit) misses = nCount - limit;
       return { passed: misses === 0, misses };
     }
@@ -2043,56 +2482,133 @@ const ShiftSolver = {
     }
 
     const openSlots = [];
+    const combinedApprovals = [];
     const dayOrder = [...days].sort((a, b) => (b.isHoliday ? 1 : 0) - (a.isHoliday ? 1 : 0) || a.idx - b.idx);
     const stats = this.computeNurseStats(matrix, state, days);
+
+    const isIranPolicy = (rules.workloadPolicy || 'iran_teaching') === 'iran_teaching';
+
+    // در سیاست بیمارستان آموزشی ایران، ابتدا سرپرستار/استف فقط روی شیفت صبح روزهای غیرتعطیل تا سقف موظفی (اضافه‌کار ۰) چیده شوند
+    if (isIranPolicy && shifts.M?.enabled) {
+      const morningDays = days.filter(d => !d.isHoliday);
+      for (const n of nurses) {
+        if (!['head', 'staff'].includes(n.tier) || !n.flags?.fixedMorning) continue;
+        const maxH = Math.max(0, Number(n.targetHours) || 125) + Math.max(0, Number(n.maxOvertime) || 0);
+        for (const d of morningDays) {
+          if (matrix[n.id][d.idx] !== 'OFF') continue;
+          const reqM = d.isHoliday ? shifts.M.holidayCount : shifts.M.normalCount;
+          if (reqM <= 0) continue;
+          const curM = nurses.filter(x => getShiftComponents(matrix[x.id][d.idx]).includes('M')).length;
+          if (curM >= reqM) continue;
+          if ((stats[n.id].hours + shifts.M.hours) > maxH + 0.01) continue;
+          if ((requests[n.id] || {})[d.dayNum] === 'OFF_MANDATORY') continue;
+          if (SafetyValidator.checkNurseDay(matrix, n, d.idx, 'M', rules, totalDays, shifts).length > 0) continue;
+          matrix[n.id][d.idx] = 'M';
+          stats[n.id].hours += shifts.M.hours;
+          stats[n.id].score += shifts.M.weight;
+          stats[n.id].shifts += 1;
+        }
+      }
+    }
 
     for (const d of dayOrder) {
       for (const sc of activeShiftCodes) {
         const reqCount = d.isHoliday ? shifts[sc].holidayCount : shifts[sc].normalCount;
         if (reqCount <= 0) continue;
 
-        const currentAssigned = nurses.filter(n => matrix[n.id][d.idx] === sc);
+        const currentAssigned = nurses.filter(n => getShiftComponents(matrix[n.id][d.idx]).includes(sc));
         let needed = reqCount - currentAssigned.length;
 
         while (needed > 0) {
-          const curSeniors = currentAssigned.filter(n => n.tier === 'senior').length;
+          const curSeniors = currentAssigned.filter(n => ['head', 'staff', 'senior'].includes(n.tier)).length;
           const curNovices = currentAssigned.filter(n => n.tier === 'novice').length;
           const mustPickSenior = rules.minSenior > 0 && (curSeniors < rules.minSenior) && (needed <= (rules.minSenior - curSeniors));
 
-          let bestNurse = null;
-          let bestScore = Infinity;
+          const pickBest = (allowExtraNovice) => {
+            let bestNurse = null;
+            let bestScore = Infinity;
 
-          for (const n of nurses) {
-            if (matrix[n.id][d.idx] !== 'OFF') continue;
-            if (mustPickSenior && n.tier !== 'senior') continue;
-            if (n.tier === 'novice' && curNovices >= rules.maxNovice) continue;
+            const canSuperviseNow = (n) => ['head', 'staff', 'senior'].includes(n.tier);
+            const anySupUnderCap = !isIranPolicy || nurses.some(n => {
+              if (!canSuperviseNow(n) || matrix[n.id][d.idx] !== 'OFF') return false;
+              if (SafetyValidator.checkNurseDay(matrix, n, d.idx, sc, rules, totalDays, shifts).length > 0) return false;
+              const stN = stats[n.id];
+              const tH = Math.max(1, Number(n.targetHours) || 135);
+              const mOT = Number.isFinite(Number(n.maxOvertime)) ? Math.max(0, Number(n.maxOvertime)) : getRoleMeta(n.tier).maxOvertime;
+              return (stN.hours + shifts[sc].hours) <= (tH + mOT + 0.01);
+            });
 
-            if (SafetyValidator.checkNurseDay(matrix, n, d.idx, sc, rules, totalDays, shifts).length > 0) continue;
+            for (const n of nurses) {
+              if (matrix[n.id][d.idx] !== 'OFF') continue;
+              if (mustPickSenior) {
+                if (anySupUnderCap && !canSuperviseNow(n)) continue;
+                if (!anySupUnderCap && n.tier === 'novice') continue;
+              }
+              if (!allowExtraNovice && n.tier === 'novice' && curNovices >= rules.maxNovice) continue;
 
-            const st = stats[n.id];
-            const reqType = (requests[n.id] || {})[d.dayNum];
-            let cost = 0;
+              if (SafetyValidator.checkNurseDay(matrix, n, d.idx, sc, rules, totalDays, shifts).length > 0) continue;
 
-            if (reqType === 'OFF_MANDATORY') cost += variant.weights.reqMand * 8;
-            else if (reqType === 'OFF_PREFERRED') cost += variant.weights.reqPref * 4;
-            else if (reqType === 'OFF_SUGGESTED') cost += variant.weights.reqSugg * 3;
+              const st = stats[n.id];
+              const reqType = (requests[n.id] || {})[d.dayNum];
+              let cost = 0;
 
-            // لحاظ کردن قوانین ویژه همان در مرحله نخست (Greedy)
-            cost += SpecialRuleEvaluator.evaluateStepPenalty(
-              matrix[n.id], d, sc, days, spMap[n.id], variant.weights
-            );
+              if (reqType === 'OFF_MANDATORY') cost += variant.weights.reqMand * 8;
+              else if (reqType === 'OFF_PREFERRED') cost += variant.weights.reqPref * 4;
+              else if (reqType === 'OFF_SUGGESTED') cost += variant.weights.reqSugg * 3;
 
-            const hourRatio = (st.hours + shifts[sc].hours) / Math.max(1, n.targetHours);
-            cost += hourRatio * 35 * (variant.weights.hoursVar / 5);
-            cost += (st.score + shifts[sc].weight * (d.isHoliday ? 1.35 : 1)) * variant.weights.scoreVar;
-            if (d.isHoliday) cost += st.holidays * 12 * (variant.weights.holVar / 5);
-            if (sc === 'N') cost += st.nights * 10 * (variant.weights.nightVar / 5);
-            cost += rng() * 3;
+              cost += SpecialRuleEvaluator.evaluateStepPenalty(
+                matrix[n.id], d, sc, days, spMap[n.id], variant.weights
+              );
 
-            if (cost < bestScore) {
-              bestScore = cost;
-              bestNurse = n;
+              const nextHours = st.hours + shifts[sc].hours;
+              const targetH = Math.max(1, Number(n.targetHours) || 135);
+              const maxOT = Number.isFinite(Number(n.maxOvertime)) ? Math.max(0, Number(n.maxOvertime)) : getRoleMeta(n.tier).maxOvertime;
+
+              if (isIranPolicy) {
+                const roleMeta = getRoleMeta(n.tier);
+                const overTarget = Math.max(0, nextHours - targetH);
+                const underTarget = Math.max(0, targetH - nextHours);
+                const overCap = Math.max(0, overTarget - maxOT);
+
+                if (['head', 'staff'].includes(n.tier) && d.isHoliday) cost += 6500;
+                if (['head', 'staff'].includes(n.tier) && overTarget > 0.01) cost += 9500;
+                if (overCap > 0) cost += 3800 + overCap * 180;
+
+                if (underTarget > 0) {
+                  cost += (nextHours / targetH) * 28;
+                } else {
+                  cost += 28 + (overTarget * 2.8 * roleMeta.otWeight);
+                }
+
+                // در سیاست بیمارستان آموزشی، برای جبران اختلاف تجربه، طرحی و عادی در اولویت جذب شیفت‌های اضافی هستند
+                if (n.tier === 'novice') cost -= 26;
+                else if (n.tier === 'regular') cost -= 6;
+                else if (n.tier === 'senior') cost += 18;
+
+                cost += (st.score + shifts[sc].weight * (d.isHoliday ? 1.35 : 1)) * (variant.weights.scoreVar * (n.tier === 'novice' ? 0.25 : 0.75));
+                if (d.isHoliday) cost += st.holidays * (n.tier === 'novice' ? 5 : 16) * (variant.weights.holVar / 5);
+                if (sc === 'N') cost += st.nights * (n.tier === 'novice' ? 4 : 15) * (variant.weights.nightVar / 5);
+              } else {
+                const hourRatio = nextHours / targetH;
+                cost += hourRatio * 35 * (variant.weights.hoursVar / 5);
+                cost += (st.score + shifts[sc].weight * (d.isHoliday ? 1.35 : 1)) * variant.weights.scoreVar;
+                if (d.isHoliday) cost += st.holidays * 12 * (variant.weights.holVar / 5);
+                if (sc === 'N') cost += st.nights * 10 * (variant.weights.nightVar / 5);
+              }
+
+              cost += rng() * 3;
+              if (cost < bestScore) {
+                bestScore = cost;
+                bestNurse = n;
+              }
             }
+            return bestNurse;
+          };
+
+          let bestNurse = pickBest(false);
+          // اگر در سیاست بیمارستان آموزشی، تمام نیروهای غیرطرحی به سقف اضافه‌کاری یا وضعیت سرپرستار/استف رسیده‌اند، اجازه پوشش با طرحی داده شود
+          if (!bestNurse && isIranPolicy && !mustPickSenior) {
+            bestNurse = pickBest(true);
           }
 
           if (!bestNurse) {
@@ -2123,7 +2639,79 @@ const ShiftSolver = {
       }
     }
 
-    // بهینه‌سازی محلی (Simulated Annealing) با حفظ قفل‌ها و ایمنی فردی/ترکیب تجربه
+    // گام پیشنهادی شیفت‌های ترکیبی (ED / DN / EN) برای پوشش جایگاه‌های خالی — نیازمند تأیید کاربر
+    const anyCombinedAllowed = COMBINED_CODES.some(c => isCombinedAllowed(c, rules));
+    if (anyCombinedAllowed && openSlots.length > 0) {
+      const remainingOpen = [];
+      for (const slot of openSlots) {
+        const candidates = COMBINED_CODES.filter(cc =>
+          isCombinedAllowed(cc, rules) && getShiftComponents(cc).includes(slot.shift)
+        );
+        let filled = false;
+        for (const cc of candidates) {
+          const otherComp = getShiftComponents(cc).find(x => x !== slot.shift);
+          if (!otherComp) continue;
+          const eligible = nurses
+            .filter(n => {
+              if (['head', 'staff'].includes(n.tier)) return false;
+              if (matrix[n.id][slot.dayIdx] !== otherComp) return false;
+              if ((locks[n.id] && locks[n.id][slot.dayNum])) return false;
+              if (SafetyValidator.checkNurseDay(matrix, n, slot.dayIdx, cc, rules, totalDays, shifts).length > 0) return false;
+              if (slot.dayIdx + 1 < totalDays && SafetyValidator.checkNurseDay(matrix, n, slot.dayIdx + 1, matrix[n.id][slot.dayIdx + 1], rules, totalDays, shifts).length > 0) return false;
+              return true;
+            })
+            .sort((a, b) => {
+              const lwA = a.flags?.longWorker ? 0 : 1;
+              const lwB = b.flags?.longWorker ? 0 : 1;
+              if (lwA !== lwB) return lwA - lwB;
+              if (isIranPolicy) {
+                const rScore = (t) => t === 'novice' ? 0 : t === 'regular' ? 1 : 2;
+                const dR = rScore(a.tier) - rScore(b.tier);
+                if (dR !== 0) return dR;
+              }
+              return (stats[a.id]?.hours || 0) - (stats[b.id]?.hours || 0);
+            });
+
+          for (const n of eligible) {
+            const oldVal = matrix[n.id][slot.dayIdx];
+            matrix[n.id][slot.dayIdx] = cc;
+            const dObj = days[slot.dayIdx];
+            const reqNew = dObj?.isHoliday ? shifts[slot.shift]?.holidayCount : shifts[slot.shift]?.normalCount;
+            const mixErrs = SafetyValidator.checkDaySkillMix(matrix, nurses, slot.dayIdx, slot.shift, rules, reqNew || 0);
+            if (mixErrs.length > 0) {
+              matrix[n.id][slot.dayIdx] = oldVal;
+              continue;
+            }
+            const extraH = getShiftHours(cc, shifts) - getShiftHours(oldVal, shifts);
+            stats[n.id].hours += extraH;
+            stats[n.id].score += getShiftWeight(cc, shifts) - getShiftWeight(oldVal, shifts);
+            if (hasNightComponent(cc) && !hasNightComponent(oldVal)) stats[n.id].nights += 1;
+            combinedApprovals.push({
+              id: `cmb_${variant.id}_${n.id}_${slot.dayIdx}_${cc}`,
+              nurseId: n.id,
+              nurseName: n.name,
+              dayIdx: slot.dayIdx,
+              dayNum: slot.dayNum,
+              code: cc,
+              prevShift: oldVal,
+              reason: `پوشش کمبود نیروی شیفت ${SafetyValidator.SHIFT_META[slot.shift]?.name || slot.shift}`,
+              status: 'PENDING',
+              createdAt: new Date().toISOString()
+            });
+            filled = true;
+            break;
+          }
+          if (filled) break;
+        }
+        if (!filled) remainingOpen.push(slot);
+      }
+      openSlots.length = 0;
+      openSlots.push(...remainingOpen);
+    }
+
+    const lockedCombinedKeys = new Set(combinedApprovals.map(a => `${a.nurseId}|${a.dayIdx}`));
+
+    // بهینه‌سازی محلی (Simulated Annealing) با حفظ قفل‌ها، شیفت‌های ترکیبی پیشنهادی و ایمنی فردی/ترکیب تجربه
     let curEnergy = this.evaluateMatrixCost(matrix, state, days, variant.weights);
     let temp = 18.0;
     const iterations = Math.min(2400, Math.max(900, nurses.length * totalDays * 4));
@@ -2139,6 +2727,8 @@ const ShiftSolver = {
       const nA = nurses[iA], nB = nurses[iB];
       const shA = matrix[nA.id][dIdx], shB = matrix[nB.id][dIdx];
       if (shA === shB) continue;
+      if (isCombinedShift(shA) || isCombinedShift(shB)) continue;
+      if (lockedCombinedKeys.has(`${nA.id}|${dIdx}`) || lockedCombinedKeys.has(`${nB.id}|${dIdx}`)) continue;
       if ((locks[nA.id] && locks[nA.id][dayObj.dayNum]) || (locks[nB.id] && locks[nB.id][dayObj.dayNum])) continue;
 
       matrix[nA.id][dIdx] = shB;
@@ -2181,13 +2771,14 @@ const ShiftSolver = {
       temp *= 0.9975;
     }
 
-    const metrics = this.computeMetrics(matrix, state, days, openSlots);
+    const metrics = this.computeMetrics(matrix, state, days, openSlots, combinedApprovals);
     return {
       variantId: variant.id,
       title: variant.title,
       desc: variant.desc,
       matrix,
       openSlots,
+      combinedApprovals,
       metrics
     };
   },
@@ -2195,19 +2786,33 @@ const ShiftSolver = {
   computeNurseStats(matrix, state, days) {
     const map = {};
     for (const n of state.nurses) {
-      let hours = 0, score = 0, shiftsCount = 0, holidays = 0, nights = 0;
+      let hours = 0, score = 0, shiftsCount = 0, holidays = 0, nights = 0, morning = 0, evening = 0, longC = 0, combinedC = 0;
       const row = matrix[n.id] || [];
       for (const d of days) {
         const sc = row[d.idx];
-        if (sc && sc !== 'OFF' && state.shifts[sc]) {
+        if (sc && sc !== 'OFF' && SafetyValidator.SHIFT_META[sc]) {
           shiftsCount++;
-          hours += state.shifts[sc].hours;
-          score += state.shifts[sc].weight * (d.isHoliday ? 1.35 : 1);
+          hours += getShiftHours(sc, state.shifts);
+          score += getShiftWeight(sc, state.shifts) * (d.isHoliday ? 1.35 : 1);
           if (d.isHoliday) holidays++;
-          if (sc === 'N') nights++;
+          const comps = getShiftComponents(sc);
+          if (comps.includes('N')) nights++;
+          if (comps.includes('M')) morning++;
+          if (comps.includes('E')) evening++;
+          if (sc === 'L') longC++;
+          if (isCombinedShift(sc)) combinedC++;
         }
       }
-      map[n.id] = { hours: Math.round(hours * 10) / 10, score, shifts: shiftsCount, holidays, nights };
+      const roundedH = Math.round(hours * 10) / 10;
+      const targetH = Math.max(0, Number(n.targetHours) || 135);
+      const overtime = Math.max(0, Math.round((roundedH - targetH) * 10) / 10);
+      const deficit = Math.max(0, Math.round((targetH - roundedH) * 10) / 10);
+      const maxOT = Number.isFinite(Number(n.maxOvertime)) ? Math.max(0, Number(n.maxOvertime)) : getRoleMeta(n.tier).maxOvertime;
+      map[n.id] = {
+        hours: roundedH, targetHours: targetH, overtime, deficit,
+        overCap: overtime > maxOT + 0.01, maxOvertime: maxOT,
+        score, shifts: shiftsCount, holidays, nights, morning, evening, longC, combinedC
+      };
     }
     return map;
   },
@@ -2215,17 +2820,22 @@ const ShiftSolver = {
   evaluateMatrixCost(matrix, state, days, w) {
     const stats = this.computeNurseStats(matrix, state, days);
     const spMap = state.specialRules || {};
+    const isIranPolicy = (state.rules?.workloadPolicy || 'iran_teaching') === 'iran_teaching';
     let cost = 0;
 
     for (const n of state.nurses) {
       const nReqs = state.requests[n.id] || {};
       const row = matrix[n.id];
+      const st = stats[n.id];
       for (const d of days) {
         const r = nReqs[d.dayNum];
         if (r && row[d.idx] !== 'OFF') {
           if (r === 'OFF_MANDATORY') cost += w.reqMand;
           else if (r === 'OFF_PREFERRED') cost += w.reqPref;
           else if (r === 'OFF_SUGGESTED') cost += w.reqSugg;
+        }
+        if (isIranPolicy && ['head', 'staff'].includes(n.tier) && d.isHoliday && row[d.idx] !== 'OFF') {
+          cost += 900;
         }
       }
       const spRules = spMap[n.id];
@@ -2240,8 +2850,38 @@ const ShiftSolver = {
           }
         }
       }
-      const hDiff = (stats[n.id].hours - n.targetHours) / 10;
-      cost += hDiff * hDiff * (w.hoursVar * 0.45);
+
+      if (isIranPolicy) {
+        const meta = getRoleMeta(n.tier);
+        const def = st.deficit / 10;
+        const ot = st.overtime / 10;
+        if (['head', 'staff'].includes(n.tier)) {
+          // سرپرستار و استف باید نزدیک به موظفی صبح غیرتعطیل بمانند (کسر زیاد نداشته باشند و اضافه‌کار هم صفر بماند)
+          cost += def * def * (w.hoursVar * 2.2);
+          if (st.overtime > 0.01) cost += 2400 + st.overtime * 180;
+        } else if (n.tier === 'novice') {
+          cost += def * def * (w.hoursVar * 2.8);
+          cost += ot * ot * 1.1;
+          // مشوق ملایم تا بار اضافی و شیفت‌های بیشتر روی دوش طرحی باشد نه ارشد
+          cost -= Math.min(st.hours, st.targetHours + 45) * 0.55;
+        } else if (n.tier === 'regular') {
+          cost += def * def * (w.hoursVar * 1.3);
+          cost += ot * ot * 4.5;
+          cost -= Math.min(st.hours, st.targetHours + 20) * 0.15;
+        } else {
+          // senior: حداقل اضافه‌کاری و حفاظت از سابقه بالاها
+          cost += def * def * (w.hoursVar * 0.35);
+          cost += ot * ot * (meta.otWeight * 6.5) + st.overtime * 4.5;
+          cost += st.nights * 6;
+        }
+        if (st.overtime > st.maxOvertime) {
+          const ex = st.overtime - st.maxOvertime;
+          cost += 900 + ex * 65;
+        }
+      } else {
+        const hDiff = (st.hours - n.targetHours) / 10;
+        cost += hDiff * hDiff * (w.hoursVar * 0.45);
+      }
     }
 
     for (const tier of ['senior', 'regular', 'novice']) {
@@ -2262,7 +2902,7 @@ const ShiftSolver = {
     return arr.reduce((s, x) => s + (x - mean) ** 2, 0) / arr.length;
   },
 
-  computeMetrics(matrix, state, days, openSlots = []) {
+  computeMetrics(matrix, state, days, openSlots = [], combinedApprovals = []) {
     const stats = this.computeNurseStats(matrix, state, days);
     let reqWeightTotal = 0, reqWeightMet = 0;
     let mandTotal = 0, mandMet = 0;
@@ -2293,23 +2933,29 @@ const ShiftSolver = {
     }
 
     let individualViolations = 0;
+    let combinedCount = 0;
     for (const n of state.nurses) {
       for (const d of days) {
+        const cell = matrix[n.id]?.[d.idx] || 'OFF';
+        if (isCombinedShift(cell)) combinedCount++;
         individualViolations += SafetyValidator.checkNurseDay(
-          matrix, n, d.idx, matrix[n.id]?.[d.idx] || 'OFF', state.rules, days.length, state.shifts
+          matrix, n, d.idx, cell, state.rules, days.length, state.shifts
         ).length;
       }
     }
 
-    // شمارش واقعی نقض‌های ترکیب تجربه و کسری نیروی بدون پوشش
+    const approvalsArr = Array.isArray(combinedApprovals) ? combinedApprovals : [];
+    const pendingCombinedCount = approvalsArr.filter(a => a && a.status === 'PENDING' && isCombinedShift(matrix[a.nurseId]?.[a.dayIdx])).length;
+
+    // شمارش واقعی نقض‌های ترکیب تجربه و کسری نیروی بدون پوشش (با احتساب شیفت‌های ترکیبی)
     let skillMixViolations = 0;
     let actualOpenSlots = 0;
-    const activeShiftCodes = ['M', 'E', 'N', 'L'].filter(c => state.shifts[c]?.enabled);
+    const activeShiftCodes = BASE_SHIFT_CODES.filter(c => state.shifts[c]?.enabled);
     for (const d of days) {
       for (const sc of activeShiftCodes) {
         const req = d.isHoliday ? state.shifts[sc].holidayCount : state.shifts[sc].normalCount;
         if (req <= 0) continue;
-        const assigned = state.nurses.filter(n => matrix[n.id]?.[d.idx] === sc).length;
+        const assigned = state.nurses.filter(n => getShiftComponents(matrix[n.id]?.[d.idx]).includes(sc)).length;
         if (assigned < req) actualOpenSlots += (req - assigned);
         skillMixViolations += SafetyValidator.checkDaySkillMix(matrix, state.nurses, d.idx, sc, state.rules, req).length;
       }
@@ -2323,6 +2969,25 @@ const ShiftSolver = {
     const sp = SpecialRuleEvaluator.evaluateAll(matrix, state, days);
     const holArr = state.nurses.map(n => stats[n.id].holidays);
     const nightArr = state.nurses.filter(n => !n.flags?.exemptNight && !n.flags?.fixedMorning).map(n => stats[n.id].nights);
+    const overCapCount = state.nurses.filter(n => stats[n.id]?.overCap).length;
+    const totalHours = Math.round(state.nurses.reduce((s, n) => s + (stats[n.id]?.hours || 0), 0) * 10) / 10;
+    const totalOvertime = Math.round(state.nurses.reduce((s, n) => s + (stats[n.id]?.overtime || 0), 0) * 10) / 10;
+
+    const roleSummary = {};
+    for (const r of ROLE_ORDER) {
+      const grp = state.nurses.filter(n => normalizeTier(n.tier) === r);
+      const count = grp.length;
+      const sumH = grp.reduce((s, n) => s + (stats[n.id]?.hours || 0), 0);
+      const sumT = grp.reduce((s, n) => s + (stats[n.id]?.targetHours || 0), 0);
+      const sumOT = grp.reduce((s, n) => s + (stats[n.id]?.overtime || 0), 0);
+      roleSummary[r] = {
+        count,
+        avgHours: count ? Math.round((sumH / count) * 10) / 10 : 0,
+        avgTarget: count ? Math.round((sumT / count) * 10) / 10 : 0,
+        avgOvertime: count ? Math.round((sumOT / count) * 10) / 10 : 0,
+        totalOvertime: Math.round(sumOT * 10) / 10
+      };
+    }
 
     return {
       satisfactionPct,
@@ -2338,6 +3003,12 @@ const ShiftSolver = {
       violations,
       safetyPct,
       openSlotsCount: totalOpenSlots,
+      overCapCount,
+      combinedCount,
+      pendingCombinedCount,
+      totalHours,
+      totalOvertime,
+      roleSummary,
       specialTotal: sp.total,
       specialMet: sp.met,
       specialPct: sp.pct,
@@ -2850,258 +3521,749 @@ const VoiceInput = {
    7. ماژول خروجی PNG (با رندر بومی Canvas آفلاین) و Excel/CSV
    ========================================================================= */
 const Exporter = {
-  renderNativePNG(variant, theme) {
+  getExportMeta() {
+    const m = App.state.exportMeta || {};
+    return {
+      universityName: String(m.universityName || '').trim(),
+      hospitalName: String(m.hospitalName || '').trim(),
+      headNurseName: String(m.headNurseName || '').trim(),
+      supervisorName: String(m.supervisorName || '').trim(),
+      symbolMode: m.symbolMode === 'fa_short' ? 'fa_short' : 'en_hospital',
+      blankOff: Boolean(m.blankOff)
+    };
+  },
+
+  buildOfficialTableHTML(variant) {
     const days = App.getDays();
-    const nurses = App.state.nurses;
+    const nurses = sortNursesByRole(App.state.nurses);
+    const stats = variant.metrics?.nurseStats || ShiftSolver.computeNurseStats(variant.matrix, App.state, days);
+    const supMap = computeSupervisorMap(variant.matrix, nurses, days);
+    const meta = this.getExportMeta();
+    const mName = JalaliCal.months[App.state.jMonth - 1] || '';
+    const policyLabel = (App.state.rules?.workloadPolicy || 'iran_teaching') === 'iran_teaching'
+      ? 'سیاست: بیمارستان آموزشی ایران' : 'سیاست: توزیع برابر';
+    const reportDate = new Date().toLocaleDateString('fa-IR');
+
+    const dayHeaders = days.map(d => `
+      <th class="${d.isHoliday ? 'hol-col' : ''}">
+        <div class="day-hdr">${escHtml(d.dowFull)} - ${d.dayNum}</div>
+      </th>`).join('');
+
+    const rowsHtml = nurses.map((n, idx) => {
+      const rMeta = getRoleMeta(n.tier);
+      const st = stats[n.id] || { hours: 0, targetHours: n.targetHours || 135, overtime: 0, deficit: 0 };
+      const rowCells = variant.matrix[n.id] || [];
+      const dayTds = days.map(d => {
+        const sc = rowCells[d.idx] || 'OFF';
+        const prevSc = d.idx > 0 ? (rowCells[d.idx - 1] || 'OFF') : 'OFF';
+        const isSup = isNurseSupervisorOnCell(supMap[d.idx], n.id, sc);
+        const fmt = formatHospitalCell(sc, prevSc, isSup, meta.symbolMode, meta.blankOff);
+        const cls = d.isHoliday ? 'hol-col' : '';
+        if (fmt.kind === 'rest') return `<td class="${cls} sh-rest-txt">-</td>`;
+        if (fmt.kind === 'off') return `<td class="${cls} sh-off-txt">${escHtml(fmt.text)}</td>`;
+        if (fmt.isSup) {
+          const base = fmt.text.slice(1);
+          return `<td class="${cls}"><span class="sup-star">*</span><b>${escHtml(base)}</b></td>`;
+        }
+        return `<td class="${cls}"><b>${escHtml(fmt.text)}</b></td>`;
+      }).join('');
+
+      return `
+        <tr>
+          <td class="num-col">${idx + 1}</td>
+          <td class="name-col">${escHtml(n.name)}</td>
+          <td>${escHtml(deriveShiftType(n))}</td>
+          <td>${escHtml(rMeta.roleCol)}</td>
+          <td>${escHtml(n.employmentType || rMeta.employmentType)}</td>
+          <td>${escHtml(n.education || rMeta.education)}</td>
+          <td class="num-col">${escHtml(n.seniority || rMeta.seniority)}</td>
+          <td class="num-col">${Number.isFinite(Number(n.reductionHours)) ? n.reductionHours : rMeta.reductionHours}</td>
+          ${dayTds}
+          <td class="num-col">${formatHoursMM(st.hours)}</td>
+          <td class="num-col">${formatHoursMM(st.targetHours)}</td>
+          <td class="num-col">${formatHoursMM(st.overtime)}</td>
+          <td class="num-col">${formatHoursMM(st.deficit)}</td>
+        </tr>`;
+    }).join('');
+
+    const covTds = days.map(d => {
+      const m = nurses.filter(n => getShiftComponents(variant.matrix[n.id]?.[d.idx]).includes('M')).length;
+      const e = nurses.filter(n => getShiftComponents(variant.matrix[n.id]?.[d.idx]).includes('E')).length;
+      const ni = nurses.filter(n => getShiftComponents(variant.matrix[n.id]?.[d.idx]).includes('N')).length;
+      return `<td class="${d.isHoliday ? 'hol-col' : ''}" style="font-size:8.5px; font-weight:700;">${m}/${e}/${ni}</td>`;
+    }).join('');
+
+    const rs = variant.metrics?.roleSummary || {};
+    const totalH = variant.metrics?.totalHours || 0;
+    const totalOT = variant.metrics?.totalOvertime || 0;
+    const dLbl = meta.symbolMode === 'fa_short' ? 'ص/ع/ش' : 'D/E/N';
+
+    return `
+      <div class="official-sheet-wrap">
+        <div class="official-sheet-head">
+          ${meta.universityName ? `<h3>${escHtml(meta.universityName)}</h3>` : ''}
+          <h3>${meta.hospitalName ? `${escHtml(meta.hospitalName)} — ` : ''}برنامه شیفت ${escHtml(App.state.wardName || 'بخش پرستاری')} (${escHtml(mName)} ${App.state.jYear})</h3>
+          <p>${escHtml(variant.title)} · ${escHtml(policyLabel)} · تاریخ گزارش: ${escHtml(reportDate)} · ایمنی: ${variant.metrics.safetyPct}% · رضایت: ${variant.metrics.satisfactionPct}%</p>
+        </div>
+        <table class="official-table">
+          <thead>
+            <tr>
+              <th>ردیف</th>
+              <th class="name-col" style="text-align:center;">نام و نام خانوادگی</th>
+              <th>نوع<br>شیفت</th>
+              <th>سمت</th>
+              <th>نوع<br>استخدام</th>
+              <th>مدرک</th>
+              <th>سابقه</th>
+              <th>کاهش<br>کار</th>
+              ${dayHeaders}
+              <th>کارکرد</th>
+              <th>موظفی</th>
+              <th>اضافه<br>کار</th>
+              <th>کسر<br>کار</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+            <tr style="background:#f8fafc;">
+              <td colspan="8" style="font-weight:800;">تعداد حضور روزانه (${dLbl})</td>
+              ${covTds}
+              <td class="num-col">${formatHoursMM(totalH)}</td>
+              <td class="num-col">—</td>
+              <td class="num-col">${formatHoursMM(totalOT)}</td>
+              <td class="num-col">—</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="official-footer-grid">
+          <div style="display:flex; flex-wrap:wrap; gap:5px;">
+            <span class="official-chip"><span class="sup-star">*</span> = مسئول شیفت</span>
+            <span class="official-chip"># = مسئول احیا</span>
+            <span class="official-chip">- = استراحت</span>
+            <span class="official-chip">C = کلاس آموزشی</span>
+            <span class="official-chip">D,E / D,N / E,N = ترکیبی</span>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:5px;">
+            <span class="official-chip">سرپرستار: ${rs.head?.count || 0}</span>
+            <span class="official-chip">استف: ${rs.staff?.count || 0}</span>
+            <span class="official-chip">ارشد: ${rs.senior?.count || 0}</span>
+            <span class="official-chip">عادی: ${rs.regular?.count || 0}</span>
+            <span class="official-chip">طرحی: ${rs.novice?.count || 0}</span>
+            <span class="official-chip">جمع پرسنل: ${nurses.length}</span>
+          </div>
+        </div>
+        <div class="official-sig-row">
+          <span>تاریخ گزارش: ${escHtml(reportDate)}</span>
+          <span>امضای سرپرستار: ${escHtml(meta.headNurseName || '.....................')}</span>
+          <span>تأیید سوپروایزر / مترون: ${escHtml(meta.supervisorName || '.....................')}</span>
+          <span>امضای رئیس بخش: .....................</span>
+        </div>
+      </div>`;
+  },
+
+  renderNativePNG(variant, mode = 'official') {
+    const days = App.getDays();
+    const nurses = sortNursesByRole(App.state.nurses);
     if (!days.length) return '';
-    const isLight = theme === 'light';
-    const v41 = document.documentElement.getAttribute('data-v41-theme') || 'clinical-night';
-    const isEmerald = !isLight && v41 === 'cardiac-emerald';
-    const isOled = !isLight && v41 === 'oled-night';
-    const bg = isLight ? '#eef3f9' : (isOled ? '#000000' : (isEmerald ? '#041311' : '#070d19'));
-    const headBg = isLight ? '#f8fafc' : (isOled ? '#0b0f15' : (isEmerald ? '#0a221e' : '#111b2e'));
-    const borderCol = isLight ? '#cbd5e1' : (isEmerald ? '#1f4f45' : '#263449');
-    const textCol = isLight ? '#0f172a' : '#f1f5f9';
-    const mutedCol = isLight ? '#52637a' : (isEmerald ? '#7eb8a6' : '#94a3b8');
-    const holBg = isLight ? '#fef2f2' : '#2a161b';
 
-    const shiftColors = isLight
-      ? { M: ['#e0f2fe', '#0369a1'], E: ['#fef3c7', '#b45309'], N: ['#ede9fe', '#6d28d9'], L: ['#ffe4e6', '#be123c'], OFF: ['#ffffff', '#94a3b8'] }
-      : { M: ['#0c2f44', '#7dd3fc'], E: ['#3b2a0c', '#fcd34d'], N: ['#241b44', '#c4b5fd'], L: ['#3d1323', '#fda4af'], OFF: [headBg, '#64748b'] };
+    const normalizedMode = mode === 'light' ? 'official' : mode;
+    const isOfficial = normalizedMode === 'official';
+    const isPastel = normalizedMode === 'pastel';
+    const isDark = normalizedMode === 'dark';
 
-    const pad = 20;
-    const headerH = 54;
-    const nameW = 165;
-    const dayW = 34;
-    const statW = 46;
-    const rowH = 30;
-    const headH = 42;
-    const totalW = pad * 2 + nameW + days.length * dayW + statW * 4;
-    const totalH = pad * 2 + headerH + headH + (nurses.length + 1) * rowH;
+    const stats = variant.metrics?.nurseStats || ShiftSolver.computeNurseStats(variant.matrix, App.state, days);
+    const supMap = computeSupervisorMap(variant.matrix, nurses, days);
+    const meta = this.getExportMeta();
+    const mName = JalaliCal.months[App.state.jMonth - 1] || '';
+    const reportDate = new Date().toLocaleDateString('fa-IR');
+
+    // رنگ‌بندی دقیق چاپی سفید/خاکستری مشابه تصویر بیمارستان، پاستلی، یا تیره
+    const bg = isDark ? '#070d19' : '#ffffff';
+    const sheetBg = isDark ? '#0f172a' : '#ffffff';
+    const headBg = isDark ? '#1e293b' : (isOfficial ? '#f1f5f9' : '#e2e8f0');
+    const borderOuter = isDark ? '#475569' : '#0f172a';
+    const borderInner = isDark ? '#334155' : '#475569';
+    const textCol = isDark ? '#f1f5f9' : '#0f172a';
+    const mutedCol = isDark ? '#94a3b8' : '#334155';
+    const holBg = isDark ? '#2d1c24' : (isOfficial ? '#e2e8f0' : '#fee2e2');
+    const covBg = isDark ? '#162236' : '#f8fafc';
+    const starCol = isDark ? '#fca5a5' : '#b91c1c';
+
+    const cellPalette = (kind, isHol) => {
+      if (isOfficial) {
+        if (isHol) return [holBg, textCol];
+        if (kind === 'off') return [sheetBg, '#64748b'];
+        return [sheetBg, textCol];
+      }
+      if (isPastel) {
+        const p = {
+          M: ['#e0f2fe', '#0369a1'], E: ['#fef3c7', '#b45309'], N: ['#ede9fe', '#6d28d9'],
+          L: ['#ffe4e6', '#be123c'], ED: ['#d1fae5', '#047857'], DN: ['#fce7f3', '#be185d'],
+          EN: ['#ffedd5', '#c2410c'], rest: ['#f1f5f9', '#0f172a'], off: [isHol ? holBg : '#ffffff', '#94a3b8']
+        };
+        return p[kind] || p.off;
+      }
+      const d = {
+        M: ['#0c2f44', '#7dd3fc'], E: ['#3b2a0c', '#fcd34d'], N: ['#241b44', '#c4b5fd'],
+        L: ['#3d1323', '#fda4af'], ED: ['#0c3528', '#6ee7b7'], DN: ['#3d142c', '#f9a8d4'],
+        EN: ['#3f200c', '#fdba74'], rest: ['#1e293b', '#e2e8f0'], off: [isHol ? holBg : sheetBg, '#64748b']
+      };
+      return d[kind] || d.off;
+    };
+
+    // ستون‌ها دقیقاً از راست به چپ مطابق فرم رسمی بیمارستان
+    const metaCols = [
+      { key: 'idx', title: 'ردیف', w: 32 },
+      { key: 'name', title: 'نام و نام خانوادگی', w: 148 },
+      { key: 'stype', title: 'نوع شیفت', w: 46 },
+      { key: 'role', title: 'سمت', w: 56 },
+      { key: 'emp', title: 'استخدام', w: 54 },
+      { key: 'edu', title: 'مدرک', w: 56 },
+      { key: 'sen', title: 'سابقه', w: 42 },
+      { key: 'red', title: 'کاهش کار', w: 46 }
+    ];
+    const sumCols = [
+      { key: 'worked', title: 'کارکرد', w: 56 },
+      { key: 'target', title: 'موظفی', w: 56 },
+      { key: 'ot', title: 'اضافه کار', w: 56 },
+      { key: 'def', title: 'کسر کار', w: 50 }
+    ];
+
+    const pad = 22;
+    const titleH = 62;
+    const headH = 66;
+    const rowH = 26;
+    const covH = 26;
+    const footerH = 82;
+    const dayW = days.length > 20 ? 31 : 38;
+    const metaTotalW = metaCols.reduce((s, c) => s + c.w, 0);
+    const sumTotalW = sumCols.reduce((s, c) => s + c.w, 0);
+    const tableW = metaTotalW + days.length * dayW + sumTotalW;
+    const totalW = tableW + pad * 2;
+    const totalH = pad * 2 + titleH + headH + nurses.length * rowH + covH + footerH;
 
     const dpr = 2;
     const canvas = document.createElement('canvas');
     canvas.width = totalW * dpr;
     canvas.height = totalH * dpr;
     const ctx = canvas.getContext('2d');
+    if (!ctx) return '';
     ctx.scale(dpr, dpr);
+
+    // پس‌زمینه
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, totalW, totalH);
 
-    // عنوان
+    // کادر رسمی دور برگه
+    ctx.strokeStyle = borderOuter;
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(pad - 6, pad - 6, tableW + 12, totalH - pad * 2 + 12);
+
+    // سربرگ رسمی مرکزی
     ctx.direction = 'rtl';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = textCol;
-    ctx.font = 'bold 16px Vazirmatn, Tahoma, sans-serif';
-    ctx.textAlign = 'right';
-    ctx.fillText(
-      `برنامه شیفت ${App.state.wardName || 'بخش پرستاری'} — ${JalaliCal.months[App.state.jMonth - 1]} ${App.state.jYear}`,
-      totalW - pad, pad + 18
-    );
-    ctx.fillStyle = mutedCol;
-    ctx.font = '12px Vazirmatn, Tahoma, sans-serif';
-    ctx.fillText(
-      `${variant.title}  |  ایمنی: ${variant.metrics.safetyPct}%  |  رضایت: ${variant.metrics.satisfactionPct}%`,
-      totalW - pad, pad + 38
-    );
+    ctx.textAlign = 'center';
+    const centerX = totalW / 2;
 
-    const startY = pad + headerH;
+    if (meta.universityName) {
+      ctx.fillStyle = textCol;
+      ctx.font = 'bold 14px Vazirmatn, Tahoma, sans-serif';
+      ctx.fillText(meta.universityName, centerX, pad + 12);
+    }
+    ctx.fillStyle = textCol;
+    ctx.font = 'bold 15px Vazirmatn, Tahoma, sans-serif';
+    const hospLine = `${meta.hospitalName ? meta.hospitalName + ' — ' : ''}برنامه شیفت ${App.state.wardName || 'بخش پرستاری'} (${mName} ${App.state.jYear})`;
+    ctx.fillText(hospLine, centerX, pad + (meta.universityName ? 31 : 22));
+
+    ctx.fillStyle = mutedCol;
+    ctx.font = '11px Vazirmatn, Tahoma, sans-serif';
+    const policyLbl = (App.state.rules?.workloadPolicy || 'iran_teaching') === 'iran_teaching'
+      ? 'سیاست: بیمارستان آموزشی ایران' : 'سیاست: توزیع برابر';
+    ctx.fillText(`${variant.title}  |  ${policyLbl}  |  تاریخ گزارش: ${reportDate}  |  ایمنی: ${variant.metrics.safetyPct}%  |  رضایت: ${variant.metrics.satisfactionPct}%`, centerX, pad + 50);
+
+    const startY = pad + titleH;
     const rightX = totalW - pad;
 
-    const drawCell = (x, y, w, h, fill, stroke, txt, txtColor, font) => {
+    const drawBox = (x, y, w, h, fill, stroke, lw = 0.8) => {
       ctx.fillStyle = fill;
       ctx.fillRect(x, y, w, h);
       ctx.strokeStyle = stroke;
-      ctx.lineWidth = 1;
+      ctx.lineWidth = lw;
       ctx.strokeRect(x, y, w, h);
+    };
+
+    const drawTextCell = (x, y, w, h, fill, txt, txtColor, font, align = 'center', padX = 5) => {
+      drawBox(x, y, w, h, fill, borderInner, 0.8);
       if (txt !== '') {
         ctx.fillStyle = txtColor;
         ctx.font = font;
-        ctx.textAlign = 'center';
-        ctx.fillText(String(txt), x + w / 2, y + h / 2);
+        ctx.textAlign = align;
+        ctx.direction = align === 'right' ? 'rtl' : 'ltr';
+        const tx = align === 'right' ? x + w - padX : x + w / 2;
+        ctx.fillText(String(txt), tx, y + h / 2);
       }
     };
 
     // سرستون‌ها (از راست به چپ)
-    let cx = rightX - nameW;
-    drawCell(cx, startY, nameW, headH, headBg, borderCol, 'نام پرستار', textCol, 'bold 12px Vazirmatn, Tahoma, sans-serif');
+    let cx = rightX;
+    for (const c of metaCols) {
+      cx -= c.w;
+      drawTextCell(cx, startY, c.w, headH, headBg, c.title, textCol, 'bold 10.5px Vazirmatn, Tahoma, sans-serif');
+    }
     for (const d of days) {
       cx -= dayW;
-      drawCell(cx, startY, dayW, headH, d.isHoliday ? holBg : headBg, borderCol, '', textCol, 'bold 11px Tahoma, sans-serif');
-      ctx.fillStyle = textCol;
-      ctx.font = 'bold 11px Tahoma, sans-serif';
+      drawBox(cx, startY, dayW, headH, d.isHoliday ? holBg : headBg, borderInner, 0.8);
+      ctx.save();
+      ctx.translate(cx + dayW / 2, startY + headH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.direction = 'rtl';
+      ctx.fillStyle = d.isHoliday && !isOfficial ? '#b91c1c' : textCol;
+      ctx.font = 'bold 9.5px Vazirmatn, Tahoma, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(String(d.dayNum), cx + dayW / 2, startY + 13);
-      ctx.fillStyle = mutedCol;
-      ctx.font = '10px Vazirmatn, Tahoma, sans-serif';
-      ctx.fillText(d.dowShort, cx + dayW / 2, startY + 29);
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${d.dowFull} - ${d.dayNum}`, 0, 0);
+      ctx.restore();
     }
-    for (const lbl of ['ساعت', 'شب', 'تعطیل', 'امتیاز']) {
-      cx -= statW;
-      drawCell(cx, startY, statW, headH, headBg, borderCol, lbl, textCol, 'bold 11px Vazirmatn, Tahoma, sans-serif');
+    for (const c of sumCols) {
+      cx -= c.w;
+      drawTextCell(cx, startY, c.w, headH, headBg, c.title, textCol, 'bold 10.5px Vazirmatn, Tahoma, sans-serif');
     }
 
-    // ردیف پرستاران
+    // ردیف‌های پرستاران
     nurses.forEach((n, rIdx) => {
       const y = startY + headH + rIdx * rowH;
-      const st = variant.metrics?.nurseStats?.[n.id] || { hours: 0, nights: 0, holidays: 0, score: 0 };
-      cx = rightX - nameW;
-      ctx.fillStyle = bg;
-      ctx.fillRect(cx, y, nameW, rowH);
-      ctx.strokeStyle = borderCol;
-      ctx.strokeRect(cx, y, nameW, rowH);
-      ctx.fillStyle = textCol;
-      ctx.font = 'bold 11.5px Vazirmatn, Tahoma, sans-serif';
-      ctx.textAlign = 'right';
-      ctx.fillText(n.name, rightX - 8, y + rowH / 2);
+      const rMeta = getRoleMeta(n.tier);
+      const st = stats[n.id] || { hours: 0, targetHours: n.targetHours || 135, overtime: 0, deficit: 0 };
+      const rowBg = (isOfficial && rIdx % 2 === 1) ? '#f8fafc' : sheetBg;
+      cx = rightX;
 
+      const metaVals = [
+        { v: rIdx + 1, align: 'center', font: 'bold 10px Tahoma, sans-serif' },
+        { v: n.name, align: 'right', font: 'bold 11px Vazirmatn, Tahoma, sans-serif' },
+        { v: deriveShiftType(n), align: 'center', font: 'bold 10px Tahoma, sans-serif' },
+        { v: rMeta.roleCol, align: 'center', font: '10px Vazirmatn, Tahoma, sans-serif' },
+        { v: n.employmentType || rMeta.employmentType, align: 'center', font: '10px Vazirmatn, Tahoma, sans-serif' },
+        { v: n.education || rMeta.education, align: 'center', font: '9.5px Vazirmatn, Tahoma, sans-serif' },
+        { v: n.seniority || rMeta.seniority, align: 'center', font: '10px Tahoma, sans-serif' },
+        { v: Number.isFinite(Number(n.reductionHours)) ? n.reductionHours : rMeta.reductionHours, align: 'center', font: 'bold 10px Tahoma, sans-serif' }
+      ];
+
+      metaCols.forEach((c, i) => {
+        cx -= c.w;
+        drawTextCell(cx, y, c.w, rowH, rowBg, metaVals[i].v, textCol, metaVals[i].font, metaVals[i].align);
+      });
+
+      const rowArr = variant.matrix[n.id] || [];
       for (const d of days) {
         cx -= dayW;
-        const sc = variant.matrix[n.id]?.[d.idx] || 'OFF';
-        const [fCol, tCol] = shiftColors[sc] || shiftColors.OFF;
-        drawCell(cx, y, dayW, rowH, fCol, borderCol, SafetyValidator.SHIFT_META[sc].short, tCol, 'bold 11px Vazirmatn, Tahoma, sans-serif');
+        const sc = rowArr[d.idx] || 'OFF';
+        const prevSc = d.idx > 0 ? (rowArr[d.idx - 1] || 'OFF') : 'OFF';
+        const isSup = isNurseSupervisorOnCell(supMap[d.idx], n.id, sc);
+        const fmt = formatHospitalCell(sc, prevSc, isSup, meta.symbolMode, meta.blankOff);
+        const [fCol, tCol] = cellPalette(fmt.kind, d.isHoliday);
+        drawBox(cx, y, dayW, rowH, fCol, borderInner, 0.8);
+        if (fmt.text) {
+          ctx.textAlign = 'center';
+          ctx.direction = 'ltr';
+          if (fmt.isSup) {
+            const base = fmt.text.slice(1);
+            ctx.font = 'bold 10.5px Tahoma, sans-serif';
+            const bw = ctx.measureText(base).width;
+            ctx.fillStyle = starCol;
+            ctx.fillText('*', cx + dayW / 2 - bw / 2 - 3, y + rowH / 2 - 2);
+            ctx.fillStyle = tCol;
+            ctx.fillText(base, cx + dayW / 2 + 2.5, y + rowH / 2);
+          } else {
+            ctx.fillStyle = tCol;
+            ctx.font = fmt.kind === 'off' ? 'bold 8.5px Tahoma, sans-serif'
+              : fmt.kind === 'rest' ? 'bold 13px Tahoma, sans-serif'
+              : (meta.symbolMode === 'fa_short' ? 'bold 10.5px Vazirmatn, Tahoma, sans-serif' : 'bold 10.5px Tahoma, sans-serif');
+            ctx.fillText(fmt.text, cx + dayW / 2, y + rowH / 2);
+          }
+        }
       }
-      const statVals = [st.hours, st.nights, st.holidays, Math.round(st.score * 10) / 10];
-      for (const v of statVals) {
-        cx -= statW;
-        drawCell(cx, y, statW, rowH, bg, borderCol, v, textCol, 'bold 11px Tahoma, sans-serif');
-      }
+
+      const sumVals = [
+        formatHoursMM(st.hours),
+        formatHoursMM(st.targetHours),
+        formatHoursMM(st.overtime),
+        formatHoursMM(st.deficit)
+      ];
+      sumCols.forEach((c, i) => {
+        cx -= c.w;
+        const bold = i === 0 || i === 2;
+        drawTextCell(cx, y, c.w, rowH, rowBg, sumVals[i], textCol, bold ? 'bold 10.5px Tahoma, sans-serif' : '10px Tahoma, sans-serif');
+      });
     });
 
-    // ردیف پوشش
+    // ردیف پوشش روزانه
     const covY = startY + headH + nurses.length * rowH;
-    cx = rightX - nameW;
-    drawCell(cx, covY, nameW, rowH, headBg, borderCol, 'پوشش (ص/ع/ش)', mutedCol, 'bold 10.5px Vazirmatn, Tahoma, sans-serif');
+    cx = rightX - metaTotalW;
+    const dLbl = meta.symbolMode === 'fa_short' ? 'ص/ع/ش' : 'D/E/N';
+    drawTextCell(cx, covY, metaTotalW, covH, covBg, `تعداد حضور روزانه (${dLbl})`, textCol, 'bold 10.5px Vazirmatn, Tahoma, sans-serif');
     for (const d of days) {
       cx -= dayW;
-      const m = nurses.filter(n => variant.matrix[n.id]?.[d.idx] === 'M').length;
-      const e = nurses.filter(n => variant.matrix[n.id]?.[d.idx] === 'E').length;
-      const ni = nurses.filter(n => variant.matrix[n.id]?.[d.idx] === 'N').length;
-      drawCell(cx, covY, dayW, rowH, d.isHoliday ? holBg : headBg, borderCol, `${m}/${e}/${ni}`, mutedCol, '9.5px Tahoma, sans-serif');
+      const m = nurses.filter(n => getShiftComponents(variant.matrix[n.id]?.[d.idx]).includes('M')).length;
+      const e = nurses.filter(n => getShiftComponents(variant.matrix[n.id]?.[d.idx]).includes('E')).length;
+      const ni = nurses.filter(n => getShiftComponents(variant.matrix[n.id]?.[d.idx]).includes('N')).length;
+      drawTextCell(cx, covY, dayW, covH, d.isHoliday ? holBg : covBg, `${m}/${e}/${ni}`, mutedCol, 'bold 8.5px Tahoma, sans-serif');
     }
-    cx -= statW * 4;
-    drawCell(cx, covY, statW * 4, rowH, headBg, borderCol, 'تراز کل', mutedCol, 'bold 10.5px Vazirmatn, Tahoma, sans-serif');
+    const totSumVals = [
+      formatHoursMM(variant.metrics?.totalHours || 0),
+      '—',
+      formatHoursMM(variant.metrics?.totalOvertime || 0),
+      '—'
+    ];
+    sumCols.forEach((c, i) => {
+      cx -= c.w;
+      drawTextCell(cx, covY, c.w, covH, covBg, totSumVals[i], textCol, 'bold 10px Tahoma, sans-serif');
+    });
+
+    // کادر بیرونی جدول
+    ctx.strokeStyle = borderOuter;
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(pad, startY, tableW, headH + nurses.length * rowH + covH);
+
+    // کادرهای راهنما و شمارش رده‌ها (مشابه تصویر ۲)
+    const footY = covY + covH + 10;
+    const rs = variant.metrics?.roleSummary || {};
+    const legendItems = ['* = مسئول شیفت', '# = مسئول احیا', '- = استراحت', 'C = کلاس', 'D,E/D,N/E,N = ترکیبی'];
+    let lx = rightX;
+    for (const txt of legendItems) {
+      ctx.font = 'bold 10px Vazirmatn, Tahoma, sans-serif';
+      const bw = Math.max(82, ctx.measureText(txt).width + 18);
+      lx -= bw;
+      drawTextCell(lx, footY, bw, 22, covBg, txt, textCol, 'bold 10px Vazirmatn, Tahoma, sans-serif');
+      lx -= 6;
+    }
+
+    const roleChips = [
+      `سرپرستار: ${rs.head?.count || 0}`,
+      `استف: ${rs.staff?.count || 0}`,
+      `ارشد: ${rs.senior?.count || 0}`,
+      `عادی: ${rs.regular?.count || 0}`,
+      `طرحی: ${rs.novice?.count || 0}`,
+      `جمع: ${nurses.length}`
+    ];
+    let rx = pad;
+    for (const txt of roleChips) {
+      ctx.font = 'bold 10px Vazirmatn, Tahoma, sans-serif';
+      const bw = Math.max(66, ctx.measureText(txt).width + 16);
+      drawTextCell(rx, footY, bw, 22, covBg, txt, textCol, 'bold 10px Vazirmatn, Tahoma, sans-serif');
+      rx += bw + 6;
+    }
+
+    // سطر امضاها
+    const sigY = footY + 46;
+    ctx.strokeStyle = borderInner;
+    ctx.setLineDash([4, 3]);
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(pad, footY + 32);
+    ctx.lineTo(rightX, footY + 32);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.direction = 'rtl';
+    ctx.fillStyle = textCol;
+    ctx.font = 'bold 11px Vazirmatn, Tahoma, sans-serif';
+    const sigs = [
+      `تاریخ گزارش: ${reportDate}`,
+      `امضای سرپرستار: ${meta.headNurseName || '........................'}`,
+      `تأیید سوپروایزر / مترون: ${meta.supervisorName || '........................'}`,
+      `امضای رئیس بخش: ........................`
+    ];
+    const seg = tableW / sigs.length;
+    sigs.forEach((s, i) => {
+      ctx.textAlign = 'center';
+      ctx.fillText(s, rightX - seg * (i + 0.5), sigY);
+    });
 
     return canvas.toDataURL('image/png');
   },
 
-  async downloadPNG(theme = 'light') {
+  async downloadPNG(mode = 'official') {
     const variant = App.getActiveVariant();
     if (!variant) return App.toast('ابتدا در مرحله ۴ برنامه را تولید کنید.');
+    if (!App.ensureCombinedApprovedForExport('خروجی PNG')) return;
 
-    const fileName = `shift-${App.state.jYear}-${App.state.jMonth}.png`;
-    if (typeof html2canvas === 'undefined') {
-      const dataUrl = this.renderNativePNG(variant, theme);
-      const link = document.createElement('a');
-      link.download = fileName;
-      link.href = dataUrl;
-      link.click();
-      return App.toast('تصویر PNG با موتور بومی آفلاین ذخیره شد.');
+    const normalizedMode = mode === 'light' ? 'official' : mode;
+    const dataUrl = this.renderNativePNG(variant, normalizedMode);
+    if (!dataUrl) return App.toast('خطا در تولید تصویر برنامه.');
+
+    const fileName = `shift-${App.state.jYear}-${App.state.jMonth}-${normalizedMode}.png`;
+    const link = document.createElement('a');
+    link.download = fileName;
+    link.href = dataUrl;
+    link.click();
+    const label = normalizedMode === 'official' ? 'رسمی چاپی' : normalizedMode === 'pastel' ? 'رنگی پاستلی' : 'تاریک';
+    App.toast(`تصویر PNG (${label} · A4 افقی) با کیفیت بالا ذخیره شد.`);
+  },
+
+  colLetter(colIdx0) {
+    let n = colIdx0 + 1;
+    let s = '';
+    while (n > 0) {
+      const rem = (n - 1) % 26;
+      s = String.fromCharCode(65 + rem) + s;
+      n = Math.floor((n - 1) / 26);
     }
-
-    const wrap = document.getElementById('exportPreviewWrap');
-    const table = wrap.querySelector('table');
-    if (!table) return App.toast('پیش‌نمایش جدول آماده نیست.');
-
-    const clone = document.createElement('div');
-    clone.style.position = 'fixed';
-    clone.style.top = '-9999px';
-    clone.style.right = '0';
-    clone.style.width = 'max-content';
-    clone.style.fontFamily = 'Vazirmatn, Tahoma, sans-serif';
-    clone.className = theme === 'light' ? 'print-light' : '';
-    if (theme === 'dark') {
-      clone.style.background = '#0b1120';
-      clone.style.color = '#f1f5f9';
-      clone.style.padding = '16px';
-    }
-
-    const titleBar = document.createElement('div');
-    titleBar.style.marginBottom = '10px';
-    titleBar.style.display = 'flex';
-    titleBar.style.justifyContent = 'space-between';
-    titleBar.style.gap = '18px';
-    titleBar.style.fontWeight = '800';
-    titleBar.style.fontSize = '15px';
-
-    const leftSpan = document.createElement('span');
-    leftSpan.textContent = `برنامه شیفت ${App.state.wardName || 'بخش پرستاری'} — ${JalaliCal.months[App.state.jMonth - 1]} ${App.state.jYear}`;
-    const rightSpan = document.createElement('span');
-    rightSpan.style.fontSize = '12px';
-    rightSpan.style.opacity = '0.8';
-    rightSpan.textContent = `${variant.title} | ایمنی ${variant.metrics.safetyPct}% | رضایت ${variant.metrics.satisfactionPct}%`;
-    titleBar.appendChild(leftSpan);
-    titleBar.appendChild(rightSpan);
-
-    clone.appendChild(titleBar);
-    clone.appendChild(table.cloneNode(true));
-    document.body.appendChild(clone);
-
-    try {
-      const canvas = await html2canvas(clone, { scale: 2, useCORS: true });
-      const link = document.createElement('a');
-      link.download = fileName;
-      link.href = canvas.toDataURL('image/png');
-      link.click();
-      App.toast('تصویر PNG با موفقیت ذخیره شد.');
-    } catch (e) {
-      const link = document.createElement('a');
-      link.download = fileName;
-      link.href = this.renderNativePNG(variant, theme);
-      link.click();
-      App.toast('تصویر PNG با موتور پشتیبان ذخیره شد.');
-    } finally {
-      document.body.removeChild(clone);
-    }
+    return s;
   },
 
   downloadExcel() {
     const variant = App.getActiveVariant();
     if (!variant) return App.toast('ابتدا در مرحله ۴ برنامه را تولید کنید.');
+    if (!App.ensureCombinedApprovedForExport('خروجی Excel')) return;
 
     const days = App.getDays();
-    const header = ['نام پرستار', 'رده', ...days.map(d => `${d.dayNum} (${d.dowShort})`), 'ساعت کل', 'تعداد شیفت', 'شب', 'تعطیل', 'امتیاز'];
-    const rows = [header];
+    const nurses = sortNursesByRole(App.state.nurses);
+    const stats = variant.metrics?.nurseStats || ShiftSolver.computeNurseStats(variant.matrix, App.state, days);
+    const supMap = computeSupervisorMap(variant.matrix, nurses, days);
+    const meta = this.getExportMeta();
+    const mName = JalaliCal.months[App.state.jMonth - 1] || '';
+    const reportDate = new Date().toLocaleDateString('fa-IR');
+    const policyLbl = (App.state.rules?.workloadPolicy || 'iran_teaching') === 'iran_teaching'
+      ? 'بیمارستان آموزشی ایران' : 'توزیع برابر';
 
-    for (const n of App.state.nurses) {
-      const st = variant.metrics?.nurseStats?.[n.id] || { hours: 0, shifts: 0, nights: 0, holidays: 0, score: 0 };
-      const tierFa = n.tier === 'senior' ? 'ارشد' : n.tier === 'novice' ? 'تازه‌کار' : 'عادی';
-      const cells = days.map(d => {
-        const sc = variant.matrix[n.id]?.[d.idx] || 'OFF';
-        return sc === 'OFF' ? '-' : sc;
+    const metaHeaders = ['ردیف', 'نام و نام خانوادگی', 'نوع شیفت', 'سمت', 'نوع استخدام', 'مدرک تحصیلی', 'سابقه', 'کاهش کار'];
+    const dayHeaders = days.map(d => `${d.dowFull} - ${d.dayNum}`);
+    const sumHeaders = ['کارکرد', 'موظفی', 'اضافه کار', 'کسر کار'];
+    const totalCols = metaHeaders.length + days.length + sumHeaders.length;
+
+    const titleLine1 = meta.universityName || 'برنامه شیفت پرستاری بیمارستان';
+    const titleLine2 = `${meta.hospitalName ? meta.hospitalName + ' — ' : ''}${App.state.wardName || 'بخش پرستاری'} | ${mName} ${App.state.jYear} | ${variant.title} | سیاست: ${policyLbl} | تاریخ گزارش: ${reportDate}`;
+
+    const aoa = [
+      [titleLine1],
+      [titleLine2],
+      [...metaHeaders, ...dayHeaders, ...sumHeaders]
+    ];
+
+    const firstDayColIdx = metaHeaders.length;
+    const lastDayColIdx = firstDayColIdx + days.length - 1;
+    const workedColIdx = lastDayColIdx + 1;
+    const targetColIdx = lastDayColIdx + 2;
+    const otColIdx = lastDayColIdx + 3;
+    const defColIdx = lastDayColIdx + 4;
+
+    nurses.forEach((n, idx) => {
+      const rMeta = getRoleMeta(n.tier);
+      const st = stats[n.id] || { hours: 0, targetHours: n.targetHours || 135, overtime: 0, deficit: 0 };
+      const rowArr = variant.matrix[n.id] || [];
+      const dayCells = days.map(d => {
+        const sc = rowArr[d.idx] || 'OFF';
+        const prevSc = d.idx > 0 ? (rowArr[d.idx - 1] || 'OFF') : 'OFF';
+        const isSup = isNurseSupervisorOnCell(supMap[d.idx], n.id, sc);
+        return formatHospitalCell(sc, prevSc, isSup, meta.symbolMode, meta.blankOff).text;
       });
-      rows.push([n.name, tierFa, ...cells, st.hours, st.shifts, st.nights, st.holidays, Math.round(st.score * 10) / 10]);
+      aoa.push([
+        idx + 1,
+        n.name,
+        deriveShiftType(n),
+        rMeta.roleCol,
+        n.employmentType || rMeta.employmentType,
+        n.education || rMeta.education,
+        n.seniority || rMeta.seniority,
+        Number.isFinite(Number(n.reductionHours)) ? n.reductionHours : rMeta.reductionHours,
+        ...dayCells,
+        Math.round(st.hours * 100) / 100,
+        Math.round(st.targetHours * 100) / 100,
+        Math.round(st.overtime * 100) / 100,
+        Math.round(st.deficit * 100) / 100
+      ]);
+    });
+
+    const dataStartRow = 4; // 1-indexed Excel row
+    const dataEndRow = dataStartRow + nurses.length - 1;
+
+    // ردیف‌های شمارش پوشش روزانه ص / ع / ش / ل (با احتساب شیفت‌های ترکیبی)
+    const covRowsMeta = [
+      { label: meta.symbolMode === 'fa_short' ? 'تعداد صبح (ص)' : 'تعداد صبح (D)', en: 'D', fa: 'ص', code: 'M' },
+      { label: meta.symbolMode === 'fa_short' ? 'تعداد عصر (ع)' : 'تعداد عصر (E)', en: 'E', fa: 'ع', code: 'E' },
+      { label: meta.symbolMode === 'fa_short' ? 'تعداد شب (ش)' : 'تعداد شب (N)', en: 'N', fa: 'ش', code: 'N' }
+    ];
+    if (App.state.shifts.L?.enabled) {
+      covRowsMeta.push({ label: meta.symbolMode === 'fa_short' ? 'تعداد لانگ (ل)' : 'تعداد لانگ (D,E)', en: 'D,E', fa: 'ل', code: 'L' });
     }
+    for (const cm of covRowsMeta) {
+      const row = new Array(totalCols).fill('');
+      row[0] = cm.label;
+      days.forEach(d => {
+        row[firstDayColIdx + d.idx] = nurses.filter(n => cm.code === 'L'
+          ? variant.matrix[n.id]?.[d.idx] === 'L'
+          : getShiftComponents(variant.matrix[n.id]?.[d.idx]).includes(cm.code)).length;
+      });
+      aoa.push(row);
+    }
+
+    // ردیف جمع کل ساعات و اضافه‌کاری
+    const totRow = new Array(totalCols).fill('');
+    totRow[0] = 'جمع کل ساعات (ساعت)';
+    totRow[workedColIdx] = Math.round((variant.metrics?.totalHours || 0) * 100) / 100;
+    totRow[targetColIdx] = Math.round(nurses.reduce((s, n) => s + (stats[n.id]?.targetHours || 0), 0) * 100) / 100;
+    totRow[otColIdx] = Math.round((variant.metrics?.totalOvertime || 0) * 100) / 100;
+    totRow[defColIdx] = Math.round(nurses.reduce((s, n) => s + (stats[n.id]?.deficit || 0), 0) * 100) / 100;
+    aoa.push(totRow);
+
+    aoa.push(['']);
+    aoa.push(['راهنما: * = مسئول شیفت  |  # = مسئول احیا  |  - = استراحت بعد از شب  |  C = کلاس آموزشی  |  D,E/D,N/E,N = شیفت ترکیبی']);
+    aoa.push([`تاریخ گزارش: ${reportDate}    |    امضای سرپرستار: ${meta.headNurseName || '................'}    |    تأیید سوپروایزر/مترون: ${meta.supervisorName || '................'}    |    امضای رئیس بخش: ................`]);
 
     if (typeof XLSX !== 'undefined') {
       const wb = XLSX.utils.book_new();
-      const ws = XLSX.utils.aoa_to_sheet(rows);
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
       ws['!views'] = [{ RTL: true }];
-      XLSX.utils.book_append_sheet(wb, ws, 'برنامه شیفت');
+      ws['!pageSetup'] = { orientation: 'landscape', paperSize: 9, fitToWidth: 1, fitToHeight: 0 };
+      ws['!margins'] = { left: 0.25, right: 0.25, top: 0.35, bottom: 0.35, header: 0.15, footer: 0.15 };
 
-      const summaryRows = [
-        ['نام بخش', App.state.wardName || 'پرستاری'],
-        ['دوره', `${JalaliCal.months[App.state.jMonth - 1]} ${App.state.jYear}`],
-        ['گزینه انتخاب‌شده', variant.title],
-        ['درصد رضایت درخواست‌ها', `${variant.metrics.satisfactionPct}%`],
-        ['وضعیت ایمنی بالینی', `${variant.metrics.safetyPct}%`],
-        ['خطاهای ترکیب تجربه', variant.metrics.skillMixViolations || 0],
-        ['حداکثر اختلاف امتیاز درون رده', variant.metrics.maxTierScoreDiff],
-        ['جایگاه بدون پوشش', variant.metrics.openSlotsCount]
+      // ادغام سربرگ، ردیف‌های پوشش، راهنما و امضا
+      const merges = [
+        { s: { r: 0, c: 0 }, e: { r: 0, c: totalCols - 1 } },
+        { s: { r: 1, c: 0 }, e: { r: 1, c: totalCols - 1 } }
       ];
-      const ws2 = XLSX.utils.aoa_to_sheet(summaryRows);
-      ws2['!views'] = [{ RTL: true }];
-      XLSX.utils.book_append_sheet(wb, ws2, 'آمار و عدالت');
+      for (let i = 0; i < covRowsMeta.length; i++) {
+        const rr = 3 + nurses.length + i;
+        merges.push({ s: { r: rr, c: 0 }, e: { r: rr, c: metaHeaders.length - 1 } });
+      }
+      const totR = 3 + nurses.length + covRowsMeta.length;
+      merges.push({ s: { r: totR, c: 0 }, e: { r: totR, c: metaHeaders.length - 1 } });
+      merges.push({ s: { r: totR + 2, c: 0 }, e: { r: totR + 2, c: totalCols - 1 } });
+      merges.push({ s: { r: totR + 3, c: 0 }, e: { r: totR + 3, c: totalCols - 1 } });
+      ws['!merges'] = merges;
 
-      XLSX.writeFile(wb, `shift-${App.state.jYear}-${App.state.jMonth}.xlsx`);
-      App.toast('فایل Excel (.xlsx) ذخیره شد.');
+      // عرض ستون‌ها و ارتفاع ردیف‌ها برای جلوگیری از ### و بریدگی متن
+      ws['!cols'] = [
+        { wch: 5 }, { wch: 22 }, { wch: 8 }, { wch: 9 }, { wch: 9 }, { wch: 11 }, { wch: 7 }, { wch: 8 },
+        ...days.map(() => ({ wch: 6.2 })),
+        { wch: 9 }, { wch: 9 }, { wch: 9 }, { wch: 8 }
+      ];
+      ws['!rows'] = [
+        { hpt: 24 }, { hpt: 20 }, { hpt: 38 },
+        ...nurses.map(() => ({ hpt: 21 })),
+        ...covRowsMeta.map(() => ({ hpt: 19 })),
+        { hpt: 22 }, { hpt: 10 }, { hpt: 20 }, { hpt: 26 }
+      ];
+
+      // فرمول‌های زنده اکسل برای محاسبه کارکرد، اضافه‌کار، کسر کار و شمارش حضور روزانه (با پشتیبانی شیفت‌های ترکیبی)
+      const firstDC = this.colLetter(firstDayColIdx);
+      const lastDC = this.colLetter(lastDayColIdx);
+      const wC = this.colLetter(workedColIdx);
+      const tC = this.colLetter(targetColIdx);
+      const oC = this.colLetter(otColIdx);
+      const dC = this.colLetter(defColIdx);
+      const hM = Number(App.state.shifts.M?.hours) || 6.5;
+      const hE = Number(App.state.shifts.E?.hours) || 6.5;
+      const hN = Number(App.state.shifts.N?.hours) || 12;
+      const hL = Number(App.state.shifts.L?.hours) || 13;
+      const hED = getShiftHours('ED', App.state.shifts);
+      const hDN = getShiftHours('DN', App.state.shifts);
+      const hEN = getShiftHours('EN', App.state.shifts);
+      const symM = meta.symbolMode === 'fa_short' ? 'ص' : 'D';
+      const symE = meta.symbolMode === 'fa_short' ? 'ع' : 'E';
+      const symN = meta.symbolMode === 'fa_short' ? 'ش' : 'N';
+      const symL = meta.symbolMode === 'fa_short' ? 'ل' : 'D,E';
+      const symED = meta.symbolMode === 'fa_short' ? 'ع/ص' : 'D,E';
+      const symDN = meta.symbolMode === 'fa_short' ? 'ش/ص' : 'D,N';
+      const symEN = meta.symbolMode === 'fa_short' ? 'ش/ع' : 'E,N';
+
+      nurses.forEach((n, idx) => {
+        const er = dataStartRow + idx;
+        const rng = `${firstDC}${er}:${lastDC}${er}`;
+        const parts = [
+          `(COUNTIF(${rng},"${symM}")+COUNTIF(${rng},"*${symM}"))*${hM}`,
+          `(COUNTIF(${rng},"${symE}")+COUNTIF(${rng},"*${symE}"))*${hE}`,
+          `(COUNTIF(${rng},"${symN}")+COUNTIF(${rng},"*${symN}"))*${hN}`,
+          `(COUNTIF(${rng},"${symED}")+COUNTIF(${rng},"*${symED}"))*${hED}`,
+          `(COUNTIF(${rng},"${symDN}")+COUNTIF(${rng},"*${symDN}"))*${hDN}`,
+          `(COUNTIF(${rng},"${symEN}")+COUNTIF(${rng},"*${symEN}"))*${hEN}`
+        ];
+        if (symL !== symED) parts.push(`(COUNTIF(${rng},"${symL}")+COUNTIF(${rng},"*${symL}"))*${hL}`);
+        ws[`${wC}${er}`] = { t: 'n', f: parts.join('+'), v: Math.round((stats[n.id]?.hours || 0) * 100) / 100, z: '0.0' };
+        ws[`${tC}${er}`] = { t: 'n', v: Math.round((stats[n.id]?.targetHours || 0) * 100) / 100, z: '0.0' };
+        ws[`${oC}${er}`] = { t: 'n', f: `MAX(0,${wC}${er}-${tC}${er})`, v: Math.round((stats[n.id]?.overtime || 0) * 100) / 100, z: '0.0' };
+        ws[`${dC}${er}`] = { t: 'n', f: `MAX(0,${tC}${er}-${wC}${er})`, v: Math.round((stats[n.id]?.deficit || 0) * 100) / 100, z: '0.0' };
+      });
+
+      if (nurses.length > 0) {
+        covRowsMeta.forEach((cm, i) => {
+          const er = dataEndRow + 1 + i;
+          const sym = meta.symbolMode === 'fa_short' ? cm.fa : cm.en;
+          days.forEach(d => {
+            const colL = this.colLetter(firstDayColIdx + d.idx);
+            const rng = `${colL}${dataStartRow}:${colL}${dataEndRow}`;
+            const syms = [sym];
+            if (cm.code === 'M') syms.push(symED, symDN);
+            else if (cm.code === 'E') syms.push(symED, symEN);
+            else if (cm.code === 'N') syms.push(symDN, symEN);
+            const uniqSyms = [...new Set(syms)];
+            const formula = uniqSyms.map(s => `COUNTIF(${rng},"${s}")+COUNTIF(${rng},"*${s}")`).join('+');
+            const val = nurses.filter(n => cm.code === 'L'
+              ? variant.matrix[n.id]?.[d.idx] === 'L'
+              : getShiftComponents(variant.matrix[n.id]?.[d.idx]).includes(cm.code)).length;
+            ws[`${colL}${er}`] = {
+              t: 'n',
+              f: formula,
+              v: val
+            };
+          });
+        });
+        const totEr = dataEndRow + 1 + covRowsMeta.length;
+        ws[`${wC}${totEr}`] = { t: 'n', f: `SUM(${wC}${dataStartRow}:${wC}${dataEndRow})`, v: Math.round((variant.metrics?.totalHours || 0) * 100) / 100, z: '0.0' };
+        ws[`${tC}${totEr}`] = { t: 'n', f: `SUM(${tC}${dataStartRow}:${tC}${dataEndRow})`, v: Math.round(nurses.reduce((s, n) => s + (stats[n.id]?.targetHours || 0), 0) * 100) / 100, z: '0.0' };
+        ws[`${oC}${totEr}`] = { t: 'n', f: `SUM(${oC}${dataStartRow}:${oC}${dataEndRow})`, v: Math.round((variant.metrics?.totalOvertime || 0) * 100) / 100, z: '0.0' };
+        ws[`${dC}${totEr}`] = { t: 'n', f: `SUM(${dC}${dataStartRow}:${dC}${dataEndRow})`, v: Math.round(nurses.reduce((s, n) => s + (stats[n.id]?.deficit || 0), 0) * 100) / 100, z: '0.0' };
+      }
+
+      XLSX.utils.book_append_sheet(wb, ws, 'برنامه شیفت رسمی');
+
+      // شیت ۲: آمار و تفکیک ساعت / اضافه‌کاری به تفکیک رده پرستاری
+      const rs = variant.metrics?.roleSummary || {};
+      const sheet2 = [
+        ['گزارش آماری و تفکیک بار کاری پرستاران'],
+        ['دانشگاه', meta.universityName || '—'],
+        ['بیمارستان / مرکز', meta.hospitalName || '—'],
+        ['بخش', App.state.wardName || 'پرستاری'],
+        ['دوره', `${mName} ${App.state.jYear}`],
+        ['گزینه انتخاب‌شده', variant.title],
+        ['سیاست توزیع ساعت', policyLbl],
+        ['درصد ایمنی بالینی', `${variant.metrics.safetyPct}%`],
+        ['درصد رضایت درخواست‌ها', `${variant.metrics.satisfactionPct}%`],
+        ['تعداد افراد بالای سقف اضافه‌کار', variant.metrics.overCapCount || 0],
+        ['تعداد شیفت‌های ترکیبی (تأییدشده)', variant.metrics.combinedCount || 0],
+        ['جایگاه بدون پوشش', variant.metrics.openSlotsCount || 0],
+        [''],
+        ['رده / سمت', 'تعداد نیرو', 'میانگین موظفی (ساعت)', 'میانگین کارکرد (ساعت)', 'میانگین اضافه‌کار (ساعت)', 'مجموع اضافه‌کار (ساعت)']
+      ];
+      for (const r of ROLE_ORDER) {
+        const g = rs[r] || { count: 0, avgTarget: 0, avgHours: 0, avgOvertime: 0, totalOvertime: 0 };
+        sheet2.push([getRoleMeta(r).label, g.count, g.avgTarget, g.avgHours, g.avgOvertime, g.totalOvertime]);
+      }
+      sheet2.push(['']);
+      sheet2.push(['تعریف ساعت شیفت‌ها', 'نماد بیمارستانی', 'نماد فارسی', 'ساعت معادل']);
+      sheet2.push(['صبح', 'D', 'ص', hM]);
+      sheet2.push(['عصر', 'E', 'ع', hE]);
+      sheet2.push(['شب', 'N', 'ش', hN]);
+      if (App.state.shifts.L?.enabled) sheet2.push(['لانگ', 'D,E', 'ل', hL]);
+      if (App.state.rules?.allowED) sheet2.push(['ترکیبی صبح و عصر (ED)', 'D,E', 'ع/ص', hED]);
+      if (App.state.rules?.allowDN) sheet2.push(['ترکیبی صبح و شب (DN)', 'D,N', 'ش/ص', hDN]);
+      if (App.state.rules?.allowEN) sheet2.push(['ترکیبی عصر و شب (EN)', 'E,N', 'ش/ع', hEN]);
+
+      const ws2 = XLSX.utils.aoa_to_sheet(sheet2);
+      ws2['!views'] = [{ RTL: true }];
+      ws2['!cols'] = [{ wch: 24 }, { wch: 16 }, { wch: 20 }, { wch: 20 }, { wch: 22 }, { wch: 22 }];
+      ws2['!pageSetup'] = { orientation: 'landscape', paperSize: 9, fitToWidth: 1, fitToHeight: 1 };
+      XLSX.utils.book_append_sheet(wb, ws2, 'آمار و تفکیک رده');
+
+      XLSX.writeFile(wb, `shift-official-${App.state.jYear}-${App.state.jMonth}.xlsx`);
+      App.toast('فایل اکسل رسمی (.xlsx) با فرمول زنده و قالب A4 افقی ذخیره شد.');
     } else {
-      const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const csv = '\uFEFF' + aoa.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const link = document.createElement('a');
       const url = URL.createObjectURL(blob);
       link.href = url;
-      link.download = `shift-${App.state.jYear}-${App.state.jMonth}.csv`;
+      link.download = `shift-official-${App.state.jYear}-${App.state.jMonth}.csv`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       App.toast('فایل CSV سازگار با اکسل (آفلاین) ذخیره شد.');
@@ -3147,8 +4309,21 @@ const App = {
       maxConsecNights: 2,
       maxConsecWork: 5,
       minSenior: 1,
-      maxNovice: 1,
-      allowOpenSlot: true
+      maxNovice: 2,
+      workloadPolicy: 'iran_teaching',
+      allowOpenSlot: true,
+      allowED: false,
+      allowDN: false,
+      allowEN: false,
+      combinedRequireApproval: true
+    },
+    exportMeta: {
+      universityName: 'دانشگاه علوم پزشکی و خدمات بهداشتی درمانی',
+      hospitalName: 'مرکز آموزشی درمانی',
+      headNurseName: '',
+      supervisorName: '',
+      symbolMode: 'en_hospital',
+      blankOff: false
     },
     nurses: [],
     requests: {},
@@ -3186,6 +4361,19 @@ const App = {
       TransparentLottery,
       CollabAPI,
       VoiceInput,
+      Exporter,
+      ROLE_ORDER,
+      COMBINED_CODES,
+      getShiftComponents,
+      isCombinedShift,
+      hasNightComponent,
+      getShiftHours,
+      formatHoursMM,
+      formatHospitalCell,
+      computeSupervisorMap,
+      approveCombinedShift: (id) => this.approveCombinedShift(id),
+      rejectCombinedShift: (id) => this.rejectCombinedShift(id),
+      getPendingCombinedApprovals: (v) => this.getPendingCombinedApprovals(v),
       applyParsedConstraints: (nid, list) => ShiftAI.applyConstraintsToNurse(nid, list),
       getState: () => this.state,
       getDays: () => this.getDays(),
@@ -3477,6 +4665,7 @@ const App = {
     }
 
     const rSrc = src.rules && typeof src.rules === 'object' ? src.rules : {};
+    const expSrc = src.exportMeta && typeof src.exportMeta === 'object' ? src.exportMeta : {};
     const cleanState = {
       wardName: String(src.wardName || 'بخش پرستاری').trim().slice(0, 80),
       jYear: Math.round(clampNum(src.jYear, 1404, 1410, 1405)),
@@ -3489,20 +4678,42 @@ const App = {
         maxConsecNights: Math.round(clampNum(rSrc.maxConsecNights, 1, 4, 2)),
         maxConsecWork: Math.round(clampNum(rSrc.maxConsecWork, 3, 10, 5)),
         minSenior: Math.round(clampNum(rSrc.minSenior, 0, 8, 1)),
-        maxNovice: Math.round(clampNum(rSrc.maxNovice, 0, 8, 1)),
-        allowOpenSlot: rSrc.allowOpenSlot !== false
+        maxNovice: Math.round(clampNum(rSrc.maxNovice, 0, 8, 2)),
+        workloadPolicy: rSrc.workloadPolicy === 'equal' ? 'equal' : 'iran_teaching',
+        allowOpenSlot: rSrc.allowOpenSlot !== false,
+        allowED: Boolean(rSrc.allowED),
+        allowDN: Boolean(rSrc.allowDN),
+        allowEN: Boolean(rSrc.allowEN),
+        combinedRequireApproval: rSrc.combinedRequireApproval !== false
       },
-      nurses: src.nurses.slice(0, 200).map((n, i) => ({
-        id: String(n?.id || `imp_${i}`).slice(0, 64),
-        name: String(n?.name || 'پرستار').trim().slice(0, 60),
-        tier: ['senior', 'regular', 'novice'].includes(n?.tier) ? n.tier : 'regular',
-        targetHours: Math.round(clampNum(n?.targetHours, 20, 300, 160)),
-        flags: {
-          exemptNight: Boolean(n?.flags?.exemptNight),
-          fixedMorning: Boolean(n?.flags?.fixedMorning),
-          longWorker: Boolean(n?.flags?.longWorker)
-        }
-      })),
+      exportMeta: {
+        universityName: String(expSrc.universityName ?? 'دانشگاه علوم پزشکی و خدمات بهداشتی درمانی').trim().slice(0, 90),
+        hospitalName: String(expSrc.hospitalName ?? 'مرکز آموزشی درمانی').trim().slice(0, 90),
+        headNurseName: String(expSrc.headNurseName || '').trim().slice(0, 60),
+        supervisorName: String(expSrc.supervisorName || '').trim().slice(0, 60),
+        symbolMode: expSrc.symbolMode === 'fa_short' ? 'fa_short' : 'en_hospital',
+        blankOff: Boolean(expSrc.blankOff)
+      },
+      nurses: src.nurses.slice(0, 200).map((n, i) => {
+        const tier = ROLE_ORDER.includes(n?.tier) ? n.tier : 'regular';
+        const rm = getRoleMeta(tier);
+        return {
+          id: String(n?.id || `imp_${i}`).slice(0, 64),
+          name: String(n?.name || 'پرستار').trim().slice(0, 60),
+          tier,
+          targetHours: Math.round(clampNum(n?.targetHours, 20, 300, rm.targetHours)),
+          maxOvertime: Math.round(clampNum(n?.maxOvertime, 0, 200, rm.maxOvertime)),
+          reductionHours: Math.round(clampNum(n?.reductionHours, 0, 60, rm.reductionHours)),
+          employmentType: String(n?.employmentType || rm.employmentType).trim().slice(0, 24),
+          education: String(n?.education || rm.education).trim().slice(0, 30),
+          seniority: String(n?.seniority || rm.seniority).trim().slice(0, 12),
+          flags: {
+            exemptNight: Boolean(n?.flags?.exemptNight),
+            fixedMorning: Boolean(n?.flags?.fixedMorning),
+            longWorker: Boolean(n?.flags?.longWorker)
+          }
+        };
+      }),
       requests: (src.requests && typeof src.requests === 'object' && !Array.isArray(src.requests)) ? src.requests : {},
       locks: (src.locks && typeof src.locks === 'object' && !Array.isArray(src.locks)) ? src.locks : {},
       specialRules: (src.specialRules && typeof src.specialRules === 'object' && !Array.isArray(src.specialRules)) ? src.specialRules : {},
@@ -3565,7 +4776,7 @@ const App = {
         const cleanMx = {};
         for (const [nid, row] of Object.entries(p.matrix)) {
           if (!Array.isArray(row)) continue;
-          cleanMx[String(nid).slice(0, 64)] = row.slice(0, 31).map(sc => ['M', 'E', 'N', 'L', 'OFF'].includes(sc) ? sc : 'OFF');
+          cleanMx[String(nid).slice(0, 64)] = row.slice(0, 31).map(sc => ALL_SHIFT_CODES.includes(sc) ? sc : 'OFF');
         }
         return {
           variantId: String(p.variantId || 'custom').slice(0, 32),
@@ -3587,7 +4798,25 @@ const App = {
     };
 
     const results = Array.isArray(parsed.results)
-      ? parsed.results.filter(r => r && typeof r === 'object' && r.matrix && typeof r.matrix === 'object' && r.metrics && typeof r.metrics === 'object')
+      ? parsed.results
+        .filter(r => r && typeof r === 'object' && r.matrix && typeof r.matrix === 'object' && r.metrics && typeof r.metrics === 'object')
+        .map(r => ({
+          ...r,
+          combinedApprovals: Array.isArray(r.combinedApprovals)
+            ? r.combinedApprovals.slice(0, 400).filter(a => a && typeof a === 'object' && isCombinedShift(a.code)).map(a => ({
+              id: String(a.id || '').slice(0, 80),
+              nurseId: String(a.nurseId || '').slice(0, 64),
+              nurseName: String(a.nurseName || '').slice(0, 60),
+              dayIdx: Math.round(clampNum(a.dayIdx, 0, 30, 0)),
+              dayNum: Math.round(clampNum(a.dayNum, 1, 31, 1)),
+              code: a.code,
+              prevShift: ALL_SHIFT_CODES.includes(a.prevShift) ? a.prevShift : 'OFF',
+              reason: String(a.reason || '').slice(0, 160),
+              status: ['PENDING', 'APPROVED', 'REJECTED'].includes(a.status) ? a.status : 'PENDING',
+              createdAt: String(a.createdAt || '').slice(0, 40)
+            }))
+            : []
+        }))
       : [];
     const selectedVariantIdx = clampNum(parsed.selectedVariantIdx, 0, Math.max(0, results.length - 1), 0);
     const historyList = Array.isArray(parsed.historyList) ? parsed.historyList.slice(0, this.MAX_HISTORY) : null;
@@ -3689,8 +4918,38 @@ const App = {
     document.getElementById('ruleMaxConsecWork').value = String(this.state.rules.maxConsecWork);
     document.getElementById('ruleMinSenior').value = String(this.state.rules.minSenior);
     document.getElementById('ruleMaxNovice').value = String(this.state.rules.maxNovice);
+    const wpEl = document.getElementById('ruleWorkloadPolicy');
+    if (wpEl) wpEl.value = this.state.rules.workloadPolicy === 'equal' ? 'equal' : 'iran_teaching';
     document.getElementById('ruleAllowOpenSlot').checked = Boolean(this.state.rules.allowOpenSlot);
+    const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+    setChk('ruleAllowED', this.state.rules.allowED);
+    setChk('ruleAllowDN', this.state.rules.allowDN);
+    setChk('ruleAllowEN', this.state.rules.allowEN);
+    setChk('ruleCombinedRequireApproval', this.state.rules.combinedRequireApproval !== false);
+
+    const em = this.state.exportMeta || {};
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+    setVal('expUniversity', em.universityName || '');
+    setVal('expHospital', em.hospitalName || '');
+    setVal('expHeadNurse', em.headNurseName || '');
+    setVal('expSupervisor', em.supervisorName || '');
+    setVal('expSymbolMode', em.symbolMode === 'fa_short' ? 'fa_short' : 'en_hospital');
+    const boEl = document.getElementById('expBlankOff');
+    if (boEl) boEl.checked = Boolean(em.blankOff);
     this.updateHeaderMeta();
+  },
+
+  syncExportMeta(rerender = false) {
+    if (!this.state.exportMeta) this.state.exportMeta = {};
+    const getVal = (id, max = 90) => String(document.getElementById(id)?.value || '').trim().slice(0, max);
+    this.state.exportMeta.universityName = getVal('expUniversity', 90);
+    this.state.exportMeta.hospitalName = getVal('expHospital', 90);
+    this.state.exportMeta.headNurseName = getVal('expHeadNurse', 60);
+    this.state.exportMeta.supervisorName = getVal('expSupervisor', 60);
+    this.state.exportMeta.symbolMode = document.getElementById('expSymbolMode')?.value === 'fa_short' ? 'fa_short' : 'en_hospital';
+    this.state.exportMeta.blankOff = Boolean(document.getElementById('expBlankOff')?.checked);
+    this.saveState();
+    if (rerender) this.renderExportPreview();
   },
 
   getDays() {
@@ -3788,7 +5047,15 @@ const App = {
     this.pushUndo(`اعمال قالب ${p.name}`);
     this.state.wardName = p.name;
     this.state.shifts = deepClone(p.shifts);
-    this.state.rules = { ...p.rules };
+    this.state.rules = {
+      ...this.state.rules,
+      ...p.rules,
+      workloadPolicy: this.state.rules?.workloadPolicy || 'iran_teaching',
+      allowED: Boolean(this.state.rules?.allowED),
+      allowDN: Boolean(this.state.rules?.allowDN),
+      allowEN: Boolean(this.state.rules?.allowEN),
+      combinedRequireApproval: this.state.rules?.combinedRequireApproval !== false
+    };
     this.markScheduleStale();
     this.bindInputsFromState();
     this.renderAll();
@@ -3832,15 +5099,22 @@ const App = {
 
   syncRules() {
     this.pushUndo('تغییر قوانین ایمنی');
+    const wp = document.getElementById('ruleWorkloadPolicy')?.value;
     this.state.rules = {
       restAfterNight: document.getElementById('ruleRestNight').value === 'strict_off' ? 'strict_off' : 'no_day_after',
       maxConsecNights: Math.round(clampNum(document.getElementById('ruleMaxConsecNights').value, 1, 4, 2)),
       maxConsecWork: Math.round(clampNum(document.getElementById('ruleMaxConsecWork').value, 3, 10, 5)),
       minSenior: Math.round(clampNum(document.getElementById('ruleMinSenior').value, 0, 8, 1)),
-      maxNovice: Math.round(clampNum(document.getElementById('ruleMaxNovice').value, 0, 8, 1)),
-      allowOpenSlot: document.getElementById('ruleAllowOpenSlot').checked
+      maxNovice: Math.round(clampNum(document.getElementById('ruleMaxNovice').value, 0, 8, 2)),
+      workloadPolicy: wp === 'equal' ? 'equal' : 'iran_teaching',
+      allowOpenSlot: document.getElementById('ruleAllowOpenSlot').checked,
+      allowED: Boolean(document.getElementById('ruleAllowED')?.checked),
+      allowDN: Boolean(document.getElementById('ruleAllowDN')?.checked),
+      allowEN: Boolean(document.getElementById('ruleAllowEN')?.checked),
+      combinedRequireApproval: document.getElementById('ruleCombinedRequireApproval')?.checked !== false
     };
     this.markScheduleStale();
+    this.renderExportPreview();
     this.saveState();
   },
 
@@ -3871,15 +5145,38 @@ const App = {
   },
 
   /* --- مرحله ۲: پرستاران --- */
+  applyRoleDefaultsToNewForm() {
+    const tier = normalizeTier(document.getElementById('newNurseTier')?.value);
+    const rm = getRoleMeta(tier);
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = String(v); };
+    setVal('newNurseHours', rm.targetHours);
+    setVal('newNurseMaxOT', rm.maxOvertime);
+    setVal('newNurseReduction', rm.reductionHours);
+    setVal('newNurseEmployment', rm.employmentType);
+    setVal('newNurseEducation', rm.education);
+    setVal('newNurseSeniority', rm.seniority);
+    document.querySelectorAll('#newNurseFlags .toggle-chip').forEach(el => {
+      const f = el.dataset.flag;
+      if (f === 'exemptNight') el.classList.toggle('on', Boolean(rm.exemptNight));
+      if (f === 'fixedMorning') el.classList.toggle('on', Boolean(rm.fixedMorning));
+    });
+  },
+
   addNurse() {
     const nameEl = document.getElementById('newNurseName');
     const name = nameEl.value.trim().slice(0, 60);
     if (!name) return this.toast('نام پرستار را وارد کنید.');
 
     this.pushUndo(`افزودن ${name}`);
-    const tier = ['senior', 'regular', 'novice'].includes(document.getElementById('newNurseTier').value)
-      ? document.getElementById('newNurseTier').value : 'regular';
-    const targetHours = Math.round(clampNum(document.getElementById('newNurseHours').value, 20, 300, 160));
+    const tier = normalizeTier(document.getElementById('newNurseTier').value);
+    const rm = getRoleMeta(tier);
+    const targetHours = Math.round(clampNum(document.getElementById('newNurseHours').value, 20, 300, rm.targetHours));
+    const maxOvertime = Math.round(clampNum(document.getElementById('newNurseMaxOT')?.value, 0, 200, rm.maxOvertime));
+    const reductionHours = Math.round(clampNum(document.getElementById('newNurseReduction')?.value, 0, 60, rm.reductionHours));
+    const employmentType = String(document.getElementById('newNurseEmployment')?.value || rm.employmentType).trim().slice(0, 24);
+    const education = String(document.getElementById('newNurseEducation')?.value || rm.education).trim().slice(0, 30);
+    const seniority = String(document.getElementById('newNurseSeniority')?.value || rm.seniority).trim().slice(0, 12);
+
     const flags = { exemptNight: false, fixedMorning: false, longWorker: false };
     document.querySelectorAll('#newNurseFlags .toggle-chip.on').forEach(el => {
       flags[el.dataset.flag] = true;
@@ -3888,7 +5185,7 @@ const App = {
 
     this.state.nurses.push({
       id: 'n_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
-      name, tier, targetHours, flags
+      name, tier, targetHours, maxOvertime, reductionHours, employmentType, education, seniority, flags
     });
     nameEl.value = '';
     this.markScheduleStale();
@@ -3897,7 +5194,7 @@ const App = {
     this.renderConflictPreview();
     this.updateHeaderMeta();
     this.saveState();
-    this.toast(`«${name}» اضافه شد.`);
+    this.toast(`«${name}» (${rm.label}) اضافه شد.`);
   },
 
   removeNurse(id) {
@@ -3935,12 +5232,30 @@ const App = {
     this.saveState();
   },
 
+  updateNurseField(id, field, value) {
+    const n = this.state.nurses.find(x => x.id === id);
+    if (!n) return;
+    this.pushUndo('ویرایش اطلاعات پرستار');
+    if (field === 'targetHours') n.targetHours = Math.round(clampNum(value, 20, 300, n.targetHours || 135));
+    else if (field === 'maxOvertime') n.maxOvertime = Math.round(clampNum(value, 0, 200, 0));
+    else if (field === 'reductionHours') n.reductionHours = Math.round(clampNum(value, 0, 60, 0));
+    else if (field === 'seniority') n.seniority = String(value || '').trim().slice(0, 12);
+    else if (field === 'employmentType') n.employmentType = String(value || '').trim().slice(0, 24);
+    this.markScheduleStale();
+    this.saveState();
+  },
+
   cycleNurseTier(id) {
     const n = this.state.nurses.find(x => x.id === id);
     if (!n) return;
     this.pushUndo('تغییر رده پرستار');
-    const order = ['senior', 'regular', 'novice'];
-    n.tier = order[(order.indexOf(n.tier) + 1) % 3];
+    n.tier = ROLE_ORDER[(ROLE_ORDER.indexOf(normalizeTier(n.tier)) + 1) % ROLE_ORDER.length];
+    const rm = getRoleMeta(n.tier);
+    n.maxOvertime = rm.maxOvertime;
+    if (['head', 'staff'].includes(n.tier)) {
+      n.flags.fixedMorning = true;
+      n.flags.exemptNight = true;
+    }
     this.markScheduleStale();
     this.renderNurseList();
     this.saveState();
@@ -3950,10 +5265,10 @@ const App = {
     const cont = document.getElementById('nurseListContainer');
     document.getElementById('nurseCountLabel').textContent = String(this.state.nurses.length);
 
-    const sCnt = this.state.nurses.filter(n => n.tier === 'senior').length;
-    const rCnt = this.state.nurses.filter(n => n.tier === 'regular').length;
-    const nCnt = this.state.nurses.filter(n => n.tier === 'novice').length;
-    document.getElementById('tierSummaryText').textContent = `ارشد: ${sCnt} · عادی: ${rCnt} · تازه‌کار: ${nCnt}`;
+    const counts = { head: 0, staff: 0, senior: 0, regular: 0, novice: 0 };
+    for (const n of this.state.nurses) counts[normalizeTier(n.tier)]++;
+    document.getElementById('tierSummaryText').textContent =
+      `سرپرستار: ${counts.head} · استف: ${counts.staff} · ارشد: ${counts.senior} · عادی: ${counts.regular} · طرحی: ${counts.novice}`;
 
     if (this.state.nurses.length === 0) {
       cont.innerHTML = `<div class="empty-state"><p>هنوز پرستاری به بخش اضافه نشده است.</p><button type="button" class="btn btn-accent btn-sm" onclick="App.loadSampleWard()">بارگذاری بخش نمونه (۱۶ پرستار)</button></div>`;
@@ -3962,8 +5277,8 @@ const App = {
 
     const q = normalizeFa(document.getElementById('nurseSearchInput')?.value || '').toLowerCase();
     const tierFilter = document.getElementById('nurseTierFilter')?.value || 'all';
-    const filtered = this.state.nurses.filter(n => {
-      if (tierFilter !== 'all' && n.tier !== tierFilter) return false;
+    const filtered = sortNursesByRole(this.state.nurses).filter(n => {
+      if (tierFilter !== 'all' && normalizeTier(n.tier) !== tierFilter) return false;
       if (q && !normalizeFa(n.name).toLowerCase().includes(q)) return false;
       return true;
     });
@@ -3973,14 +5288,25 @@ const App = {
       return;
     }
 
-    const tierLabel = { senior: 'ارشد', regular: 'عادی', novice: 'تازه‌کار' };
-    cont.innerHTML = filtered.map(n => `
+    cont.innerHTML = filtered.map(n => {
+      const rm = getRoleMeta(n.tier);
+      const maxOT = Number.isFinite(Number(n.maxOvertime)) ? n.maxOvertime : rm.maxOvertime;
+      const redH = Number.isFinite(Number(n.reductionHours)) ? n.reductionHours : rm.reductionHours;
+      const sen = n.seniority || rm.seniority;
+      const emp = n.employmentType || rm.employmentType;
+      return `
       <div class="nurse-row">
         <div class="nurse-meta">
           <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
             <span class="nurse-name">${escHtml(n.name)}</span>
-            <button type="button" class="tier-btn ${n.tier}" title="کلیک برای تغییر رده" onclick="App.cycleNurseTier('${escHtml(n.id)}')">${tierLabel[n.tier]}</button>
-            <span class="nurse-sub">موظفی: ${n.targetHours} ساعت</span>
+            <button type="button" class="tier-btn ${normalizeTier(n.tier)}" title="کلیک برای تغییر سمت/رده" onclick="App.cycleNurseTier('${escHtml(n.id)}')">${rm.label}</button>
+            <span class="nurse-sub">${escHtml(emp)} · شیفت: ${deriveShiftType(n)}</span>
+          </div>
+          <div class="nurse-inline-inputs">
+            <label class="nurse-mini-field">موظفی <input type="number" min="20" max="300" value="${n.targetHours}" onchange="App.updateNurseField('${escHtml(n.id)}','targetHours',this.value)"></label>
+            <label class="nurse-mini-field">سقف اضافه‌کار <input type="number" min="0" max="200" value="${maxOT}" onchange="App.updateNurseField('${escHtml(n.id)}','maxOvertime',this.value)"></label>
+            <label class="nurse-mini-field">کاهش کار <input type="number" min="0" max="60" value="${redH}" onchange="App.updateNurseField('${escHtml(n.id)}','reductionHours',this.value)"></label>
+            <label class="nurse-mini-field">سابقه <input type="text" maxlength="12" value="${escHtml(sen)}" onchange="App.updateNurseField('${escHtml(n.id)}','seniority',this.value)"></label>
           </div>
           <div class="toggle-row">
             <button type="button" class="toggle-chip warn ${n.flags.exemptNight ? 'on' : ''}" onclick="App.toggleNurseFlag('${escHtml(n.id)}','exemptNight')">معاف شب</button>
@@ -3989,7 +5315,8 @@ const App = {
           </div>
         </div>
         <button type="button" class="btn btn-danger btn-sm" onclick="App.removeNurse('${escHtml(n.id)}')">حذف</button>
-      </div>`).join('');
+      </div>`;
+    }).join('');
   },
 
   /* --- مرحله ۳: درخواست‌ها و قفل‌ها --- */
@@ -4163,12 +5490,14 @@ const App = {
           <div class="v-foot">
             <span>شب: ${m.nightMin}-${m.nightMax}</span>
             <span>الزامی: ${m.mandMet}/${m.mandTotal}</span>
+            ${m.pendingCombinedCount > 0 ? `<span style="color:#f59e0b; font-weight:800;">ترکیبی منتظر تأیید: ${m.pendingCombinedCount}</span>` : (m.combinedCount > 0 ? `<span style="color:var(--primary-ink);">ترکیبی: ${m.combinedCount}</span>` : '')}
             ${m.skillMixViolations ? `<span style="color:var(--danger-ink);">ترکیب تجربه: ${m.skillMixViolations}</span>` : ''}
             ${m.openSlotsCount > 0 ? `<span style="color:var(--accent-ink);">کسری نیرو: ${m.openSlotsCount}</span>` : '<span style="color:var(--primary-ink);">پوشش کامل</span>'}
           </div>
         </div>`;
     }).join('');
     ShiftAI.renderSpecialAuditPanel();
+    this.renderCombinedApprovalPanel();
   },
 
   selectVariant(idx) {
@@ -4180,10 +5509,150 @@ const App = {
     this.saveState();
   },
 
+  getPendingCombinedApprovals(variant) {
+    const v = variant || this.getActiveVariant();
+    if (!v || !Array.isArray(v.combinedApprovals)) return [];
+    return v.combinedApprovals.filter(a => a && a.status === 'PENDING' && isCombinedShift(v.matrix[a.nurseId]?.[a.dayIdx]));
+  },
+
+  ensureCombinedApprovedForExport(actionLabel = 'خروجی نهایی') {
+    const v = this.getActiveVariant();
+    if (!v) return false;
+    if (this.state.rules?.combinedRequireApproval === false) return true;
+    const pending = this.getPendingCombinedApprovals(v);
+    if (pending.length > 0) {
+      this.toast(`پیش از ${actionLabel} باید ${pending.length} شیفت ترکیبی (ED/DN/EN) در مرحله ۴ تأیید یا رد شود.`);
+      this.goStep(4);
+      setTimeout(() => document.getElementById('combinedApprovalCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
+      return false;
+    }
+    return true;
+  },
+
+  renderCombinedApprovalPanel() {
+    const card = document.getElementById('combinedApprovalCard');
+    if (!card) return;
+    const variant = this.getActiveVariant();
+    const list = Array.isArray(variant?.combinedApprovals) ? variant.combinedApprovals : [];
+    if (!variant || !list.length) {
+      card.style.display = 'none';
+      card.innerHTML = '';
+      return;
+    }
+    const days = this.getDays();
+    const pendingCount = this.getPendingCombinedApprovals(variant).length;
+    card.style.display = 'block';
+    card.innerHTML = `
+      <div class="panel-header" style="margin-bottom:6px;">
+        <div>
+          <div class="panel-title">تأیید شیفت‌های ترکیبی (ED / DN / EN) ${pendingCount > 0 ? `<span style="color:#f59e0b;">(${pendingCount} در انتظار تأیید)</span>` : '<span style="color:var(--primary-ink);">(همه بررسی شده‌اند)</span>'}</div>
+          <div class="panel-sub">تا زمانی که شیفت‌های ترکیبی پیشنهادی تأیید یا رد نشوند، خروجی رسمی و انتشار قفل است.</div>
+        </div>
+        ${pendingCount > 0 ? `
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="App.approveAllCombinedShifts()">تأیید همه (${pendingCount})</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="App.rejectAllCombinedShifts()">رد همه</button>
+          </div>` : ''}
+      </div>
+      <div>
+        ${list.map(a => {
+          const dObj = days[a.dayIdx];
+          const dayTxt = dObj ? `${dObj.dowFull} ${dObj.dayNum}` : `روز ${a.dayNum}`;
+          const nurseName = this.state.nurses.find(n => n.id === a.nurseId)?.name || a.nurseName || a.nurseId;
+          const statusCls = a.status === 'APPROVED' ? 'approved' : a.status === 'REJECTED' ? 'rejected' : '';
+          const statusLbl = a.status === 'APPROVED' ? 'تأیید شده' : a.status === 'REJECTED' ? 'رد شده (بازگشت به قبل)' : 'در انتظار تأیید';
+          const prevLbl = SafetyValidator.SHIFT_META[a.prevShift]?.name || a.prevShift;
+          const hrs = getShiftHours(a.code, this.state.shifts);
+          return `
+            <div class="combined-item ${statusCls}">
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span class="sh-badge sh-${a.code}">${escHtml(a.code)}</span>
+                <b>${escHtml(nurseName)}</b>
+                <span style="color:var(--text-muted);">${escHtml(dayTxt)} · قبلی: ${escHtml(prevLbl)} ← ${escHtml(SafetyValidator.SHIFT_META[a.code]?.name || a.code)} (${hrs} ساعت)</span>
+                <span style="font-size:11.5px; color:var(--text-muted);">— ${escHtml(a.reason || '')}</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:6px;">
+                ${a.status === 'PENDING' ? `
+                  <button type="button" class="btn btn-primary btn-sm" onclick="App.approveCombinedShift('${escHtml(a.id)}')">تأیید</button>
+                  <button type="button" class="btn btn-danger btn-sm" onclick="App.rejectCombinedShift('${escHtml(a.id)}')">رد</button>
+                ` : `<span style="font-size:11.5px; font-weight:700; color:${a.status === 'APPROVED' ? 'var(--primary-ink)' : 'var(--danger-ink)'};">${statusLbl}</span>`}
+              </div>
+            </div>`;
+        }).join('')}
+      </div>`;
+  },
+
+  approveCombinedShift(id) {
+    const v = this.getActiveVariant();
+    if (!v || !Array.isArray(v.combinedApprovals)) return;
+    const item = v.combinedApprovals.find(a => a.id === id);
+    if (!item || item.status !== 'PENDING') return;
+    this.pushUndo(`تأیید شیفت ترکیبی ${item.code}`);
+    item.status = 'APPROVED';
+    v.metrics = ShiftSolver.computeMetrics(v.matrix, this.state, this.getDays(), v.openSlots, v.combinedApprovals);
+    this.renderVariants();
+    this.renderMatrix();
+    this.renderExportPreview();
+    this.saveState();
+    this.toast(`شیفت ترکیبی ${item.code} برای ${item.nurseName || ''} تأیید شد.`);
+  },
+
+  rejectCombinedShift(id) {
+    const v = this.getActiveVariant();
+    if (!v || !Array.isArray(v.combinedApprovals)) return;
+    const item = v.combinedApprovals.find(a => a.id === id);
+    if (!item || item.status !== 'PENDING') return;
+    this.pushUndo(`رد شیفت ترکیبی ${item.code}`);
+    item.status = 'REJECTED';
+    if (v.matrix[item.nurseId] && item.dayIdx >= 0 && item.dayIdx < v.matrix[item.nurseId].length) {
+      v.matrix[item.nurseId][item.dayIdx] = ALL_SHIFT_CODES.includes(item.prevShift) ? item.prevShift : 'OFF';
+    }
+    v.metrics = ShiftSolver.computeMetrics(v.matrix, this.state, this.getDays(), v.openSlots, v.combinedApprovals);
+    this.renderVariants();
+    this.renderMatrix();
+    this.renderExportPreview();
+    this.saveState();
+    this.toast(`شیفت ترکیبی ${item.code} رد شد و به حالت قبلی بازگشت.`);
+  },
+
+  approveAllCombinedShifts() {
+    const v = this.getActiveVariant();
+    const pending = this.getPendingCombinedApprovals(v);
+    if (!pending.length) return;
+    this.pushUndo('تأیید تمام شیفت‌های ترکیبی');
+    pending.forEach(a => { a.status = 'APPROVED'; });
+    v.metrics = ShiftSolver.computeMetrics(v.matrix, this.state, this.getDays(), v.openSlots, v.combinedApprovals);
+    this.renderVariants();
+    this.renderMatrix();
+    this.renderExportPreview();
+    this.saveState();
+    this.toast(`${pending.length} شیفت ترکیبی تأیید شد.`);
+  },
+
+  rejectAllCombinedShifts() {
+    const v = this.getActiveVariant();
+    const pending = this.getPendingCombinedApprovals(v);
+    if (!pending.length) return;
+    this.pushUndo('رد تمام شیفت‌های ترکیبی');
+    pending.forEach(a => {
+      a.status = 'REJECTED';
+      if (v.matrix[a.nurseId] && a.dayIdx >= 0 && a.dayIdx < v.matrix[a.nurseId].length) {
+        v.matrix[a.nurseId][a.dayIdx] = ALL_SHIFT_CODES.includes(a.prevShift) ? a.prevShift : 'OFF';
+      }
+    });
+    v.metrics = ShiftSolver.computeMetrics(v.matrix, this.state, this.getDays(), v.openSlots, v.combinedApprovals);
+    this.renderVariants();
+    this.renderMatrix();
+    this.renderExportPreview();
+    this.saveState();
+    this.toast(`${pending.length} شیفت ترکیبی رد شد و به حالت قبلی بازگشت.`);
+  },
+
   buildMatrixHTML(variant, interactive = true, filteredNurses = null) {
     const days = this.getDays();
-    const stats = variant.metrics.nurseStats;
-    const list = filteredNurses || this.state.nurses;
+    const stats = variant.metrics.nurseStats || ShiftSolver.computeNurseStats(variant.matrix, this.state, days);
+    const list = sortNursesByRole(filteredNurses || this.state.nurses);
+    const pendingSet = new Set(this.getPendingCombinedApprovals(variant).map(a => `${a.nurseId}|${a.dayIdx}`));
 
     const headCols = days.map(d => `
       <th class="${d.isHoliday ? 'hol-col' : ''}">
@@ -4192,7 +5661,7 @@ const App = {
       </th>`).join('');
 
     const bodyRows = list.map(n => {
-      const st = stats[n.id] || { hours: 0, nights: 0, holidays: 0, score: 0 };
+      const st = stats[n.id] || { hours: 0, targetHours: n.targetHours || 135, overtime: 0, deficit: 0, nights: 0, holidays: 0, score: 0, overCap: false };
       const nReqs = this.state.requests[n.id] || {};
       const nLocks = this.state.locks[n.id] || {};
 
@@ -4200,30 +5669,34 @@ const App = {
         const sc = variant.matrix[n.id]?.[d.idx] || 'OFF';
         const isLocked = Boolean(nLocks[d.dayNum]);
         const reqMiss = Boolean(nReqs[d.dayNum] && sc !== 'OFF');
+        const isPendingComb = pendingSet.has(`${n.id}|${d.idx}`);
         const clickAttr = interactive ? `onclick="App.openEditModal('${escHtml(n.id)}', ${d.idx})"` : '';
         return `
-          <td class="matrix-cell ${d.isHoliday ? 'hol-col' : ''} ${reqMiss ? 'req-miss' : ''}" ${clickAttr}>
+          <td class="matrix-cell ${d.isHoliday ? 'hol-col' : ''} ${reqMiss ? 'req-miss' : ''} ${isPendingComb ? 'pending-combined-cell' : ''}" ${clickAttr} title="${isPendingComb ? 'شیفت ترکیبی در انتظار تأیید کاربر' : ''}">
             ${isLocked ? '<span class="lock-dot">•</span>' : ''}
+            ${isPendingComb ? '<span class="pending-dot">؟</span>' : ''}
             <span class="sh-badge sh-${sc}">${SafetyValidator.SHIFT_META[sc]?.short || '-'}</span>
           </td>`;
       }).join('');
 
-      const tierPrefix = n.tier === 'senior' ? '★ ' : n.tier === 'novice' ? '• ' : '';
+      const tierBadge = n.tier === 'head' ? '👑 ' : n.tier === 'staff' ? '◆ ' : n.tier === 'senior' ? '★ ' : n.tier === 'novice' ? '• ' : '';
       return `
         <tr>
-          <td class="sticky-name" title="${escHtml(n.name)}">${tierPrefix}${escHtml(n.name)}</td>
+          <td class="sticky-name" title="${escHtml(n.name)} (${getRoleMeta(n.tier).label})">${tierBadge}${escHtml(n.name)}</td>
           ${dayCells}
-          <td style="font-weight:700;">${st.hours}</td>
-          <td>${st.nights}</td>
-          <td>${st.holidays}</td>
-          <td style="color:var(--primary-ink); font-weight:700;">${Math.round(st.score * 10) / 10}</td>
+          <td style="font-weight:700;" class="tabular">${formatHoursMM(st.hours)}</td>
+          <td class="tabular" style="color:var(--text-muted);">${formatHoursMM(st.targetHours)}</td>
+          <td class="tabular" style="font-weight:700; color:${st.overCap ? 'var(--danger-ink)' : (st.overtime > 0 ? 'var(--accent-ink)' : 'var(--primary-ink)')};">
+            ${st.overCap ? '<span class="ot-warn-badge">سقف</span>' : ''}${formatHoursMM(st.overtime)}
+          </td>
+          <td class="tabular" style="color:var(--text-muted);">${formatHoursMM(st.deficit)}</td>
         </tr>`;
     }).join('');
 
     const coverageRow = days.map(d => {
-      const m = this.state.nurses.filter(n => variant.matrix[n.id]?.[d.idx] === 'M').length;
-      const e = this.state.nurses.filter(n => variant.matrix[n.id]?.[d.idx] === 'E').length;
-      const ni = this.state.nurses.filter(n => variant.matrix[n.id]?.[d.idx] === 'N').length;
+      const m = this.state.nurses.filter(n => getShiftComponents(variant.matrix[n.id]?.[d.idx]).includes('M')).length;
+      const e = this.state.nurses.filter(n => getShiftComponents(variant.matrix[n.id]?.[d.idx]).includes('E')).length;
+      const ni = this.state.nurses.filter(n => getShiftComponents(variant.matrix[n.id]?.[d.idx]).includes('N')).length;
       return `<td class="${d.isHoliday ? 'hol-col' : ''}" style="font-size:9.5px; color:var(--text-muted);">${m}/${e}/${ni}</td>`;
     }).join('');
 
@@ -4231,12 +5704,12 @@ const App = {
       <table class="matrix-table">
         <thead>
           <tr>
-            <th class="sticky-name">پرستار (★ارشد)</th>
+            <th class="sticky-name">پرستار (👑سرپرستار ◆استف ★ارشد)</th>
             ${headCols}
-            <th>ساعت</th>
-            <th>شب</th>
-            <th>تعطیل</th>
-            <th>امتیاز</th>
+            <th>کارکرد</th>
+            <th>موظفی</th>
+            <th>اضافه‌کار</th>
+            <th>کسر کار</th>
           </tr>
         </thead>
         <tbody>
@@ -4244,7 +5717,7 @@ const App = {
           <tr>
             <td class="sticky-name" style="font-size:10.5px; color:var(--text-muted);">پوشش (ص/ع/ش)</td>
             ${coverageRow}
-            <td colspan="4" style="font-size:10px; color:var(--text-muted);">تراز کل</td>
+            <td colspan="4" style="font-size:10px; color:var(--text-muted);">جمع اضافه‌کار: ${formatHoursMM(variant.metrics.totalOvertime || 0)}</td>
           </tr>
         </tbody>
       </table>`;
@@ -4258,8 +5731,10 @@ const App = {
     card.style.display = 'block';
     document.getElementById('activeVariantTitle').textContent = variant.title;
     const m = variant.metrics;
-    document.getElementById('openSlotBadge').innerHTML = (m.openSlotsCount > 0 || m.skillMixViolations > 0)
-      ? `<span style="color:var(--accent-ink); font-weight:700;">کسری نیرو: ${m.openSlotsCount} · ترکیب تجربه: ${m.skillMixViolations}</span>`
+    const overCapTxt = m.overCapCount > 0 ? ` · بالای سقف اضافه‌کار: ${m.overCapCount}` : '';
+    const pendTxt = m.pendingCombinedCount > 0 ? ` · ترکیبی منتظر تأیید: ${m.pendingCombinedCount}` : '';
+    document.getElementById('openSlotBadge').innerHTML = (m.openSlotsCount > 0 || m.skillMixViolations > 0 || m.overCapCount > 0 || m.pendingCombinedCount > 0)
+      ? `<span style="color:var(--accent-ink); font-weight:700;">کسری نیرو: ${m.openSlotsCount} · ترکیب تجربه: ${m.skillMixViolations}${overCapTxt}${pendTxt}</span>`
       : `<span style="color:var(--primary-ink); font-weight:700;">پوشش کامل و ایمن</span>`;
 
     const q = normalizeFa(document.getElementById('matrixSearchInput')?.value || '').toLowerCase();
@@ -4268,7 +5743,7 @@ const App = {
 
     const filtered = this.state.nurses.filter(n => {
       if (q && !normalizeFa(n.name).toLowerCase().includes(q)) return false;
-      if (['senior', 'regular', 'novice'].includes(flt) && n.tier !== flt) return false;
+      if (ROLE_ORDER.includes(flt) && normalizeTier(n.tier) !== flt) return false;
       if (flt === 'missed') {
         const nReqs = this.state.requests[n.id] || {};
         return days.some(d => nReqs[d.dayNum] && variant.matrix[n.id]?.[d.idx] !== 'OFF');
@@ -4291,9 +5766,13 @@ const App = {
     this.modalCtx = { nurseId, dayIdx, selectedShift: curShift, swapWithId: '' };
 
     document.getElementById('modalTitle').textContent = `ویرایش شیفت ${nurse.name}`;
-    document.getElementById('modalSub').textContent = `${dayObj.dowFull} ${dayObj.dayNum} ${JalaliCal.months[this.state.jMonth - 1]} · وضعیت فعلی: ${SafetyValidator.SHIFT_META[curShift].name}`;
+    document.getElementById('modalSub').textContent = `${dayObj.dowFull} ${dayObj.dayNum} ${JalaliCal.months[this.state.jMonth - 1]} · وضعیت فعلی: ${SafetyValidator.SHIFT_META[curShift]?.name || curShift}`;
 
-    const shiftOpts = ['OFF', 'M', 'E', 'N', 'L'].filter(c => c === 'OFF' || this.state.shifts[c].enabled);
+    const shiftOpts = ['OFF', 'M', 'E', 'N', 'L', ...COMBINED_CODES].filter(c => {
+      if (c === 'OFF' || c === curShift) return true;
+      if (isCombinedShift(c)) return isCombinedAllowed(c, this.state.rules);
+      return Boolean(this.state.shifts[c]?.enabled);
+    });
     document.getElementById('modalShiftButtons').innerHTML = shiftOpts.map(sc => `
       <button type="button" class="brush-btn ${sc === curShift ? 'active' : ''}" onclick="App.selectModalShift('${sc}', this)">
         ${SafetyValidator.SHIFT_META[sc].name} (${sc})
@@ -4305,8 +5784,11 @@ const App = {
         .filter(other => other.id !== nurseId)
         .map(other => {
           const oSh = variant.matrix[other.id]?.[dayIdx] || 'OFF';
-          return `<option value="${escHtml(other.id)}">${escHtml(other.name)} (فعلی: ${SafetyValidator.SHIFT_META[oSh].name})</option>`;
+          return `<option value="${escHtml(other.id)}">${escHtml(other.name)} (فعلی: ${SafetyValidator.SHIFT_META[oSh]?.name || oSh})</option>`;
         }).join('');
+
+    const chk = document.getElementById('modalCombinedApproveChk');
+    if (chk) chk.checked = false;
 
     this.evaluateModalPreview();
     document.getElementById('editModal').classList.add('open');
@@ -4318,12 +5800,28 @@ const App = {
     document.getElementById('modalSwapSelect').value = '';
     document.querySelectorAll('#modalShiftButtons .brush-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
+    const chk = document.getElementById('modalCombinedApproveChk');
+    if (chk) chk.checked = false;
     this.evaluateModalPreview();
   },
 
   previewSwapAudit() {
     this.modalCtx.swapWithId = document.getElementById('modalSwapSelect').value;
+    const chk = document.getElementById('modalCombinedApproveChk');
+    if (chk) chk.checked = false;
     this.evaluateModalPreview();
+  },
+
+  modalNeedsCombinedApproval() {
+    const variant = this.getActiveVariant();
+    if (!variant || !this.modalCtx || this.state.rules?.combinedRequireApproval === false) return false;
+    const { nurseId, dayIdx, selectedShift, swapWithId } = this.modalCtx;
+    const curShift = variant.matrix[nurseId]?.[dayIdx] || 'OFF';
+    if (swapWithId && variant.matrix[swapWithId]) {
+      const otherShift = variant.matrix[swapWithId]?.[dayIdx] || 'OFF';
+      return (isCombinedShift(otherShift) && otherShift !== curShift) || (isCombinedShift(curShift) && curShift !== otherShift);
+    }
+    return isCombinedShift(selectedShift) && selectedShift !== curShift;
   },
 
   evaluateModalPreview() {
@@ -4356,7 +5854,7 @@ const App = {
     }
 
     const dayObj = days[dayIdx];
-    ['M', 'E', 'N', 'L'].filter(c => this.state.shifts[c].enabled).forEach(sc => {
+    BASE_SHIFT_CODES.filter(c => this.state.shifts[c].enabled).forEach(sc => {
       const req = dayObj.isHoliday ? this.state.shifts[sc].holidayCount : this.state.shifts[sc].normalCount;
       errors.push(...SafetyValidator.checkDaySkillMix(testMatrix, this.state.nurses, dayIdx, sc, this.state.rules, req));
     });
@@ -4370,23 +5868,77 @@ const App = {
       box.className = 'audit-box audit-err';
       box.innerHTML = `<b>هشدار ایمنی بالینی:</b><br>• ${uniqueErrs.map(escHtml).join('<br>• ')}`;
     }
+
+    const confBox = document.getElementById('modalCombinedConfirmBox');
+    if (confBox) {
+      const needs = this.modalNeedsCombinedApproval();
+      confBox.style.display = needs ? 'block' : 'none';
+      const txtEl = document.getElementById('modalCombinedApproveText');
+      if (txtEl && needs) {
+        const lbl = swapWithId ? 'جابجایی شامل شیفت ترکیبی' : `شیفت ترکیبی ${SafetyValidator.SHIFT_META[selectedShift]?.name || selectedShift} (${getShiftHours(selectedShift, this.state.shifts)} ساعت)`;
+        txtEl.textContent = `تأیید می‌کنم ${lbl} پس از بررسی با مسئولیت من ثبت شود.`;
+      }
+    }
   },
 
   confirmModalEdit() {
     const variant = this.getActiveVariant();
     if (!variant || !this.modalCtx) return;
-    this.pushUndo('ویرایش دستی سلول شیفت');
-    const { nurseId, dayIdx, selectedShift, swapWithId } = this.modalCtx;
-
-    if (swapWithId && variant.matrix[swapWithId]) {
-      const tmp = variant.matrix[nurseId][dayIdx];
-      variant.matrix[nurseId][dayIdx] = variant.matrix[swapWithId][dayIdx];
-      variant.matrix[swapWithId][dayIdx] = tmp;
-    } else {
-      variant.matrix[nurseId][dayIdx] = selectedShift;
+    if (this.modalNeedsCombinedApproval() && !document.getElementById('modalCombinedApproveChk')?.checked) {
+      return this.toast('برای ثبت شیفت ترکیبی، ابتدا تیک تأیید داخل پنجره را بزنید.');
     }
 
-    variant.metrics = ShiftSolver.computeMetrics(variant.matrix, this.state, this.getDays(), variant.openSlots);
+    this.pushUndo('ویرایش دستی سلول شیفت');
+    const { nurseId, dayIdx, selectedShift, swapWithId } = this.modalCtx;
+    const days = this.getDays();
+    const dayObj = days[dayIdx];
+    const prevA = variant.matrix[nurseId]?.[dayIdx] || 'OFF';
+    if (!Array.isArray(variant.combinedApprovals)) variant.combinedApprovals = [];
+
+    if (swapWithId && variant.matrix[swapWithId]) {
+      const prevB = variant.matrix[swapWithId][dayIdx] || 'OFF';
+      variant.matrix[nurseId][dayIdx] = prevB;
+      variant.matrix[swapWithId][dayIdx] = prevA;
+      // هر شیفت ترکیبی جابجاشده با تأیید دستی کاربر ثبت می‌شود و رکوردهای قبلی غیرترکیبی پاک می‌شوند
+      for (const [id, newSh, oldSh] of [[nurseId, prevB, prevA], [swapWithId, prevA, prevB]]) {
+        variant.combinedApprovals = variant.combinedApprovals.filter(a => !(a.nurseId === id && a.dayIdx === dayIdx));
+        if (isCombinedShift(newSh)) {
+          const nurseObj = this.state.nurses.find(n => n.id === id);
+          variant.combinedApprovals.push({
+            id: `cmb_man_${id}_${dayIdx}_${Date.now()}`,
+            nurseId: id,
+            nurseName: nurseObj?.name || id,
+            dayIdx,
+            dayNum: dayObj?.dayNum || dayIdx + 1,
+            code: newSh,
+            prevShift: oldSh,
+            reason: 'جابجایی و تأیید دستی در جدول',
+            status: 'APPROVED',
+            createdAt: new Date().toISOString()
+          });
+        }
+      }
+    } else {
+      variant.matrix[nurseId][dayIdx] = selectedShift;
+      variant.combinedApprovals = variant.combinedApprovals.filter(a => !(a.nurseId === nurseId && a.dayIdx === dayIdx));
+      if (isCombinedShift(selectedShift)) {
+        const nurseObj = this.state.nurses.find(n => n.id === nurseId);
+        variant.combinedApprovals.push({
+          id: `cmb_man_${nurseId}_${dayIdx}_${Date.now()}`,
+          nurseId,
+          nurseName: nurseObj?.name || nurseId,
+          dayIdx,
+          dayNum: dayObj?.dayNum || dayIdx + 1,
+          code: selectedShift,
+          prevShift: prevA,
+          reason: 'ثبت و تأیید دستی در جدول',
+          status: 'APPROVED',
+          createdAt: new Date().toISOString()
+        });
+      }
+    }
+
+    variant.metrics = ShiftSolver.computeMetrics(variant.matrix, this.state, days, variant.openSlots, variant.combinedApprovals);
     this.closeEditModal();
     this.renderVariants();
     this.renderMatrix();
@@ -4413,12 +5965,28 @@ const App = {
     }
 
     const m = variant.metrics;
+    const pendingCnt = this.getPendingCombinedApprovals(variant).length;
+    const rs = m.roleSummary || {};
+    const summaryLine = ROLE_ORDER
+      .filter(r => (rs[r]?.count || 0) > 0)
+      .map(r => `${getRoleMeta(r).label}: میانگین ${formatHoursMM(rs[r].avgHours)} (اضافه‌کار ${formatHoursMM(rs[r].avgOvertime)})`)
+      .join(' · ');
+
+    const pendingBanner = (pendingCnt > 0 && this.state.rules?.combinedRequireApproval !== false)
+      ? `<div class="audit-box audit-warn" style="margin:0 0 8px 0; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <span><b>هشدار:</b> ${pendingCnt} شیفت ترکیبی (ED/DN/EN) هنوز تأیید یا رد نشده است؛ خروجی PNG/Excel و انتشار تا تعیین تکلیف این موارد قفل است.</span>
+          <button type="button" class="btn btn-accent btn-sm" onclick="App.goStep(4)">بررسی در مرحله ۴</button>
+        </div>`
+      : '';
+
     sumBox.innerHTML = `
+      ${pendingBanner}
       <div class="audit-box audit-ok" style="margin:0;">
-        <b>برنامه آماده انتشار:</b> ${escHtml(this.state.wardName || 'بخش')} — ${escHtml(JalaliCal.months[this.state.jMonth - 1])} ${this.state.jYear} (${escHtml(variant.title)})<br>
-        ایمنی بالینی: <b>${m.safetyPct}%</b> · رضایت درخواست‌ها: <b>${m.satisfactionPct}%</b> · تعطیلات: <b>${m.holMin} تا ${m.holMax}</b> · کسری نیرو: <b>${m.openSlotsCount}</b>
+        <b>برنامه آماده انتشار رسمی:</b> ${escHtml(this.state.wardName || 'بخش')} — ${escHtml(JalaliCal.months[this.state.jMonth - 1])} ${this.state.jYear} (${escHtml(variant.title)})<br>
+        ایمنی بالینی: <b>${m.safetyPct}%</b> · رضایت درخواست‌ها: <b>${m.satisfactionPct}%</b> · تعطیلات: <b>${m.holMin} تا ${m.holMax}</b> · کسری نیرو: <b>${m.openSlotsCount}</b>${m.combinedCount ? ` · ترکیبی: <b>${m.combinedCount}</b>` : ''}<br>
+        <span style="font-size:11.5px; opacity:0.9;">${escHtml(summaryLine)}</span>
       </div>`;
-    wrap.innerHTML = this.buildMatrixHTML(variant, false);
+    wrap.innerHTML = Exporter.buildOfficialTableHTML(variant);
     Phase3Collab.renderPublishAndSwapPanel();
   },
 
@@ -4448,40 +6016,61 @@ const App = {
 
   loadSampleWard() {
     this.pushUndo('بارگذاری بخش نمونه');
-    this.state.wardName = 'داخلی مردان (نمونه)';
+    this.state.wardName = 'بخش داخلی (بیمارستان آموزشی)';
     this.state.shifts = {
       M: { enabled: true, normalCount: 4, holidayCount: 3, hours: 6.5, weight: 1.0 },
       E: { enabled: true, normalCount: 3, holidayCount: 2, hours: 6.5, weight: 1.1 },
       N: { enabled: true, normalCount: 2, holidayCount: 2, hours: 12.0, weight: 1.6 },
       L: { enabled: false, normalCount: 0, holidayCount: 0, hours: 13.0, weight: 1.8 }
     };
-    this.state.rules = { restAfterNight: 'no_day_after', maxConsecNights: 2, maxConsecWork: 5, minSenior: 1, maxNovice: 1, allowOpenSlot: true };
+    this.state.rules = {
+      restAfterNight: 'no_day_after',
+      maxConsecNights: 2,
+      maxConsecWork: 5,
+      minSenior: 1,
+      maxNovice: 2,
+      workloadPolicy: 'iran_teaching',
+      allowOpenSlot: true,
+      allowED: false,
+      allowDN: false,
+      allowEN: false,
+      combinedRequireApproval: true
+    };
+    this.state.exportMeta = {
+      universityName: 'دانشگاه علوم پزشکی و خدمات بهداشتی درمانی',
+      hospitalName: 'مرکز آموزشی درمانی (نمونه)',
+      headNurseName: 'زهرا رضایی',
+      supervisorName: 'مریم شریفی',
+      symbolMode: 'en_hospital',
+      blankOff: false
+    };
+    // ترکیب واقعی بیمارستان آموزشی ایران: ۱ سرپرستار + ۱ استف + ۵ ارشد کم‌اضافه‌کار + ۵ عادی + ۴ طرحی پرتلاش
     this.state.nurses = [
-      { id: 's1', name: 'زهرا رضایی', tier: 'senior', targetHours: 155, flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
-      { id: 's2', name: 'مریم کاظمی', tier: 'senior', targetHours: 155, flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
-      { id: 's3', name: 'حسین مرادی', tier: 'senior', targetHours: 165, flags: { exemptNight: false, fixedMorning: false, longWorker: true } },
-      { id: 's4', name: 'سعید کریمی', tier: 'senior', targetHours: 165, flags: { exemptNight: false, fixedMorning: false, longWorker: true } },
-      { id: 'r1', name: 'فاطمه احمدی', tier: 'regular', targetHours: 150, flags: { exemptNight: true, fixedMorning: false, longWorker: false } },
-      { id: 'r2', name: 'الهام نوری', tier: 'regular', targetHours: 160, flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
-      { id: 'r3', name: 'نیما حسینی', tier: 'regular', targetHours: 165, flags: { exemptNight: false, fixedMorning: false, longWorker: true } },
-      { id: 'r4', name: 'نگار موسوی', tier: 'regular', targetHours: 160, flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
-      { id: 'r5', name: 'علی جعفری', tier: 'regular', targetHours: 165, flags: { exemptNight: false, fixedMorning: false, longWorker: true } },
-      { id: 'r6', name: 'پریسا شریفی', tier: 'regular', targetHours: 155, flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
-      { id: 'r7', name: 'مهدی صادقی', tier: 'regular', targetHours: 160, flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
-      { id: 'r8', name: 'شیما رحیمی', tier: 'regular', targetHours: 145, flags: { exemptNight: true, fixedMorning: true, longWorker: false } },
-      { id: 'r9', name: 'رضا بهرامی', tier: 'regular', targetHours: 165, flags: { exemptNight: false, fixedMorning: false, longWorker: true } },
-      { id: 'v1', name: 'سارا طاهری', tier: 'novice', targetHours: 160, flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
-      { id: 'v2', name: 'امیر قاسمی', tier: 'novice', targetHours: 160, flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
-      { id: 'v3', name: 'مهسا حیدری', tier: 'novice', targetHours: 160, flags: { exemptNight: false, fixedMorning: false, longWorker: false } }
+      { id: 'h1', name: 'زهرا رضایی', tier: 'head', targetHours: 125, maxOvertime: 0, reductionHours: 24, employmentType: 'رسمی', education: 'کارشناسی ارشد', seniority: '22,8', flags: { exemptNight: true, fixedMorning: true, longWorker: false } },
+      { id: 'st1', name: 'مریم کاظمی', tier: 'staff', targetHours: 125, maxOvertime: 0, reductionHours: 24, employmentType: 'رسمی', education: 'لیسانس', seniority: '18,10', flags: { exemptNight: true, fixedMorning: true, longWorker: false } },
+      { id: 's1', name: 'حسین مرادی', tier: 'senior', targetHours: 125, maxOvertime: 18, reductionHours: 24, employmentType: 'رسمی', education: 'لیسانس', seniority: '24,3', flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
+      { id: 's2', name: 'سعید کریمی', tier: 'senior', targetHours: 125, maxOvertime: 18, reductionHours: 24, employmentType: 'رسمی', education: 'لیسانس', seniority: '19,1', flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
+      { id: 's3', name: 'فاطمه احمدی', tier: 'senior', targetHours: 128, maxOvertime: 20, reductionHours: 20, employmentType: 'رسمی', education: 'لیسانس', seniority: '16,5', flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
+      { id: 's4', name: 'لیلا مرادی', tier: 'senior', targetHours: 128, maxOvertime: 20, reductionHours: 20, employmentType: 'رسمی', education: 'لیسانس', seniority: '14,2', flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
+      { id: 's5', name: 'ایوب بهاری', tier: 'senior', targetHours: 128, maxOvertime: 20, reductionHours: 20, employmentType: 'رسمی', education: 'لیسانس', seniority: '12,0', flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
+      { id: 'r1', name: 'الهام نوری', tier: 'regular', targetHours: 132, maxOvertime: 48, reductionHours: 16, employmentType: 'رسمی', education: 'لیسانس', seniority: '10,3', flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
+      { id: 'r2', name: 'نیما حسینی', tier: 'regular', targetHours: 132, maxOvertime: 48, reductionHours: 16, employmentType: 'پیمانی', education: 'لیسانس', seniority: '8,5', flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
+      { id: 'r3', name: 'نگار موسوی', tier: 'regular', targetHours: 132, maxOvertime: 48, reductionHours: 16, employmentType: 'پیمانی', education: 'لیسانس', seniority: '6,10', flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
+      { id: 'r4', name: 'علی جعفری', tier: 'regular', targetHours: 135, maxOvertime: 52, reductionHours: 12, employmentType: 'پیمانی', education: 'لیسانس', seniority: '6,0', flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
+      { id: 'r5', name: 'پریسا شریفی', tier: 'regular', targetHours: 135, maxOvertime: 52, reductionHours: 12, employmentType: 'قراردادی', education: 'لیسانس', seniority: '4,8', flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
+      { id: 'v1', name: 'سارا طاهری', tier: 'novice', targetHours: 135, maxOvertime: 105, reductionHours: 12, employmentType: 'طرحی', education: 'لیسانس', seniority: '1,8', flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
+      { id: 'v2', name: 'امیر قاسمی', tier: 'novice', targetHours: 135, maxOvertime: 105, reductionHours: 12, employmentType: 'طرحی', education: 'لیسانس', seniority: '1,4', flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
+      { id: 'v3', name: 'مهسا حیدری', tier: 'novice', targetHours: 135, maxOvertime: 105, reductionHours: 12, employmentType: 'طرحی', education: 'لیسانس', seniority: '1,1', flags: { exemptNight: false, fixedMorning: false, longWorker: false } },
+      { id: 'v4', name: 'آیدین شفقت', tier: 'novice', targetHours: 135, maxOvertime: 105, reductionHours: 12, employmentType: 'طرحی', education: 'لیسانس', seniority: '0,9', flags: { exemptNight: false, fixedMorning: false, longWorker: false } }
     ];
     this.state.requests = {
       s1: { 5: 'OFF_MANDATORY', 12: 'OFF_PREFERRED' },
-      s3: { 14: 'OFF_MANDATORY', 15: 'OFF_MANDATORY' },
+      s2: { 14: 'OFF_MANDATORY', 15: 'OFF_MANDATORY' },
       r2: { 8: 'OFF_PREFERRED', 20: 'OFF_MANDATORY' },
-      r5: { 10: 'OFF_SUGGESTED', 19: 'OFF_MANDATORY' },
+      r4: { 10: 'OFF_SUGGESTED', 19: 'OFF_MANDATORY' },
       v1: { 12: 'OFF_MANDATORY', 25: 'OFF_PREFERRED' }
     };
-    this.state.locks = { s2: { 1: 'M' }, s4: { 2: 'N' } };
+    this.state.locks = { s1: { 2: 'N' }, h1: { 1: 'M' } };
     this.state.specialRules = {
       r2: [{ id: 'sp_sample_1', category: 'SPECIAL', type: 'MIN_GAP_NIGHTS', priority: 'PREFERRED', days: [], daysOfWeek: [], shifts: ['N'], value: 2, labelFa: 'حداقل ۲ روز فاصله بین شیفت‌های شب' }]
     };
@@ -4496,7 +6085,7 @@ const App = {
     this.bindInputsFromState();
     this.renderAll();
     this.saveState();
-    this.toast('بخش نمونه با ۱۶ پرستار و درخواست‌های واقعی بارگذاری شد.');
+    this.toast('بخش نمونه بیمارستان آموزشی با ۱۶ پرستار (سرپرستار، استف، ارشد، عادی و طرحی) بارگذاری شد.');
   },
 
   goStep(step) {
@@ -4583,7 +6172,11 @@ const Codec = {
   },
 
   encodeMatrixCompact(nurses, matrix) {
-    return nurses.map(n => (matrix[n.id] || []).map(sc => (sc === 'OFF' ? 'O' : sc)).join(''));
+    return nurses.map(n => (matrix[n.id] || []).map(sc => {
+      if (sc === 'OFF') return 'O';
+      if (isCombinedShift(sc)) return `(${sc})`;
+      return sc;
+    }).join(''));
   },
 
   decodeMatrixCompact(nurses, mxRows) {
@@ -4592,7 +6185,11 @@ const Codec = {
       const raw = String(mxRows?.[idx] || '');
       const arr = [];
       for (let i = 0; i < raw.length; ) {
-        if (raw.slice(i, i + 3) === 'OFF') { arr.push('OFF'); i += 3; }
+        if (raw[i] === '(' && raw[i + 3] === ')' && isCombinedShift(raw.slice(i + 1, i + 3))) {
+          arr.push(raw.slice(i + 1, i + 3));
+          i += 4;
+        }
+        else if (raw.slice(i, i + 3) === 'OFF') { arr.push('OFF'); i += 3; }
         else if (raw[i] === 'O') { arr.push('OFF'); i += 1; }
         else if (['M', 'E', 'N', 'L'].includes(raw[i])) { arr.push(raw[i]); i += 1; }
         else { arr.push('OFF'); i += 1; }
@@ -5285,6 +6882,7 @@ const Phase3Collab = {
   async publishActiveSchedule() {
     const variant = App.getActiveVariant();
     if (!variant) return App.toast('ابتدا در مرحله ۴ برنامه را تولید کنید.');
+    if (!App.ensureCombinedApprovedForExport('انتشار رسمی')) return;
     App.pushUndo('انتشار رسمی برنامه');
     const mxCopy = {};
     for (const k in variant.matrix) mxCopy[k] = [...variant.matrix[k]];

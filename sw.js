@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cardiac-ward-v58-7';
+const CACHE_NAME = 'cardiac-ward-v58-9';
 const CORE_ASSETS = [
   './',
   './index.html',

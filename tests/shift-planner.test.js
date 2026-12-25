@@ -584,3 +584,230 @@ test('VoiceInput stays continuous across no-speech/onend, never overwrites edits
   assert.equal(VoiceInput.activeTargetId, null);
 });
 
+test('Iranian teaching hospital policy keeps head/staff at 0 overtime and shifts extra hours to Tarhi/novice over senior', () => {
+  const h = createHarness();
+  h.App.loadSampleWard();
+  const state = h.core.getState();
+  const days = h.core.getDays();
+  assert.equal(state.rules.workloadPolicy, 'iran_teaching');
+  assert.equal(state.nurses.filter(n => n.tier === 'head').length, 1);
+  assert.equal(state.nurses.filter(n => n.tier === 'staff').length, 1);
+  assert.equal(state.nurses.filter(n => n.tier === 'senior').length, 5);
+  assert.equal(state.nurses.filter(n => n.tier === 'novice').length, 4);
+
+  const variants = h.core.ShiftSolver.generateAll(state, days);
+  assert.equal(variants.length, 3);
+  for (const v of variants) {
+    const rs = v.metrics.roleSummary;
+    assert.ok(rs, 'roleSummary must be computed');
+    assert.equal(rs.head.avgOvertime, 0, 'Head nurse must have zero overtime');
+    assert.equal(rs.staff.avgOvertime, 0, 'Staff nurse must have zero overtime');
+    assert.ok(
+      rs.novice.avgHours > rs.senior.avgHours,
+      `Expected novice/Tarhi avgHours (${rs.novice.avgHours}) > senior avgHours (${rs.senior.avgHours}) in ${v.variantId}`
+    );
+    assert.ok(
+      rs.novice.avgOvertime >= rs.senior.avgOvertime,
+      `Expected novice/Tarhi avgOvertime (${rs.novice.avgOvertime}) >= senior avgOvertime (${rs.senior.avgOvertime}) in ${v.variantId}`
+    );
+  }
+});
+
+test('Hospital formatting helpers match official Iranian roster sheet (HH:MM, post-night rest -, supervisor *, and legacy backup migration)', () => {
+  const { formatHoursMM, formatHospitalCell, Exporter, validateBackupSchema } = core;
+  assert.equal(formatHoursMM(157.5), '157:30');
+  assert.equal(formatHoursMM(121.6667), '121:40');
+  assert.equal(formatHoursMM(0), '0:00');
+
+  assert.equal(formatHospitalCell('OFF', 'N', false, 'en_hospital', false).text, '-');
+  assert.equal(formatHospitalCell('OFF', 'M', false, 'en_hospital', false).text, 'OFF');
+  assert.equal(formatHospitalCell('OFF', 'M', false, 'en_hospital', true).text, '');
+  assert.equal(formatHospitalCell('M', 'OFF', true, 'en_hospital', false).text, '*D');
+  assert.equal(formatHospitalCell('N', 'OFF', false, 'en_hospital', false).text, 'N');
+  assert.equal(formatHospitalCell('M', 'OFF', true, 'fa_short', false).text, '*ص');
+
+  // Legacy backup without new fields migrates cleanly with defaults
+  const legacy = validateBackupSchema({
+    state: {
+      wardName: 'CCU',
+      shifts: { M: { enabled: true, normalCount: 2, holidayCount: 2, hours: 6.5, weight: 1 } },
+      rules: { maxConsecNights: 2, maxConsecWork: 5 },
+      nurses: [
+        { id: 'h', name: 'زهرا', tier: 'head', targetHours: 125 },
+        { id: 'st', name: 'مریم', tier: 'staff', targetHours: 125 },
+        { id: 'nv', name: 'سارا', tier: 'novice', targetHours: 135 }
+      ]
+    }
+  });
+  assert.equal(legacy.state.rules.workloadPolicy, 'iran_teaching');
+  assert.equal(legacy.state.nurses[0].tier, 'head');
+  assert.equal(legacy.state.nurses[0].maxOvertime, 0);
+  assert.equal(legacy.state.nurses[1].tier, 'staff');
+  assert.equal(legacy.state.nurses[1].maxOvertime, 0);
+  assert.equal(legacy.state.nurses[2].reductionHours, 12);
+  assert.equal(legacy.state.nurses[2].employmentType, 'طرحی');
+
+  // Official table preview renders required Iranian hospital columns and legend
+  const h = createHarness();
+  h.App.loadSampleWard();
+  const variants = h.core.ShiftSolver.generateAll(h.core.getState(), h.core.getDays());
+  const htmlOut = h.core.Exporter.buildOfficialTableHTML(variants[0]);
+  for (const marker of ['ردیف', 'نام و نام خانوادگی', 'نوع', 'سمت', 'استخدام', 'مدرک', 'سابقه', 'کاهش', 'کارکرد', 'موظفی', 'اضافه', 'کسر', 'مسئول شیفت', 'استراحت']) {
+    assert.ok(htmlOut.includes(marker), `Official export preview missing "${marker}"`);
+  }
+  assert.equal(Exporter.colLetter(0), 'A');
+  assert.equal(Exporter.colLetter(25), 'Z');
+  assert.equal(Exporter.colLetter(26), 'AA');
+});
+
+test('Combined shifts (ED, DN, EN) obey clinical safety, night-rest, component skill-mix, and hospital formatting', () => {
+  const { SafetyValidator, getShiftComponents, hasNightComponent, getShiftHours, formatHospitalCell, computeSupervisorMap, isCombinedShift } = core;
+  assert.equal(isCombinedShift('ED'), true);
+  assert.equal(isCombinedShift('DN'), true);
+  assert.equal(isCombinedShift('EN'), true);
+  assert.equal(isCombinedShift('M'), false);
+  assert.deepEqual(Array.from(getShiftComponents('ED')), ['M', 'E']);
+  assert.deepEqual(Array.from(getShiftComponents('DN')), ['M', 'N']);
+  assert.deepEqual(Array.from(getShiftComponents('EN')), ['E', 'N']);
+  assert.equal(hasNightComponent('ED'), false);
+  assert.equal(hasNightComponent('DN'), true);
+  assert.equal(hasNightComponent('EN'), true);
+
+  const shifts = {
+    M: { enabled: true, hours: 6.5, weight: 1.0 },
+    E: { enabled: true, hours: 6.5, weight: 1.1 },
+    N: { enabled: true, hours: 12.0, weight: 1.6 },
+    L: { enabled: false, hours: 13.0, weight: 1.8 }
+  };
+  assert.equal(getShiftHours('ED', shifts), 13);
+  assert.equal(getShiftHours('DN', shifts), 18.5);
+  assert.equal(getShiftHours('EN', shifts), 18.5);
+
+  const rulesDisabled = { allowED: false, allowDN: false, allowEN: false, restAfterNight: 'no_day_after', maxConsecNights: 2, maxConsecWork: 5, minSenior: 1, maxNovice: 2 };
+  const rulesEnabled = { ...rulesDisabled, allowED: true, allowDN: true, allowEN: true };
+  const nurse = { id: 'n1', name: 'علی', tier: 'regular', flags: { exemptNight: false, fixedMorning: false, longWorker: true } };
+  const exemptNurse = { id: 'n2', name: 'زهرا', tier: 'regular', flags: { exemptNight: true, fixedMorning: false, longWorker: true } };
+
+  // Disabled flags block combined shifts
+  assert.ok(SafetyValidator.checkNurseDay({ n1: ['ED', 'OFF', 'OFF'] }, nurse, 0, 'ED', rulesDisabled, 3, shifts).length > 0);
+  // Enabled flags allow ED when safe
+  assert.equal(SafetyValidator.checkNurseDay({ n1: ['ED', 'OFF', 'OFF'] }, nurse, 0, 'ED', rulesEnabled, 3, shifts).length, 0);
+  // exemptNight blocks DN and EN, allows ED
+  assert.ok(SafetyValidator.checkNurseDay({ n2: ['DN', 'OFF'] }, exemptNurse, 0, 'DN', rulesEnabled, 2, shifts).length > 0);
+  assert.ok(SafetyValidator.checkNurseDay({ n2: ['EN', 'OFF'] }, exemptNurse, 0, 'EN', rulesEnabled, 2, shifts).length > 0);
+  assert.equal(SafetyValidator.checkNurseDay({ n2: ['ED', 'OFF'] }, exemptNurse, 0, 'ED', rulesEnabled, 2, shifts).length, 0);
+  // Post-night rest enforced after DN and EN
+  assert.ok(SafetyValidator.checkNurseDay({ n1: ['DN', 'M'] }, nurse, 1, 'M', rulesEnabled, 2, shifts).length > 0);
+  assert.ok(SafetyValidator.checkNurseDay({ n1: ['EN', 'E'] }, nurse, 1, 'E', rulesEnabled, 2, shifts).length > 0);
+  assert.equal(SafetyValidator.checkNurseDay({ n1: ['DN', 'OFF'] }, nurse, 0, 'DN', rulesEnabled, 2, shifts).length, 0);
+  // Consecutive night count includes DN/EN
+  assert.ok(SafetyValidator.checkNurseDay({ n1: ['DN', 'N', 'N'] }, nurse, 2, 'N', rulesEnabled, 3, shifts).length > 0);
+
+  // Dual-shift skill-mix coverage: ED counts for both M and E
+  const senior = { id: 's1', name: 'ارشد', tier: 'senior', flags: {} };
+  const novice = { id: 'v1', name: 'طرحی', tier: 'novice', flags: {} };
+  const mixMx = { s1: ['ED'], v1: ['M'] };
+  assert.equal(SafetyValidator.checkDaySkillMix(mixMx, [senior, novice], 0, 'M', rulesEnabled, 2).length, 0);
+  assert.equal(SafetyValidator.checkDaySkillMix(mixMx, [senior, novice], 0, 'E', rulesEnabled, 1).length, 0);
+
+  // Hospital cell formatting & post-night rest dash after DN/EN
+  assert.equal(formatHospitalCell('ED', 'OFF', false, 'en_hospital', false).text, 'D,E');
+  assert.equal(formatHospitalCell('DN', 'OFF', false, 'en_hospital', false).text, 'D,N');
+  assert.equal(formatHospitalCell('EN', 'OFF', false, 'en_hospital', false).text, 'E,N');
+  assert.equal(formatHospitalCell('ED', 'OFF', true, 'en_hospital', false).text, '*D,E');
+  assert.equal(formatHospitalCell('ED', 'OFF', false, 'fa_short', false).text, 'ع/ص');
+  assert.equal(formatHospitalCell('OFF', 'DN', false, 'en_hospital', false).text, '-');
+  assert.equal(formatHospitalCell('OFF', 'EN', false, 'en_hospital', false).text, '-');
+
+  const supMap = computeSupervisorMap({ s1: ['ED'], v1: ['M'] }, [senior, novice], [{ idx: 0 }]);
+  assert.equal(supMap[0].M, 's1');
+});
+
+test('Combined shifts Codec round-trip, backup schema, solver pending proposal, and approve/reject workflow with export lock', () => {
+  const { Codec, validateBackupSchema, ShiftSolver } = core;
+  const nurses = [{ id: 'a' }, { id: 'b' }];
+  const matrix = {
+    a: ['M', 'ED', 'OFF', 'DN'],
+    b: ['EN', 'OFF', 'N', 'L']
+  };
+  const encoded = Codec.encodeMatrixCompact(nurses, matrix);
+  assert.deepEqual(JSON.parse(JSON.stringify(Codec.decodeMatrixCompact(nurses, encoded))), matrix);
+
+  // Legacy compact string still decodes accurately
+  const legacyDec = JSON.parse(JSON.stringify(Codec.decodeMatrixCompact(nurses, ['MOFFNE', 'OFFLM'])));
+  assert.deepEqual(legacyDec, { a: ['M', 'OFF', 'N', 'E'], b: ['OFF', 'L', 'M'] });
+
+  // Short-staffed ward with ED/DN/EN enabled proposes PENDING combined shifts that require approval before export
+  const h = createHarness();
+  const st = h.core.getState();
+  st.periodType = 'weekly';
+  st.jYear = 1405;
+  st.jMonth = 10;
+  st.shifts = {
+    M: { enabled: true, normalCount: 2, holidayCount: 2, hours: 6.5, weight: 1.0 },
+    E: { enabled: true, normalCount: 2, holidayCount: 2, hours: 6.5, weight: 1.1 },
+    N: { enabled: true, normalCount: 1, holidayCount: 1, hours: 12.0, weight: 1.6 },
+    L: { enabled: false, normalCount: 0, holidayCount: 0, hours: 13.0, weight: 1.8 }
+  };
+  st.rules = {
+    restAfterNight: 'no_day_after',
+    maxConsecNights: 2,
+    maxConsecWork: 6,
+    minSenior: 1,
+    maxNovice: 2,
+    workloadPolicy: 'iran_teaching',
+    allowOpenSlot: true,
+    allowED: true,
+    allowDN: true,
+    allowEN: true,
+    combinedRequireApproval: true
+  };
+  st.nurses = [
+    { id: 's1', name: 'سارا', tier: 'senior', targetHours: 40, maxOvertime: 60, reductionHours: 0, flags: { exemptNight: false, fixedMorning: false, longWorker: true } },
+    { id: 'r1', name: 'نیما', tier: 'regular', targetHours: 40, maxOvertime: 60, reductionHours: 0, flags: { exemptNight: false, fixedMorning: false, longWorker: true } },
+    { id: 'v1', name: 'مهسا', tier: 'novice', targetHours: 40, maxOvertime: 80, reductionHours: 0, flags: { exemptNight: false, fixedMorning: false, longWorker: true } }
+  ];
+  st.requests = {};
+  st.locks = {};
+  st.specialRules = {};
+
+  const variants = ShiftSolver.generateAll(st, h.core.getDays());
+  h.App.results = variants;
+  h.App.selectedVariantIdx = 0;
+
+  const v0 = variants[0];
+  assert.ok(v0.combinedApprovals.length > 0, 'Short-staffed ward with combined shifts enabled should propose at least one combined shift');
+  assert.ok(v0.combinedApprovals.every(a => a.status === 'PENDING'), 'All solver-proposed combined shifts must start PENDING');
+  assert.ok(v0.metrics.pendingCombinedCount > 0);
+
+  // Export guardrail MUST block while pending approvals exist
+  assert.equal(h.App.ensureCombinedApprovedForExport('خروجی اکسل'), false);
+
+  // Approve first item -> status APPROVED & Undo recorded
+  const undoBefore = h.App.undoStack.length;
+  const firstItem = v0.combinedApprovals[0];
+  h.core.approveCombinedShift(firstItem.id);
+  assert.equal(firstItem.status, 'APPROVED');
+  assert.equal(h.App.undoStack.length, undoBefore + 1);
+
+  // Reject remaining items (if any) -> cell reverts to prevShift
+  const nextPending = h.core.getPendingCombinedApprovals(v0);
+  if (nextPending.length > 0) {
+    const rItem = nextPending[0];
+    h.core.rejectCombinedShift(rItem.id);
+    assert.equal(rItem.status, 'REJECTED');
+    assert.equal(v0.matrix[rItem.nurseId][rItem.dayIdx], rItem.prevShift);
+  }
+  h.App.rejectAllCombinedShifts();
+  assert.equal(h.core.getPendingCombinedApprovals(v0).length, 0);
+  assert.equal(h.App.ensureCombinedApprovedForExport('خروجی اکسل'), true);
+
+  // Backup schema preserves combined rules and combinedApprovals
+  const backup = validateBackupSchema({ state: st, results: variants, selectedVariantIdx: 0 });
+  assert.equal(backup.state.rules.allowED, true);
+  assert.equal(backup.state.rules.allowDN, true);
+  assert.equal(backup.state.rules.allowEN, true);
+  assert.equal(backup.state.rules.combinedRequireApproval, true);
+  assert.ok(backup.results[0].combinedApprovals.length > 0);
+});
+
