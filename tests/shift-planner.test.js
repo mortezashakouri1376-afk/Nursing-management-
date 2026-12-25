@@ -741,8 +741,10 @@ test('Combined shifts (ED, DN, EN) obey clinical safety, night-rest, component s
   assert.equal(formatHospitalCell('OFF', 'DN', false, 'en_hospital', false).text, '-');
   assert.equal(formatHospitalCell('OFF', 'EN', false, 'en_hospital', false).text, '-');
 
-  const supMap = computeSupervisorMap({ s1: ['ED'], v1: ['M'] }, [senior, novice], [{ idx: 0 }]);
-  assert.equal(supMap[0].M, 's1');
+  const supMapHol = computeSupervisorMap({ s1: ['ED'], v1: ['M'] }, [senior, novice], [{ idx: 0, isHoliday: true }]);
+  assert.equal(supMapHol[0].M, 's1');
+  const supMapWork = computeSupervisorMap({ s1: ['ED'], v1: ['M'] }, [senior, novice], [{ idx: 0, isHoliday: false, dow: 0 }]);
+  assert.equal(supMapWork[0].M, undefined);
 });
 
 test('Combined shifts Codec round-trip, backup schema, solver pending proposal, and approve/reject workflow with export lock', () => {
@@ -1005,20 +1007,46 @@ test('Confirmed 17-nurse Dr. Heshmat Bahman 1405 roster enforces 6-group habits,
         assert.equal(hasComb, false, `${v.variantId}: non-Group-5 nurse ${n.id} got a combined shift`);
       }
     }
-    // Check supervisor map never picks excluded staff, and dh5 is ALWAYS *E on her 3-4 E shifts
+    // Check supervisor map never picks excluded staff, *D only on Thu/Fri/Hol? strictly Fri/Hol without head/staff, and dh5 is ALWAYS *E on her 3 E shifts
     const supMap = h.core.computeSupervisorMap(v.matrix, state.nurses, days);
     let dh5ECount = 0;
+    let dh6MCount = 0;
     for (const d of days) {
       for (const sc of ['E', 'N']) {
         const sid = supMap[d.idx]?.[sc];
         assert.ok(sid && !bannedSupIds.has(sid), `${v.variantId}: invalid supervisor ${sid} on day ${d.dayNum} ${sc}`);
       }
+      const isHolOrFri = d.isHoliday || d.dow === 6;
+      const hasHeadOrStaffM = ['dh1', 'dh2'].some(id => v.matrix[id][d.idx] === 'M');
+      if (!isHolOrFri) {
+        assert.ok(!supMap[d.idx]?.M, `${v.variantId}: unexpected *D supervisor on non-holiday day ${d.dayNum}`);
+      } else if (!hasHeadOrStaffM) {
+        assert.ok(supMap[d.idx]?.M && !bannedSupIds.has(supMap[d.idx].M), `${v.variantId}: missing or invalid *D supervisor on holiday/Friday day ${d.dayNum}`);
+      }
+      if (v.matrix.dh4[d.idx] === 'M' || v.matrix.dh4[d.idx] === 'DN' || v.matrix.dh4[d.idx] === 'DE') {
+        assert.ok(d.isHoliday || d.dow === 5 || d.dow === 6, `${v.variantId}: dh4 got morning shift on non-Thu/Fri/Hol day ${d.dayNum}`);
+      }
       if (v.matrix.dh5[d.idx] === 'E') {
         dh5ECount++;
         assert.equal(supMap[d.idx]?.E, 'dh5', `${v.variantId}: dh5 on day ${d.dayNum} E must be *E supervisor`);
       }
+      if (v.matrix.dh6[d.idx] === 'M') dh6MCount++;
     }
-    assert.ok(dh5ECount >= 3 && dh5ECount <= 4, `${v.variantId}: dh5 E count ${dh5ECount} must be in [3..4]`);
+    assert.equal(dh5ECount, 3, `${v.variantId}: dh5 E count ${dh5ECount} must be exactly 3`);
+    assert.ok(dh6MCount >= 1, `${v.variantId}: dh6 must have at least 1 M shift, got ${dh6MCount}`);
+    // Mollaei (dh1) & Mobarehan (dh2) non-holiday Thursdays: 2 weeks both M, 1 week dh1 OFF, adjacent week dh2 OFF
+    const nonHolThus = days.filter(d => !d.isHoliday && d.dow === 5);
+    assert.equal(nonHolThus.length, 4, `${v.variantId}: Bahman 1405 must have 4 non-holiday Thursdays`);
+    let thuBothM = 0, thuDh1Off = -1, thuDh2Off = -1;
+    nonHolThus.forEach((d, pos) => {
+      const s1 = v.matrix.dh1[d.idx], s2 = v.matrix.dh2[d.idx];
+      if (s1 === 'M' && s2 === 'M') thuBothM++;
+      else if (s1 === 'OFF' && s2 === 'M') thuDh1Off = pos;
+      else if (s1 === 'M' && s2 === 'OFF') thuDh2Off = pos;
+      else assert.fail(`${v.variantId}: unexpected dh1/dh2 Thursday pair ${s1}/${s2} on day ${d.dayNum}`);
+    });
+    assert.equal(thuBothM, 2, `${v.variantId}: dh1 & dh2 must both work exactly 2 non-holiday Thursdays`);
+    assert.ok(thuDh1Off >= 0 && thuDh2Off >= 0 && Math.abs(thuDh1Off - thuDh2Off) === 1, `${v.variantId}: dh1 and dh2 Thursday OFFs must be in consecutive non-holiday weeks`);
     // Clinic rule: non-holiday Sat-Wed strictly M/OFF; Thu/Fri/Holidays M/E/OFF (2-4 E shifts)
     for (const cId of ['dh8', 'dh12']) {
       let cECnt = 0;
@@ -1045,7 +1073,7 @@ test('Confirmed 17-nurse Dr. Heshmat Bahman 1405 roster enforces 6-group habits,
     for (let i = 1; i < ashEnIdx.length; i++) {
       assert.ok(ashEnIdx[i] - ashEnIdx[i - 1] >= 3, `${v.variantId}: dh7 EN spacing < 3 days`);
     }
-    // Auto-scheduled students A & B: only E (1-3) and N (5-7), zero D, <= 146:40
+    // Auto-scheduled students A & B: only E (1-3) and N (5-7, non-holiday), zero D, <= 146:40
     const activeStu = h.core.getActiveStudents(state);
     assert.equal(activeStu.length, 2);
     for (const stu of activeStu) {
@@ -1054,7 +1082,10 @@ test('Confirmed 17-nurse Dr. Heshmat Bahman 1405 roster enforces 6-group habits,
         const sc = h.core.getStudentShiftOnDay(v, stu, d);
         assert.ok(sc === 'OFF' || sc === 'E' || sc === 'N', `${v.variantId}: student ${stu.id} got ${sc}`);
         if (sc === 'E') eCnt++;
-        if (sc === 'N') nCnt++;
+        if (sc === 'N') {
+          nCnt++;
+          assert.equal(d.isHoliday, false, `${v.variantId}: student ${stu.id} assigned holiday night on day ${d.dayNum}`);
+        }
         if (sc !== 'OFF') mins += h.core.calcShiftMinutesForDay(sc, d.isHoliday, state.shifts, state.productivity);
       }
       assert.ok(nCnt >= 5 && nCnt <= 7, `${v.variantId}: student ${stu.id} N count ${nCnt} out of [5..7]`);
@@ -1263,5 +1294,61 @@ test('Obsolete Dr. Heshmat draft rosters migrate safely, option edits never muta
   const recovered = JSON.parse(savedRaw);
   assert.equal(recovered.state.nurses.length, 17);
   assert.deepEqual(recovered.results, []);
+});
+
+test('SmartReplacer ranks minimal-disruption replacements, supports decline-to-next, live rebalance, LOCK_EN, and baseline backup round-trip', () => {
+  const h = createHarness();
+  h.App.loadSampleWard();
+  const state = h.core.getState();
+  const days = h.core.getDays();
+  const v = h.App.results[0];
+  assert.ok(v.baselineMatrix, 'Generated variant must capture baselineMatrix');
+
+  // 1. Arzoomandi (dh3) sick leave on E shift: #1 is minimal-disruption, safe, preserves supervisor, and under OT cap
+  const eIdx = v.matrix.dh3.findIndex(sc => sc === 'E');
+  assert.ok(eIdx >= 0);
+  const r1 = h.core.SmartReplacer.rankCandidates(v.matrix, state, days, 'dh3', eIdx, { reasonLabel: 'استعلاجی' });
+  assert.ok(r1.candidates.length >= 2, 'Must provide multiple ranked replacement candidates');
+  const first = r1.candidates[0];
+  assert.equal(first.safetyErrors.length, 0);
+  assert.equal(first.preservesSup, true);
+  assert.equal(first.overCap, false);
+  assert.equal(first.totalChanges, 2, 'Direct cover must only change 2 cells (absent + replacement)');
+
+  // 2. Declining #1 promotes #2 cleanly
+  const r2 = h.core.SmartReplacer.rankCandidates(v.matrix, state, days, 'dh3', eIdx, { declinedIds: [first.candId] });
+  assert.equal(r2.declined.length, 1);
+  assert.equal(r2.declined[0].candId, first.candId);
+  assert.notEqual(r2.candidates[0].candId, first.candId);
+
+  // 3. Auto-rebalance adds 0 unnecessary ripples when replacement keeps roster legal & balanced
+  const prot = first.changedCells.map(c => `${c.nurseId}|${c.dayIdx}`);
+  const autoReb = h.core.SmartReplacer.rebalanceMinimal(first.matrix, state, days, { extraProtectedKeys: prot });
+  assert.equal(autoReb.changeCount, 0, 'Auto-rebalance must avoid unnecessary churn on a clean direct replacement');
+  assert.equal(autoReb.afterMetrics.openSlotsCount, 0);
+  assert.equal(autoReb.afterMetrics.deficitCount, 0);
+  assert.equal(autoReb.afterMetrics.missingSupDays, 0);
+  assert.equal(autoReb.afterMetrics.overCapCount, 0);
+
+  // 4. Manual polish stays strictly bounded (<= 4 swaps = <= 8 cells)
+  const manReb = h.core.SmartReplacer.rebalanceMinimal(autoReb.matrix, state, days, { extraProtectedKeys: prot, polishFairness: true });
+  assert.ok(manReb.changeCount <= 8, `Manual polish exceeded 4-swap bound: ${manReb.changeCount}`);
+  assert.equal(manReb.afterMetrics.openSlotsCount, 0);
+  assert.equal(manReb.afterMetrics.missingSupDays, 0);
+
+  // 5. diffMatrices accurately detects baseline delta & backup preserves baselineMatrix + absenceLog
+  const diff = h.core.SmartReplacer.diffMatrices(v.baselineMatrix, first.matrix, state.nurses, days);
+  assert.equal(diff.count, 2);
+  v.absenceLog = [{ at: new Date().toISOString(), dayNum: days[eIdx].dayNum, absentName: 'محمود آرزومندی', shift: 'E', replName: first.candName, reason: 'استعلاجی', totalChanges: 2, declinedNames: [] }];
+  const cleaned = h.core.validateBackupSchema({ state, results: [v], selectedVariantIdx: 0 });
+  assert.ok(cleaned.results[0].baselineMatrix?.dh3);
+  assert.equal(cleaned.results[0].absenceLog.length, 1);
+
+  // 6. LOCK_EN on dh7 day 3 is honored across all 3 variants without error
+  state.locks.dh7 = { 3: 'EN' };
+  const withLock = h.core.ShiftSolver.generateAll(state, days);
+  for (const res of withLock) {
+    assert.equal(res.matrix.dh7[2], 'EN', `${res.variantId}: LOCK_EN on dh7 day 3 must be respected`);
+  }
 });
 
