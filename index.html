@@ -11962,20 +11962,35 @@ else boot();
       }, window.location.origin);
     } catch (e) {}
   }
-  function syncAuthTokenToShiftPlanner() {
+  function syncAuthTokenToShiftPlanner(forceRefresh) {
     try {
       var iframe = document.getElementById("shiftPlannerFrame");
       if (!iframe || !iframe.contentWindow) return;
-      if (window.V42Cloud && typeof window.V42Cloud.getIdToken === "function") {
-        window.V42Cloud.getIdToken().then(function(token) {
-          if (token && iframe.contentWindow) {
+      var sendReply = function(tok) {
+        try {
+          if (iframe.contentWindow) {
             iframe.contentWindow.postMessage({
               type: "CARDIAC_SHIFT_AUTH_TOKEN",
               source: "cardiac_app",
-              token: token
+              token: tok || "",
+              signedIn: Boolean(tok)
             }, window.location.origin);
           }
-        }).catch(function() {});
+        } catch (e) {}
+      };
+      var cloud = window.V42Cloud;
+      if (!cloud) return sendReply("");
+      var ctx = typeof cloud.getFirebaseContext === "function" ? cloud.getFirebaseContext() : null;
+      if (ctx && ctx.user && typeof ctx.user.getIdToken === "function") {
+        ctx.user.getIdToken(Boolean(forceRefresh)).then(function(token) {
+          sendReply(token || "");
+        }).catch(function() { sendReply(""); });
+      } else if (typeof cloud.getIdToken === "function") {
+        cloud.getIdToken(Boolean(forceRefresh)).then(function(token) {
+          sendReply(token || "");
+        }).catch(function() { sendReply(""); });
+      } else {
+        sendReply("");
       }
     } catch (e) {}
   }
@@ -11984,7 +11999,7 @@ else boot();
     if (!iframe) return;
     if (!iframe.getAttribute("src")) iframe.setAttribute("src", SP_URL);
     syncThemeToShiftPlanner();
-    syncAuthTokenToShiftPlanner();
+    syncAuthTokenToShiftPlanner(false);
   };
   window.shiftPlannerReloadFrame = function() {
     var iframe = document.getElementById("shiftPlannerFrame");
@@ -12010,10 +12025,21 @@ else boot();
     if (!msg || typeof msg !== "object" || msg.source !== "shift_planner") return;
     if (msg.type === "CARDIAC_SHIFT_READY") {
       syncThemeToShiftPlanner();
-      syncAuthTokenToShiftPlanner();
+      syncAuthTokenToShiftPlanner(false);
+    } else if (msg.type === "CARDIAC_SHIFT_REQUEST_TOKEN") {
+      syncAuthTokenToShiftPlanner(Boolean(msg.forceRefresh));
+    } else if (msg.type === "CARDIAC_SHIFT_OPEN_AUTH") {
+      if (window.V42Cloud && typeof window.V42Cloud.openSheet === "function") {
+        window.V42Cloud.openSheet();
+      } else if (window.V42Cloud && typeof window.V42Cloud.signIn === "function") {
+        window.V42Cloud.signIn();
+      }
     } else if (msg.type === "CARDIAC_SHIFT_NAV_BACK") {
       if (typeof window.switchTab === "function") window.switchTab("new");
     }
+  });
+  window.addEventListener("v42cloud:auth", function() {
+    syncAuthTokenToShiftPlanner(false);
   });
 })();
 </script>

@@ -174,17 +174,33 @@ const failedModelCache = new Map();
 const FAILED_MODEL_TTL_MS = 10 * 60 * 1000;
 
 function isModelRecentlyFailed(key) {
-  const ts = failedModelCache.get(key);
-  if (!ts) return false;
-  if (Date.now() - ts > FAILED_MODEL_TTL_MS) {
+  const entry = failedModelCache.get(key);
+  if (!entry) return false;
+  const ts = typeof entry === 'number' ? entry : entry.ts;
+  const ttl = typeof entry === 'number' ? FAILED_MODEL_TTL_MS : (entry.ttl || FAILED_MODEL_TTL_MS);
+  if (Date.now() - ts > ttl) {
     failedModelCache.delete(key);
     return false;
   }
   return true;
 }
 
-function markModelFailed(key) {
-  failedModelCache.set(key, Date.now());
+function markModelFailed(key, ttlMs = FAILED_MODEL_TTL_MS) {
+  failedModelCache.set(key, { ts: Date.now(), ttl: ttlMs });
+}
+
+function formatGeminiErrorFa(msg, st) {
+  const s = String(msg || '');
+  if (st === 401 || st === 403 || /API_KEY_INVALID|PERMISSION_DENIED/i.test(s)) {
+    return 'دسترسی کلید هوش مصنوعی نامعتبر است؛ لطفاً تنظیمات کلید سرور را بررسی کنید.';
+  }
+  if (st === 429 || /RESOURCE_EXHAUSTED/i.test(s)) {
+    return 'سهمیه درخواست هوش مصنوعی موقتاً پر شده است؛ چند لحظه بعد دوباره امتحان کنید.';
+  }
+  if (/زمان انتظار|timeout|abort/i.test(s)) {
+    return 'پاسخ مدل هوش مصنوعی بیش از حد طولانی شد؛ لطفاً چند لحظه بعد دوباره امتحان کنید.';
+  }
+  return s || 'ارتباط با هوش مصنوعی برقرار نشد.';
 }
 
 function isGemini4Model(modelName) {
@@ -216,12 +232,114 @@ async function checkApiAuthorization(req, tokenOverride) {
   const authHeader = String(tokenOverride || req.headers.authorization || '').trim();
   const token = authHeader.replace(/^Bearer\s+/i, '').trim();
   if (!token || !authMiddleware?.verifyFirebaseIdToken) return false;
+  if (token.split('.').length !== 3) return false;
   try {
     req.firebaseUser = await authMiddleware.verifyFirebaseIdToken(token);
     return true;
   } catch (e) {
+    console.warn('[auth] token rejected:', String(e?.code || e?.message || 'invalid').slice(0, 80));
     return false;
   }
+}
+
+// =========================================================================
+// Shift AI Passcode Auth (process.env.SHIFT_AI_PASSCODE or one-time scrypt claim)
+// =========================================================================
+const SHIFT_AI_TOKEN_SECRET = (process.env.APP_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
+const SHIFT_AI_TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
+let claimedShiftAiPassHash = null; // { salt, hashHex } in memory only
+
+function getShiftAiPasscodeState() {
+  if (String(process.env.SHIFT_AI_PASSCODE || '').trim().length >= 4) {
+    return { configured: true, source: 'env' };
+  }
+  if (claimedShiftAiPassHash && claimedShiftAiPassHash.salt && claimedShiftAiPassHash.hashHex) {
+    return { configured: true, source: 'claimed' };
+  }
+  return { configured: false, source: 'none' };
+}
+
+function setRestrictedShiftCors(req, res) {
+  const origin = String(req.headers.origin || '').trim();
+  if (!origin) return;
+  try {
+    const parsed = new URL(origin);
+    const host = parsed.hostname.toLowerCase();
+    const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().split(':')[0].toLowerCase();
+    const allowed = host === reqHost
+      || /\.run\.app$/i.test(host)
+      || TRUSTED_APP_HOSTS.includes(host);
+    if (allowed) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+    } else {
+      res.removeHeader('Access-Control-Allow-Origin');
+    }
+  } catch (e) {
+    res.removeHeader('Access-Control-Allow-Origin');
+  }
+}
+
+function issueShiftAiToken() {
+  const payloadObj = { scope: 'shift_ai', exp: Date.now() + SHIFT_AI_TOKEN_TTL_MS, n: crypto.randomBytes(8).toString('hex') };
+  const payloadB64 = Buffer.from(JSON.stringify(payloadObj), 'utf8').toString('base64url');
+  const sigB64 = crypto.createHmac('sha256', SHIFT_AI_TOKEN_SECRET).update(payloadB64).digest('base64url');
+  return `${payloadB64}.${sigB64}`;
+}
+
+function verifyShiftAiToken(rawToken) {
+  const token = String(rawToken || '').trim();
+  const dot = token.indexOf('.');
+  if (dot <= 0) return false;
+  const payloadB64 = token.slice(0, dot);
+  const sigB64 = token.slice(dot + 1);
+  if (!payloadB64 || !sigB64) return false;
+  try {
+    const expected = crypto.createHmac('sha256', SHIFT_AI_TOKEN_SECRET).update(payloadB64).digest();
+    const actual = Buffer.from(sigB64, 'base64url');
+    if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) return false;
+    const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+    return Boolean(parsed && parsed.scope === 'shift_ai' && Number(parsed.exp) > Date.now());
+  } catch (e) {
+    return false;
+  }
+}
+
+function normalizeAsciiDigits(str) {
+  return String(str || '')
+    .replace(/[\u06F0-\u06F9]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) - 0x0660))
+    .trim();
+}
+
+function verifyShiftAiPasscode(candidate) {
+  const clean = normalizeAsciiDigits(candidate);
+  if (!clean) return false;
+  const envPass = normalizeAsciiDigits(process.env.SHIFT_AI_PASSCODE || '');
+  if (envPass.length >= 4) {
+    const a = crypto.createHash('sha256').update(clean, 'utf8').digest();
+    const b = crypto.createHash('sha256').update(envPass, 'utf8').digest();
+    return crypto.timingSafeEqual(a, b);
+  }
+  if (claimedShiftAiPassHash?.salt && claimedShiftAiPassHash?.hashHex) {
+    try {
+      const derived = crypto.scryptSync(clean, claimedShiftAiPassHash.salt, 64);
+      const stored = Buffer.from(claimedShiftAiPassHash.hashHex, 'hex');
+      return derived.length === stored.length && crypto.timingSafeEqual(derived, stored);
+    } catch (e) {
+      return false;
+    }
+  }
+  return false;
+}
+
+async function checkShiftAiAuthorization(req) {
+  if (isLocalDevelopmentRequest(req)) return true;
+  const authHeader = String(req.headers.authorization || '').trim();
+  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+  if (!token) return false;
+  if (verifyShiftAiToken(token)) return true;
+  return await checkApiAuthorization(req, token);
 }
 
 function splitKeys(...rawVals) {
@@ -1511,9 +1629,11 @@ function sanitizeShiftConstraintsResult(parsed, startDay, endDay) {
 }
 
 app.post('/api/shift/parse-ai', async (req, res) => {
+  setRestrictedShiftCors(req, res);
   try {
-    if (!await checkApiAuthorization(req)) {
-      return res.status(401).json({ ok: false, fallback: true, error: 'احراز هویت معتبر لازم است.' });
+    if (!await checkShiftAiAuthorization(req)) {
+      const st = getShiftAiPasscodeState();
+      return res.status(401).json({ ok: false, fallback: true, needsAuth: true, authConfigured: st.configured, error: 'برای تحلیل هوشمند، وارد کردن رمز یا ورود به حساب لازم است.' });
     }
     const mode = String(req.body?.mode || '').trim();
     const text = String(req.body?.text || '').trim();
@@ -1658,6 +1778,1187 @@ app.post('/api/shift/parse-ai', async (req, res) => {
     return res.json({ ok: false, fallback: true, error: lastErr || 'تحلیل سرور در دسترس نیست؛ موتور آفلاین فعال شد.' });
   } catch (err) {
     return res.json({ ok: false, fallback: true, error: 'خطا در پردازش سرور؛ موتور آفلاین فعال شد.' });
+  }
+});
+
+// =========================================================================
+// Shift Planner AI Head-Nurse Supervisor (Interactions API + Structured JSON)
+// =========================================================================
+const VALID_MATRIX_CODES = new Set(['M', 'E', 'N', 'L', 'ED', 'DN', 'EN', 'DEN', 'OFF']);
+
+function sanitizeSupervisorCode(sc) {
+  const s = String(sc || '').trim().toUpperCase();
+  if (s === 'D') return 'M';
+  if (s === 'DE') return 'ED';
+  return VALID_MATRIX_CODES.has(s) ? s : 'OFF';
+}
+
+function sanitizeSupervisorPayload(body) {
+  const src = (body && typeof body === 'object') ? body : {};
+  const rawWard = (src.ward && typeof src.ward === 'object') ? src.ward : {};
+  const rawNurses = Array.isArray(src.nurses) ? src.nurses.slice(0, 60) : [];
+  const rawDays = Array.isArray(src.days) ? src.days.slice(0, 31) : [];
+  const rawOpen = Array.isArray(src.openSlots) ? src.openSlots.slice(0, 120) : [];
+  const rawMetrics = (src.metrics && typeof src.metrics === 'object') ? src.metrics : {};
+  const rawFocus = String(src.focus || 'comprehensive').trim().slice(0, 40);
+  const rawQuestion = String(src.question || '').trim().slice(0, 600);
+  const rawPrevSummary = String(src.previousSummary || '').trim().slice(0, 800);
+
+  const validNurseIds = new Set();
+  const nurses = rawNurses.map((n, idx) => {
+    const id = String(n?.id || `n_${idx}`).trim().slice(0, 64);
+    validNurseIds.add(id);
+    const row = Array.isArray(n?.row) ? n.row.slice(0, 31).map(sanitizeSupervisorCode) : [];
+    const reqMissDays = Array.isArray(n?.reqMissDays)
+      ? n.reqMissDays.map(Number).filter(d => Number.isInteger(d) && d >= 1 && d <= 31).slice(0, 31)
+      : [];
+    const reqOffDays = Array.isArray(n?.reqOffDays)
+      ? n.reqOffDays.map(Number).filter(d => Number.isInteger(d) && d >= 1 && d <= 31).slice(0, 31)
+      : [];
+    const longOffRuns = Array.isArray(n?.longOffRuns)
+      ? n.longOffRuns.slice(0, 10).map(r => ({
+          startDay: Math.round(clampNum(r?.startDay, 1, 31, 1)),
+          endDay: Math.round(clampNum(r?.endDay, 1, 31, 1)),
+          length: Math.round(clampNum(r?.length, 1, 31, 1))
+        }))
+      : [];
+    return {
+      id,
+      name: String(n?.name || 'پرستار').trim().slice(0, 60),
+      tier: String(n?.tier || 'regular').trim().slice(0, 20),
+      tierLabel: String(n?.tierLabel || '').trim().slice(0, 30),
+      canSupervise: Boolean(n?.canSupervise),
+      seniority: String(n?.seniority || '').trim().slice(0, 20),
+      excludedFromTotals: Boolean(n?.excludedFromTotals),
+      hours: Number(clampNum(n?.hours, 0, 400, 0).toFixed(1)),
+      targetHours: Number(clampNum(n?.targetHours, 0, 350, 0).toFixed(1)),
+      overtime: Number(clampNum(n?.overtime, 0, 300, 0).toFixed(1)),
+      deficit: Number(clampNum(n?.deficit, 0, 300, 0).toFixed(1)),
+      maxOT: Number(clampNum(n?.maxOT, 0, 300, 120).toFixed(1)),
+      overCap: Boolean(n?.overCap),
+      nights: Math.round(clampNum(n?.nights, 0, 31, 0)),
+      holidays: Math.round(clampNum(n?.holidays, 0, 31, 0)),
+      combinedC: Math.round(clampNum(n?.combinedC, 0, 31, 0)),
+      dCount: Math.round(clampNum(n?.dCount, 0, 31, 0)),
+      eCount: Math.round(clampNum(n?.eCount, 0, 31, 0)),
+      nCount: Math.round(clampNum(n?.nCount, 0, 31, 0)),
+      edCount: Math.round(clampNum(n?.edCount, 0, 31, 0)),
+      dnCount: Math.round(clampNum(n?.dnCount, 0, 31, 0)),
+      enCount: Math.round(clampNum(n?.enCount, 0, 31, 0)),
+      offCount: Math.round(clampNum(n?.offCount, 0, 31, 0)),
+      maxConsecWork: Math.round(clampNum(n?.maxConsecWork, 0, 31, 0)),
+      maxConsecNight: Math.round(clampNum(n?.maxConsecNight, 0, 31, 0)),
+      reqMissDays,
+      reqOffDays,
+      longOffRuns,
+      exemptNight: Boolean(n?.exemptNight),
+      fixedMorning: Boolean(n?.fixedMorning),
+      row
+    };
+  });
+
+  const days = rawDays.map(d => ({
+    dayNum: Math.round(clampNum(d?.dayNum, 1, 31, 1)),
+    dow: String(d?.dow || '').trim().slice(0, 16),
+    isHoliday: Boolean(d?.isHoliday),
+    reqM: Math.round(clampNum(d?.reqM, 0, 40, 0)),
+    reqE: Math.round(clampNum(d?.reqE, 0, 40, 0)),
+    reqN: Math.round(clampNum(d?.reqN, 0, 40, 0)),
+    gotM: Math.round(clampNum(d?.gotM, 0, 40, 0)),
+    gotE: Math.round(clampNum(d?.gotE, 0, 40, 0)),
+    gotN: Math.round(clampNum(d?.gotN, 0, 40, 0)),
+    missingSup: Array.isArray(d?.missingSup) ? d.missingSup.map(s => String(s || '').slice(0, 4)).slice(0, 4) : [],
+    skillRisk: Boolean(d?.skillRisk)
+  }));
+
+  const openSlots = rawOpen.map(s => ({
+    dayNum: Math.round(clampNum(s?.dayNum, 1, 31, 1)),
+    dow: String(s?.dow || '').trim().slice(0, 16),
+    shift: sanitizeSupervisorCode(s?.shift)
+  }));
+
+  const metrics = {
+    variantTitle: String(rawMetrics.variantTitle || '').trim().slice(0, 80),
+    safetyPct: Math.round(clampNum(rawMetrics.safetyPct, 0, 100, 0)),
+    satisfactionPct: Math.round(clampNum(rawMetrics.satisfactionPct, 0, 100, 0)),
+    violations: Math.round(clampNum(rawMetrics.violations, 0, 999, 0)),
+    reverseED: Math.round(clampNum(rawMetrics.reverseED, 0, 999, 0)),
+    openSlotsCount: Math.round(clampNum(rawMetrics.openSlotsCount, 0, 999, 0)),
+    deficitCount: Math.round(clampNum(rawMetrics.deficitCount, 0, 999, 0)),
+    overCapCount: Math.round(clampNum(rawMetrics.overCapCount, 0, 999, 0)),
+    longUnrequestedOffCount: Math.round(clampNum(rawMetrics.longUnrequestedOffCount, 0, 999, 0)),
+    skillMixViolations: Math.round(clampNum(rawMetrics.skillMixViolations, 0, 999, 0)),
+    nightMin: Math.round(clampNum(rawMetrics.nightMin, 0, 31, 0)),
+    nightMax: Math.round(clampNum(rawMetrics.nightMax, 0, 31, 0)),
+    holMin: Math.round(clampNum(rawMetrics.holMin, 0, 31, 0)),
+    holMax: Math.round(clampNum(rawMetrics.holMax, 0, 31, 0)),
+    mandMet: Math.round(clampNum(rawMetrics.mandMet, 0, 999, 0)),
+    mandTotal: Math.round(clampNum(rawMetrics.mandTotal, 0, 999, 0)),
+    totalOvertimeHours: Number(clampNum(rawMetrics.totalOvertimeHours, 0, 10000, 0).toFixed(1)),
+    pendingCombinedCount: Math.round(clampNum(rawMetrics.pendingCombinedCount, 0, 999, 0))
+  };
+
+  return {
+    ward: {
+      name: String(rawWard.name || 'بخش پرستاری').trim().slice(0, 80),
+      periodLabel: String(rawWard.periodLabel || '').trim().slice(0, 60),
+      maxConsecWork: Math.round(clampNum(rawWard.maxConsecWork, 1, 14, 5)),
+      maxConsecNights: Math.round(clampNum(rawWard.maxConsecNights, 1, 7, 2)),
+      maxConsecOff: Math.round(clampNum(rawWard.maxConsecOff, 0, 7, 2)),
+      restAfterNight: String(rawWard.restAfterNight || 'no_day_after').trim().slice(0, 24),
+      minSenior: Math.round(clampNum(rawWard.minSenior, 0, 5, 1)),
+      maxNovice: Math.round(clampNum(rawWard.maxNovice, 0, 10, 2))
+    },
+    nurses,
+    days,
+    openSlots,
+    metrics,
+    focus: rawFocus,
+    question: rawQuestion,
+    previousSummary: rawPrevSummary,
+    validNurseIds
+  };
+}
+
+function sanitizeSupervisorReport(raw, validNurseIds, maxDayNum) {
+  const src = (raw && typeof raw === 'object') ? raw : {};
+  const allowedVerdicts = new Set(['approved', 'review_needed', 'critical_risk']);
+  const allowedSev = new Set(['critical', 'warning', 'tip']);
+  const allowedCat = new Set(['fatigue', 'fairness', 'skill_mix', 'requests', 'overtime', 'coverage', 'pattern']);
+  const allowedTone = new Set(['risk', 'watch', 'good']);
+
+  const sanitizeProposed = (pc) => {
+    if (!pc || typeof pc !== 'object') return null;
+    const nid = String(pc.nurseId || '').trim();
+    const dNum = Number(pc.dayNum);
+    if (!validNurseIds.has(nid) || !Number.isInteger(dNum) || dNum < 1 || dNum > maxDayNum || !String(pc.newShift || '').trim()) {
+      return null;
+    }
+    const newSh = sanitizeSupervisorCode(pc.newShift);
+    const swapId = String(pc.swapWithNurseId || '').trim();
+    const swapValid = swapId && swapId !== nid && validNurseIds.has(swapId) && String(pc.swapWithNewShift || '').trim();
+    return {
+      nurseId: nid,
+      dayNum: dNum,
+      newShift: newSh,
+      swapWithNurseId: swapValid ? swapId : '',
+      swapWithNewShift: swapValid ? sanitizeSupervisorCode(pc.swapWithNewShift) : '',
+      reasonFa: String(pc.reasonFa || '').trim().slice(0, 200)
+    };
+  };
+
+  const findings = (Array.isArray(src.findings) ? src.findings : []).slice(0, 8).map(f => {
+    const nurseIds = (Array.isArray(f?.nurseIds) ? f.nurseIds : [])
+      .map(id => String(id || '').trim())
+      .filter(id => validNurseIds.has(id))
+      .slice(0, 6);
+    const days = (Array.isArray(f?.days) ? f.days : [])
+      .map(Number)
+      .filter(d => Number.isInteger(d) && d >= 1 && d <= maxDayNum)
+      .slice(0, 10);
+    return {
+      severity: allowedSev.has(f?.severity) ? f.severity : 'tip',
+      category: allowedCat.has(f?.category) ? f.category : 'pattern',
+      titleFa: String(f?.titleFa || 'نکته بررسی').trim().slice(0, 120),
+      detailFa: String(f?.detailFa || '').trim().slice(0, 480),
+      nurseIds,
+      days,
+      suggestedActionFa: String(f?.suggestedActionFa || '').trim().slice(0, 300),
+      proposedChange: sanitizeProposed(f?.proposedChange)
+    };
+  });
+
+  if (Array.isArray(src.proposedChanges)) {
+    for (const rawPc of src.proposedChanges.slice(0, 6)) {
+      const idx = Number(rawPc?.findingIndex);
+      const pc = sanitizeProposed(rawPc);
+      if (!pc) continue;
+      if (Number.isInteger(idx) && idx >= 0 && idx < findings.length && !findings[idx].proposedChange) {
+        findings[idx].proposedChange = pc;
+      } else if (findings.length < 10) {
+        findings.push({
+          severity: 'tip',
+          category: 'pattern',
+          titleFa: 'پیشنهاد بهبود شیفت',
+          detailFa: pc.reasonFa || 'تغییر کوچک پیشنهادی برای بهبود تعادل و پوشش برنامه.',
+          nurseIds: [pc.nurseId, ...(pc.swapWithNurseId ? [pc.swapWithNurseId] : [])],
+          days: [pc.dayNum],
+          suggestedActionFa: 'پیش از اعمال، نشانگر بررسی ایمنی را چک کنید.',
+          proposedChange: pc
+        });
+      }
+    }
+  }
+
+  const nurseSpotlight = (Array.isArray(src.nurseSpotlight) ? src.nurseSpotlight : []).slice(0, 6).map(s => ({
+    nurseId: validNurseIds.has(String(s?.nurseId || '').trim()) ? String(s.nurseId).trim() : '',
+    nurseName: String(s?.nurseName || '').trim().slice(0, 60),
+    tone: allowedTone.has(s?.tone) ? s.tone : 'watch',
+    noteFa: String(s?.noteFa || '').trim().slice(0, 240)
+  })).filter(s => s.nurseName);
+
+  return {
+    overallScore: Math.round(clampNum(src.overallScore, 0, 100, 70)),
+    verdict: allowedVerdicts.has(src.verdict) ? src.verdict : 'review_needed',
+    verdictLabelFa: String(src.verdictLabelFa || 'نیازمند بررسی سرپرستار').trim().slice(0, 80),
+    executiveSummaryFa: String(src.executiveSummaryFa || '').trim().slice(0, 900),
+    strengths: (Array.isArray(src.strengths) ? src.strengths : [])
+      .map(s => String(s || '').trim().slice(0, 220))
+      .filter(Boolean)
+      .slice(0, 6),
+    findings,
+    nurseSpotlight,
+    followUpAnswerFa: String(src.followUpAnswerFa || '').trim().slice(0, 1200)
+  };
+}
+
+function runPromiseWithTimeout(promise, timeoutMs, label = 'timeout') {
+  let timer = null;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error(`${label}: زمان انتظار (${Math.round(timeoutMs / 1000)} ثانیه) به پایان رسید.`);
+      err.isTimeout = true;
+      reject(err);
+    }, timeoutMs);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+function isAbortOrTimeoutError(err) {
+  if (!err) return false;
+  if (err.isTimeout) return true;
+  const name = String(err.name || '');
+  const msg = String(err.message || err);
+  return name === 'AbortError' || name === 'TimeoutError' || /زمان انتظار|timeout|abort/i.test(msg);
+}
+
+async function callGeminiInteractionWithTimeout(ai, requestBody, timeoutMs, label, clientSignal = null) {
+  const ctrl = new AbortController();
+  let timedOut = false;
+  let clientAborted = false;
+
+  const onClientAbort = () => {
+    clientAborted = true;
+    ctrl.abort();
+  };
+  if (clientSignal) {
+    if (clientSignal.aborted) {
+      const err = new Error('client disconnected');
+      err.isClientAbort = true;
+      throw err;
+    }
+    clientSignal.addEventListener('abort', onClientAbort, { once: true });
+  }
+
+  const timer = setTimeout(() => {
+    timedOut = true;
+    ctrl.abort();
+  }, timeoutMs);
+
+  try {
+    return await runPromiseWithTimeout(
+      ai.interactions.create(requestBody, { signal: ctrl.signal, timeout: timeoutMs + 1000 }),
+      timeoutMs + 2500,
+      label
+    );
+  } catch (err) {
+    if (clientAborted) {
+      const ce = new Error('client disconnected');
+      ce.isClientAbort = true;
+      throw ce;
+    }
+    if (timedOut || isAbortOrTimeoutError(err)) {
+      const te = new Error(`${label}: زمان انتظار (${Math.round(timeoutMs / 1000)} ثانیه) به پایان رسید.`);
+      te.isTimeout = true;
+      throw te;
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    if (clientSignal) clientSignal.removeEventListener('abort', onClientAbort);
+  }
+}
+
+app.get('/api/shift/ai-auth/status', (req, res) => {
+  setRestrictedShiftCors(req, res);
+  const st = getShiftAiPasscodeState();
+  return res.json({
+    ok: true,
+    configured: st.configured,
+    source: st.source,
+    geminiConfigured: getGeminiKeys().length > 0
+  });
+});
+
+app.post('/api/shift/ai-auth/setup', (req, res) => {
+  setRestrictedShiftCors(req, res);
+  if (!checkShiftRateLimit(req, 'ai-auth-setup', 8, 10 * 60 * 1000)) {
+    return res.status(429).json({ ok: false, error: 'تعداد تلاش‌ها زیاد است؛ لطفاً چند دقیقه صبر کنید.' });
+  }
+  const st = getShiftAiPasscodeState();
+  if (st.configured) {
+    return res.status(409).json({ ok: false, configured: true, error: 'رمز عبور قبلاً تنظیم شده است؛ لطفاً رمز را وارد کنید.' });
+  }
+  const passcode = normalizeAsciiDigits(req.body?.passcode || '');
+  if (passcode.length < 4 || passcode.length > 64) {
+    return res.status(400).json({ ok: false, error: 'رمز عبور باید بین ۴ تا ۶۴ کاراکتر باشد.' });
+  }
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hashHex = crypto.scryptSync(passcode, salt, 64).toString('hex');
+  claimedShiftAiPassHash = { salt, hashHex };
+  const token = issueShiftAiToken();
+  return res.json({ ok: true, token, configured: true, source: 'claimed' });
+});
+
+app.post('/api/shift/ai-auth/verify', (req, res) => {
+  setRestrictedShiftCors(req, res);
+  if (!checkShiftRateLimit(req, 'ai-auth-verify', 10, 10 * 60 * 1000)) {
+    return res.status(429).json({ ok: false, error: 'تعداد تلاش‌های اشتباه زیاد است؛ لطفاً ۱۰ دقیقه صبر کنید.' });
+  }
+  const st = getShiftAiPasscodeState();
+  if (!st.configured) {
+    return res.status(400).json({ ok: false, needsSetup: true, configured: false, error: 'هنوز رمزی تنظیم نشده است؛ ابتدا رمز عبور را تعیین کنید.' });
+  }
+  const passcode = normalizeAsciiDigits(req.body?.passcode || '');
+  if (!verifyShiftAiPasscode(passcode)) {
+    return res.status(401).json({ ok: false, error: 'رمز عبور اشتباه است.' });
+  }
+  const token = issueShiftAiToken();
+  return res.json({ ok: true, token });
+});
+
+app.post('/api/shift/ai-ping', async (req, res) => {
+  setRestrictedShiftCors(req, res);
+  const startedAt = Date.now();
+  try {
+    if (!checkShiftRateLimit(req, 'ai-ping', 12, 60000)) {
+      return res.status(429).json({ ok: false, error: 'تعداد تست اتصال زیاد است؛ یک دقیقه صبر کنید.' });
+    }
+    if (!await checkShiftAiAuthorization(req)) {
+      const st = getShiftAiPasscodeState();
+      return res.status(401).json({
+        ok: false,
+        needsAuth: true,
+        authConfigured: st.configured,
+        geminiConfigured: getGeminiKeys().length > 0,
+        error: 'برای تست زنده هوش مصنوعی، ابتدا رمز عبور ناظر هوشمند را وارد کنید.'
+      });
+    }
+    const geminiKeys = getGeminiKeys();
+    if (!geminiKeys.length) {
+      return res.status(503).json({ ok: false, geminiConfigured: false, error: 'کلید GEMINI_API_KEY روی سرور تنظیم نشده است.' });
+    }
+    const modelCandidates = [
+      { model: 'gemini-helium', thinking: 'minimal', timeoutMs: 12000 },
+      { model: 'gemini-3.5-flash-lite', thinking: 'minimal', timeoutMs: 10000 },
+      { model: 'gemini-4-hydrogen', thinking: 'low', timeoutMs: 12000 }
+    ];
+    let lastErr = '';
+    let lastStatus = 502;
+    for (const apiKey of geminiKeys) {
+      const ai = new GoogleGenAI({ apiKey, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } });
+      for (const spec of modelCandidates) {
+        try {
+          const interaction = await callGeminiInteractionWithTimeout(
+            ai,
+            {
+              model: spec.model,
+              store: false,
+              input: 'فقط کلمه OK را برگردان.',
+              generation_config: { thinking_level: spec.thinking }
+            },
+            spec.timeoutMs,
+            spec.model
+          );
+          const outText = String(
+            interaction?.output_text
+            || interaction?.steps?.filter(s => s.type === 'model_output').map(s => (s.content || []).filter(c => c.type === 'text').map(c => c.text).join('')).join('')
+            || ''
+          ).trim();
+          return res.json({
+            ok: true,
+            model: spec.model,
+            elapsedMs: Date.now() - startedAt,
+            geminiConfigured: true,
+            sample: outText.slice(0, 32) || 'OK'
+          });
+        } catch (err) {
+          const st = Number(err?.status || err?.statusCode || 0);
+          const msg = String(err?.message || err).slice(0, 180);
+          const isTimeout = isAbortOrTimeoutError(err);
+          console.warn(`[ai-ping] ${spec.model} ${isTimeout ? 'timed out' : `failed (${st || 'err'})`}: ${msg}`);
+          lastErr = formatGeminiErrorFa(msg, st);
+          if (st === 401 || st === 403 || /API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)) {
+            lastStatus = st || 403;
+            lastErr = 'کلید GEMINI_API_KEY روی سرور معتبر نیست یا مجوز ندارد.';
+            break;
+          }
+          if (st === 429 || /RESOURCE_EXHAUSTED/i.test(msg)) {
+            lastStatus = 429;
+            lastErr = 'سهمیه هوش مصنوعی موقتاً پر شده است.';
+            continue;
+          }
+          lastStatus = isTimeout ? 504 : (st >= 400 && st < 600 ? st : 502);
+        }
+      }
+    }
+    return res.status(lastStatus).json({ ok: false, geminiConfigured: true, error: lastErr || 'تست اتصال هوش مصنوعی ناموفق بود.' });
+  } catch (err) {
+    console.warn('[ai-ping] unexpected error:', String(err?.message || err).slice(0, 180));
+    return res.status(500).json({ ok: false, error: 'خطای داخلی سرور در تست اتصال.' });
+  }
+});
+
+app.post('/api/shift/ai-supervisor', async (req, res) => {
+  setRestrictedShiftCors(req, res);
+  const startedAt = Date.now();
+  const DEADLINE_MS = 50000;
+  try {
+    if (!checkShiftRateLimit(req, 'ai-supervisor', 18, 60000)) {
+      return res.status(429).json({ ok: false, error: 'تعداد درخواست‌های ناظر هوشمند زیاد است؛ لطفاً یک دقیقه صبر کنید.' });
+    }
+    if (!await checkShiftAiAuthorization(req)) {
+      const st = getShiftAiPasscodeState();
+      return res.status(401).json({ ok: false, needsAuth: true, authConfigured: st.configured, error: 'برای استفاده از ناظر هوشمند سرپرستار، رمز عبور را وارد کنید.' });
+    }
+
+    const geminiKeys = getGeminiKeys();
+    if (!geminiKeys.length) {
+      return res.status(503).json({ ok: false, error: 'کلید سرویس هوش مصنوعی روی سرور تنظیم نشده است.' });
+    }
+
+    const payload = sanitizeSupervisorPayload(req.body);
+    if (!payload.nurses.length || !payload.days.length) {
+      return res.status(400).json({ ok: false, error: 'ابتدا یک برنامه شیفت تولید کنید تا ناظر هوشمند آن را بررسی کند.' });
+    }
+
+    const maxDayNum = payload.days.reduce((mx, d) => Math.max(mx, d.dayNum), 30);
+
+    const focusMap = {
+      comprehensive: 'بررسی جامع مانند یک سرپرستار باتجربه پیش از امضای نهایی برنامه',
+      fatigue: 'تمرکز ویژه روی فرسودگی شغلی، چرخش‌های سنگین، زنجیره شیفت‌های پیاپی، استراحت بعد شب و آف‌های غیرمنظم',
+      fairness: 'تمرکز ویژه روی عدالت توزیع شب‌کاری، تعطیلات/جمعه‌ها، اضافه‌کار و بار کاری هم‌رده‌ها',
+      skill_mix: 'تمرکز ویژه روی ایمنی بیمار، حضور سرپرستار/ارشد، عدم تمرکز نیروهای تازه‌کار در یک شیفت و شیفت‌های بدون مسئول',
+      coverage: 'تمرکز ویژه روی کمبود نیرو و پیشنهاد عملی و کم‌تغییرترین جابجایی یا پوشش برای بستن جایگاه‌های خالی'
+    };
+    const focusText = focusMap[payload.focus] || focusMap.comprehensive;
+
+    const supervisorSchema = {
+      type: 'object',
+      properties: {
+        overallScore: { type: 'integer' },
+        verdict: { type: 'string', enum: ['approved', 'review_needed', 'critical_risk'] },
+        verdictLabelFa: { type: 'string' },
+        executiveSummaryFa: { type: 'string' },
+        strengths: { type: 'array', items: { type: 'string' } },
+        findings: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              severity: { type: 'string', enum: ['critical', 'warning', 'tip'] },
+              category: { type: 'string', enum: ['fatigue', 'fairness', 'skill_mix', 'requests', 'overtime', 'coverage', 'pattern'] },
+              titleFa: { type: 'string' },
+              detailFa: { type: 'string' },
+              nurseIds: { type: 'array', items: { type: 'string' } },
+              days: { type: 'array', items: { type: 'integer' } },
+              suggestedActionFa: { type: 'string' }
+            },
+            required: ['severity', 'category', 'titleFa', 'detailFa', 'nurseIds', 'days', 'suggestedActionFa']
+          }
+        },
+        proposedChanges: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              findingIndex: { type: 'integer' },
+              nurseId: { type: 'string' },
+              dayNum: { type: 'integer' },
+              newShift: { type: 'string', enum: ['M', 'E', 'N', 'L', 'ED', 'DN', 'EN', 'DEN', 'OFF'] },
+              swapWithNurseId: { type: 'string' },
+              swapWithNewShift: { type: 'string' },
+              reasonFa: { type: 'string' }
+            },
+            required: ['findingIndex', 'nurseId', 'dayNum', 'newShift', 'reasonFa']
+          }
+        },
+        nurseSpotlight: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              nurseId: { type: 'string' },
+              nurseName: { type: 'string' },
+              tone: { type: 'string', enum: ['risk', 'watch', 'good'] },
+              noteFa: { type: 'string' }
+            },
+            required: ['nurseId', 'nurseName', 'tone', 'noteFa']
+          }
+        },
+        followUpAnswerFa: { type: 'string' }
+      },
+      required: ['overallScore', 'verdict', 'verdictLabelFa', 'executiveSummaryFa', 'strengths', 'findings', 'proposedChanges', 'nurseSpotlight', 'followUpAnswerFa']
+    };
+
+    const systemInstruction = `تو یک سرپرستار ارشد، باتجربه، دقیق و دلسوز در بیمارستان‌های آموزشی ایران هستی که قبل از امضا و ابلاغ نهایی برنامه شیفت ماهانه، آن را با نگاه انسانی واقعی بررسی و ممیزی می‌کنی.
+
+قواعد دقت، عدم توهم و اختصار:
+- فقط از اعداد، نام‌ها، شناسه‌ها (nurseId)، شماره روزها و کدهای شیفت موجود در JSON ورودی استفاده کن؛ هیچ عدد یا خطایی نساز.
+- معانی کدهای داخلی: M=صبح(D)، E=عصر(E)، N=شب(N)، L=لانگ، ED=صبح-عصر، DN=صبح-شب، EN=عصر-شب، DEN=سه‌شیفت، OFF=آف.
+- قاعده حیاتی استراحت پس از شب: اگر metrics.restAfterNightViolations === 0 و آرایه restViolations خالی است، هیچ خطای «نقض استراحت پس از شب» گزارش نکن! همچنین در حالت no_day_after، شب پشت‌سرهم (N→N) کاملاً مجاز است. اگر metrics.reverseED === 0 است، هیچ خطای «چرخش معکوس E→D» گزارش نکن.
+- قاعده حیاتی پرستاران کلینیک و خاص:
+  * اگر پرستاری manualClinic: 1 یا excludedFromTotals: 1 دارد، ردیف او عمداً برای تصمیم دستی سرپرستار خالی گذاشته شده است؛ هرگز او را به‌عنوان «صفر بودن ساعات کاری» یا خطا در findings یا nurseSpotlight گزارش نکن و پیشنهاد فعال‌سازی خودکار او را نده.
+  * اگر پرستاری clinicFixedM: 1 دارد، طبق توافق بخش در روزهای عادی صبح غیرمسئول (D) و فقط در ۲ روز پنج‌شنبه/جمعه عصر مسئول (*E) در سقف maxOT خودش (۲۵ ساعت) است؛ به او تغییر شیفت پیشنهاد نده.
+  * اگر پرستاری strictEN: 1 دارد، طبق الگوی خاص بخش فقط شیفت ترکیبی عصر و شب (EN) در سقف maxOT خودش و منحصراً در روزهای allowedDays (در صورت وجود) می‌گیرد؛ به او تغییر شیفت پیشنهاد نده.
+- قاعده حیاتی سقف اضافه‌کار: اگر metrics.overCapCount === 0 و پرستاری overCap: 1 ندارد، هرگز نگو که او از سقف مجاز (maxOT) عبور کرده است (حتی اگر مثلا 69.7 از 70 باشد، کاملاً داخل سقف مجاز است). فقط وقتی واقعاً overCap: 1 دارد یا metrics.overCapCount > 0 است، «عبور از سقف» گزارش کن.
+- قاعده حیاتی مسئول شیفت (missSup): اگر در flaggedDays موردی missSup دارد (کمبود *E یا *N)، حتماً category را "skill_mix" بگذار (نه "coverage") و nurseIds را خالی [] بگذار (سرپرستار dh1 و استف dh2 شیفت عصر/شب ندارند و هرگز نباید مقصر کمبود *E/*N معرفی شوند).
+- وقتی اضافه‌کار پرستاری داخل سقف مجاز خودش (ot <= maxOT و overCap نبودن) است، آن را به عنوان خطای بحرانی گزارش نکن؛ تنها اگر واقعاً نزدیک/عبور از سقف یا عدم تعادل چشمگیر بین هم‌رده‌های قابل‌تغییر وجود دارد با راهکار واقع‌بینانه مطرح کن.
+- خستگی/فرسودگی، عدالت شب و تعطیل بین هم‌رده‌ها، ترکیب تجربه و ایمنی بیمار، درخواست‌های ردشده و کمبود نیرو را با لحن فارسی حرفه‌ای و موجز تحلیل کن.
+- حداکثر ۵ یافته کلیدی واقعی (findings)، حداکثر ۳ نقطه قوت (strengths) و حداکثر ۳ پرستار در nurseSpotlight بنویس.
+- قاعده طلایی هم‌رده‌بودن و سلسله‌مراتب بالینی (خط قرمز مطلق):
+  * سرپرستار (head / مثل dh1) و استف یا مسئول دفتر (staff / مثل dh2) فقط و فقط مجاز به جابه‌جایی با یکدیگر هستند (استف فقط با سرپرستار و سرپرستار فقط با استف)! هرگز و حتی در شرایط اضطراری یک پرستار طرحی (novice)، عادی (regular) یا ارشد را با سرپرستار یا استف جابه‌جا نکن!
+  * اولویت جابه‌جایی برای بقیه نیروها همیشه هم‌رده است: مسئول شیفت (canSup:1) در اولویت اول با مسئول شیفت، و پرستار عادی/طرحی (canSup:0) با پرستار عادی/طرحی.
+  * فقط در شرایط اضطراری که هم‌رده ایمن وجود ندارد، تبادل مسئول شیفت با غیرمسئول مجاز است و آن هم مشروط به اینکه شیفت (*D/*E/*N) هرگز بدون مسئول نماند.
+- در proposedChanges فقط اگر تغییر کوچک و کاملاً قانونی (بدون N→M، بدون E→M، با رعایت خط قرمز هم‌رده‌بودن سرپرستار⇄استف، بدون دست‌زدن به manualClinic/clinicFixedM/strictEN و بدون عبور از maxOT شخصی) مطمئنی بیاور (با findingIndex مرتبط)؛ وگرنه آرایه خالی [] بگذار.
+- اگر سؤال مستقیم مطرح نشده، followUpAnswerFa را رشته خالی "" بگذار.`;
+
+    const flaggedDays = [];
+    let normalCoveredDays = 0;
+    for (const d of payload.days) {
+      const hasShortage = d.gotM < d.reqM || d.gotE < d.reqE || d.gotN < d.reqN;
+      const hasIssue = hasShortage || d.missingSup.length > 0 || d.skillRisk || d.isHoliday;
+      if (hasIssue) {
+        const entry = { d: d.dayNum, dow: d.dow, req: `${d.reqM}/${d.reqE}/${d.reqN}`, got: `${d.gotM}/${d.gotE}/${d.gotN}` };
+        if (d.isHoliday) entry.hol = 1;
+        if (d.missingSup.length) entry.missSup = d.missingSup;
+        if (d.skillRisk) entry.skillRisk = 1;
+        flaggedDays.push(entry);
+      } else {
+        normalCoveredDays++;
+      }
+    }
+
+    const compactData = {
+      ward: payload.ward,
+      metrics: payload.metrics,
+      restViolations: Array.isArray(payload.restViolations) ? payload.restViolations.slice(0, 20) : [],
+      reverseEDList: Array.isArray(payload.reverseEDList) ? payload.reverseEDList.slice(0, 20) : [],
+      focus: focusText,
+      normalCoveredDays,
+      openSlots: payload.openSlots.slice(0, 30),
+      flaggedDays: flaggedDays.slice(0, 31),
+      nurses: payload.nurses.map(n => {
+        const obj = {
+          id: n.id,
+          name: n.name,
+          tier: n.tierLabel || n.tier,
+          hrs: n.hours,
+          target: n.targetHours,
+          ot: n.overtime,
+          maxOT: n.maxOT,
+          N: n.nights,
+          hol: n.holidays,
+          maxWork: n.maxConsecWork,
+          maxN: n.maxConsecNight,
+          row: n.row.map(c => (c === 'OFF' ? '-' : c)).join(',')
+        };
+        if (n.overCap) obj.overCap = 1;
+        if (n.deficit > 0) obj.def = n.deficit;
+        if (n.combinedC > 0) obj.comb = n.combinedC;
+        if (n.reqMissDays.length) obj.reqMiss = n.reqMissDays;
+        if (n.longOffRuns.length) obj.longOff = n.longOffRuns;
+        if (n.exemptNight) obj.exemptN = 1;
+        if (n.fixedMorning) obj.fixedM = 1;
+        if (n.canSupervise) obj.canSup = 1;
+        if (n.tier === 'head' || n.tier === 'staff') obj.roleCode = n.tier;
+        if (n.excludedFromTotals) obj.excludedFromTotals = 1;
+        if (n.manualClinic) obj.manualClinic = 1;
+        if (n.clinicFixedM) obj.clinicFixedM = 1;
+        if (n.strictEN) obj.strictEN = 1;
+        if (Array.isArray(n.allowedDays) && n.allowedDays.length) obj.allowedDays = n.allowedDays;
+        return obj;
+      })
+    };
+
+    const userParts = [
+      `تمرکز ممیزی: ${focusText}`,
+      payload.previousSummary ? `خلاصه بررسی قبلی: ${payload.previousSummary}` : '',
+      payload.question ? `سؤال مستقیم سرپرستار (در followUpAnswerFa مستقیم پاسخ بده): ${payload.question}` : '',
+      `داده دقیق برنامه (روز ۱ تا ${maxDayNum}؛ در row نشانه - یعنی OFF):\n${JSON.stringify(compactData)}`
+    ].filter(Boolean).join('\n\n');
+
+    const modelCandidates = [
+      { model: 'gemini-helium', thinking: 'minimal', timeoutMs: 24000 },
+      { model: 'gemini-3.5-flash-lite', thinking: 'minimal', timeoutMs: 12000 },
+      { model: 'gemini-4-hydrogen', thinking: 'low', timeoutMs: 14000 }
+    ];
+    const activeCandidates = modelCandidates.filter(spec => !isModelRecentlyFailed(`sup:${spec.model}`));
+    const candidatesToTry = activeCandidates.length ? activeCandidates : modelCandidates;
+    const clientCtrl = new AbortController();
+    const onClose = () => {
+      if (!res.writableEnded) clientCtrl.abort();
+    };
+    res.on('close', onClose);
+    let lastErr = '';
+    let lastStatus = 502;
+
+    try {
+      for (const apiKey of geminiKeys) {
+        if (Date.now() - startedAt > DEADLINE_MS || clientCtrl.signal.aborted) break;
+        const ai = new GoogleGenAI({ apiKey, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } });
+        for (const spec of candidatesToTry) {
+          if (clientCtrl.signal.aborted) break;
+          const remaining = DEADLINE_MS - (Date.now() - startedAt);
+          if (remaining < 4000) break;
+          const callTimeoutMs = Math.min(spec.timeoutMs, remaining);
+          try {
+            const interaction = await callGeminiInteractionWithTimeout(
+              ai,
+              {
+                model: spec.model,
+                store: false,
+                system_instruction: systemInstruction,
+                input: userParts,
+                generation_config: { thinking_level: spec.thinking },
+                response_format: {
+                  type: 'text',
+                  mime_type: 'application/json',
+                  schema: supervisorSchema
+                }
+              },
+              callTimeoutMs,
+              spec.model,
+              clientCtrl.signal
+            );
+            const outText = interaction?.output_text
+              || interaction?.steps?.filter(s => s.type === 'model_output').map(s => (s.content || []).filter(c => c.type === 'text').map(c => c.text).join('')).join('')
+              || '';
+            if (!outText) {
+              lastErr = 'پاسخ خالی از سرویس هوش مصنوعی دریافت شد.';
+              continue;
+            }
+            const parsed = parseLooseJSON(outText);
+            if (!parsed || typeof parsed !== 'object' || (!String(parsed.executiveSummaryFa || '').trim() && (!Array.isArray(parsed.findings) || !parsed.findings.length))) {
+              lastErr = 'پاسخ ساختاری ناظر هوشمند ناقص بود.';
+              console.warn(`[ai-supervisor] ${spec.model} returned empty/invalid structured JSON`);
+              continue;
+            }
+            const report = sanitizeSupervisorReport(parsed, payload.validNurseIds, maxDayNum);
+            return res.json({ ok: true, model: spec.model, elapsedMs: Date.now() - startedAt, report });
+          } catch (err) {
+            if (err?.isClientAbort || clientCtrl.signal.aborted) break;
+            const st = Number(err?.status || err?.statusCode || 0);
+            const msg = String(err?.message || err).slice(0, 180);
+            const isTimeout = isAbortOrTimeoutError(err);
+            if (isTimeout) {
+              console.log(`[ai-supervisor] ${spec.model} timed out after ${Math.round(callTimeoutMs / 1000)}s; trying fallback`);
+            } else {
+              console.warn(`[ai-supervisor] ${spec.model} failed (${st || 'err'}): ${msg}`);
+            }
+            lastErr = formatGeminiErrorFa(msg, st);
+            if (st === 401 || st === 403 || /API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)) {
+              lastStatus = st || 403;
+              break;
+            }
+            if (st === 429 || /RESOURCE_EXHAUSTED/i.test(msg)) {
+              lastStatus = 429;
+              continue;
+            }
+            if ([400, 404].includes(st)) {
+              markModelFailed(`sup:${spec.model}`);
+            } else if (isTimeout) {
+              markModelFailed(`sup:${spec.model}`, 90 * 1000);
+            }
+            lastStatus = isTimeout ? 504 : (st >= 400 && st < 600 ? st : 502);
+          }
+        }
+      }
+    } finally {
+      res.off('close', onClose);
+    }
+    if (res.writableEnded) return;
+
+    return res.status(lastStatus).json({ ok: false, error: lastErr || 'ارتباط با ناظر هوشمند برقرار نشد.' });
+  } catch (err) {
+    console.warn('[ai-supervisor] unexpected error:', String(err?.message || err).slice(0, 180));
+    return res.status(500).json({ ok: false, error: 'خطای داخلی سرور هنگام ممیزی هوشمند برنامه.' });
+  }
+});
+
+function sanitizeCommandPayload(body) {
+  const src = (body && typeof body === 'object') ? body : {};
+  const message = String(src.message || '').trim().slice(0, 1200);
+  const rawNurses = Array.isArray(src.nurses) ? src.nurses.slice(0, 40) : [];
+  const rawDays = Array.isArray(src.days) ? src.days.slice(0, 31) : [];
+  const rawWard = (src.ward && typeof src.ward === 'object') ? src.ward : {};
+  const rawHist = Array.isArray(src.history) ? src.history.slice(-8) : [];
+  const rawNotes = Array.isArray(src.ruleNotes) ? src.ruleNotes.slice(0, 20) : [];
+
+  const validNurseIds = new Set();
+  const nurses = rawNurses.map(n => {
+    const id = String(n?.id || '').trim().slice(0, 40);
+    if (!id) return null;
+    validNurseIds.add(id);
+    const cSrc = (n?.counts && typeof n.counts === 'object') ? n.counts : {};
+    const counts = {
+      M: Math.round(clampNum(cSrc.M, 0, 31, 0)),
+      E: Math.round(clampNum(cSrc.E, 0, 31, 0)),
+      N: Math.round(clampNum(cSrc.N, 0, 31, 0)),
+      ED: Math.round(clampNum(cSrc.ED, 0, 31, 0)),
+      DN: Math.round(clampNum(cSrc.DN, 0, 31, 0)),
+      EN: Math.round(clampNum(cSrc.EN, 0, 31, 0)),
+      OFF: Math.round(clampNum(cSrc.OFF, 0, 31, 0))
+    };
+    return {
+      id,
+      name: String(n?.name || id).trim().slice(0, 60),
+      tier: String(n?.tierLabel || n?.tier || '').trim().slice(0, 30),
+      emp: String(n?.employmentType || '').trim().slice(0, 20),
+      grp: Number.isFinite(Number(n?.habitGroup)) ? Math.round(clampNum(n.habitGroup, 0, 6, 0)) : 0,
+      sup: n?.canSupervise ? 1 : 0,
+      comb: n?.allowCombined ? 1 : 0,
+      longW: n?.longWorker ? 1 : 0,
+      ot: Number(clampNum(n?.ot, 0, 300, 0).toFixed(1)),
+      maxOT: Number(clampNum(n?.maxOT, 0, 300, 120).toFixed(1)),
+      nights: Math.round(clampNum(n?.nights, 0, 31, 0)),
+      holidays: Math.round(clampNum(n?.holidays, 0, 31, 0)),
+      pureOff: Math.round(clampNum(n?.pureOff, 0, 31, counts.OFF)),
+      counts,
+      manualClinic: n?.manualClinic ? 1 : 0,
+      clinicFixedM: n?.clinicFixedM ? 1 : 0,
+      strictEN: n?.strictEN ? 1 : 0,
+      fixedM: n?.fixedMorning ? 1 : 0,
+      exemptN: n?.exemptNight ? 1 : 0,
+      prefFriOff: n?.preferFridaysOff ? 1 : 0,
+      maxM: n?.maxMorningMonth !== null && n?.maxMorningMonth !== undefined ? Math.round(clampNum(n.maxMorningMonth, 0, 31, 0)) : null,
+      maxE: n?.maxEveningMonth !== null && n?.maxEveningMonth !== undefined ? Math.round(clampNum(n.maxEveningMonth, 0, 31, 0)) : null,
+      allowedDays: Array.isArray(n?.allowedDays) ? n.allowedDays.map(x => String(x || '').slice(0, 20)).slice(0, 7) : []
+    };
+  }).filter(Boolean);
+
+  const days = rawDays.map(d => ({
+    d: Math.round(clampNum(d?.dayNum, 1, 31, 1)),
+    dow: String(d?.dow || '').trim().slice(0, 16),
+    dowIdx: Number.isInteger(Number(d?.dowIdx)) ? Math.round(clampNum(d.dowIdx, 0, 6, 0)) : 0,
+    hol: d?.isHoliday ? 1 : 0
+  }));
+
+  const history = rawHist.map(h => ({
+    role: h?.role === 'assistant' ? 'assistant' : 'user',
+    text: String(h?.text || '').trim().slice(0, 360)
+  })).filter(h => h.text);
+
+  const ruleNotes = rawNotes.map(s => String(s || '').trim().slice(0, 200)).filter(Boolean);
+
+  return {
+    message,
+    nurses,
+    validNurseIds,
+    days,
+    maxDayNum: days.reduce((mx, d) => Math.max(mx, d.d), 30),
+    ward: {
+      name: String(rawWard.name || 'بخش پرستاری').trim().slice(0, 80),
+      maxConsecWork: Math.round(clampNum(rawWard.maxConsecWork, 1, 14, 5)),
+      maxConsecNights: Math.round(clampNum(rawWard.maxConsecNights, 1, 7, 2)),
+      maxConsecOff: Math.round(clampNum(rawWard.maxConsecOff, 0, 7, 2)),
+      restAfterNight: rawWard.restAfterNight === false ? 0 : 1,
+      forbidED: rawWard.forbidED === false ? 0 : 1,
+      modallalMaxE: Math.round(clampNum(rawWard.modallalMaxE, 0, 15, 3)),
+      clinicManualOnly: rawWard.clinicManualOnly ? 1 : 0,
+      restrictCombinedToGroup5: rawWard.restrictCombinedToGroup5 ? 1 : 0,
+      legalOtCap: Math.round(clampNum(rawWard.legalOtCap, 40, 200, 120))
+    },
+    ruleNotes,
+    history,
+    lastContext: (src.lastContext && typeof src.lastContext === 'object') ? {
+      nurseIds: Array.isArray(src.lastContext.nurseIds) ? src.lastContext.nurseIds.map(x => String(x || '').slice(0, 40)).filter(id => validNurseIds.has(id)).slice(0, 8) : [],
+      dayNums: Array.isArray(src.lastContext.dayNums) ? src.lastContext.dayNums.map(Number).filter(d => Number.isInteger(d) && d >= 1 && d <= 31).slice(0, 12) : [],
+      shift: String(src.lastContext.shift || '').trim().toUpperCase().slice(0, 6),
+      summaryFa: String(src.lastContext.summaryFa || '').trim().slice(0, 240)
+    } : null
+  };
+}
+
+function sanitizeCommandResult(raw, validNurseIds, maxDayNum) {
+  const src = (raw && typeof raw === 'object') ? raw : {};
+  const allowedTypes = new Set([
+    'set_shift', 'set_off', 'apply_leave', 'swap_days',
+    'set_weekday_rule', 'set_off_pattern',
+    'set_shift_count', 'adjust_shift_count', 'convert_shift_type', 'cap_shift_count',
+    'transfer_shift', 'swap_nurses',
+    'bulk_assign', 'group_balance', 'balance_nights', 'balance_holidays', 'balance_fridays', 'reduce_ot', 'reduce_nights',
+    'fix_supervisor', 'fix_long_off', 'fix_coverage', 'rebalance_month', 'answer_only'
+  ]);
+  const allowedShifts = new Set(['M', 'E', 'N', 'L', 'ED', 'DN', 'EN', 'DEN', 'OFF', '']);
+  const allowedScopes = new Set([
+    '', 'nurse', 'novice', 'tarhi', 'regular', 'senior', 'head_staff',
+    'group1', 'group2', 'group3', 'group4', 'group5',
+    'combined', 'supervisors', 'all'
+  ]);
+  const allowedCondTypes = new Set([
+    '', 'if_shift', 'if_not_shift', 'if_ot_below', 'if_ot_above',
+    'if_holiday', 'if_count_above', 'if_count_below'
+  ]);
+  const allowedModes = new Set(['', 'min', 'max', 'exact']);
+
+  const actions = (Array.isArray(src.actions) ? src.actions : []).slice(0, 12).map(a => {
+    const type = allowedTypes.has(a?.type) ? a.type : 'answer_only';
+    const rawNid = String(a?.nurseId || '').trim();
+    const rawOther = String(a?.otherNurseId || '').trim();
+    const nurseId = validNurseIds.has(rawNid) ? rawNid : '';
+    const otherNurseId = (validNurseIds.has(rawOther) && rawOther !== nurseId) ? rawOther : '';
+    const d1Raw = Number(a?.dayStart);
+    const d2Raw = Number(a?.dayEnd);
+    const oDayRaw = Number(a?.otherDay);
+    const dayStart = Number.isInteger(d1Raw) && d1Raw >= 1 && d1Raw <= maxDayNum ? d1Raw : 0;
+    const dayEnd = Number.isInteger(d2Raw) && d2Raw >= 1 && d2Raw <= maxDayNum ? Math.max(dayStart || d2Raw, d2Raw) : dayStart;
+    const otherDay = Number.isInteger(oDayRaw) && oDayRaw >= 1 && oDayRaw <= maxDayNum ? oDayRaw : 0;
+    const shRaw = String(a?.shift || '').trim().toUpperCase();
+    const shift = allowedShifts.has(shRaw) ? shRaw : (shRaw ? sanitizeSupervisorCode(shRaw) : '');
+    const fromRaw = String(a?.fromShift || '').trim().toUpperCase();
+    const fromShift = allowedShifts.has(fromRaw) ? fromRaw : (fromRaw ? sanitizeSupervisorCode(fromRaw) : '');
+    const amount = Math.round(clampNum(a?.amount, 0, 31, 1));
+    const delta = Math.round(clampNum(a?.delta, -15, 15, 0));
+    const scopeRaw = String(a?.scope || '').trim().toLowerCase();
+    const scope = allowedScopes.has(scopeRaw) ? scopeRaw : (nurseId ? 'nurse' : '');
+    const weekdays = Array.isArray(a?.weekdays)
+      ? [...new Set(a.weekdays.map(Number).filter(x => Number.isInteger(x) && x >= 0 && x <= 6))]
+      : [];
+    const weekIndex = Math.round(clampNum(a?.weekIndex, 0, 5, 0));
+    const modeRaw = String(a?.mode || '').trim().toLowerCase();
+    const mode = allowedModes.has(modeRaw) ? modeRaw : '';
+    let condition = null;
+    if (a?.condition && typeof a.condition === 'object') {
+      const cType = String(a.condition.type || '').trim();
+      if (cType && allowedCondTypes.has(cType)) {
+        const cNid = String(a.condition.nurseId || '').trim();
+        const cDay = Number(a.condition.dayNum);
+        const cSh = String(a.condition.shift || '').trim().toUpperCase();
+        condition = {
+          type: cType,
+          nurseId: validNurseIds.has(cNid) ? cNid : '',
+          dayNum: Number.isInteger(cDay) && cDay >= 1 && cDay <= maxDayNum ? cDay : 0,
+          shift: allowedShifts.has(cSh) ? cSh : '',
+          value: Number.isFinite(Number(a.condition.value)) ? Number(clampNum(a.condition.value, -30, 300, 0).toFixed(1)) : 0
+        };
+      }
+    }
+    const offModeRaw = String(a?.offMode || '').trim().toLowerCase();
+    const offMode = (offModeRaw === 'total' || offModeRaw === 'pure') ? offModeRaw : 'pure';
+    return {
+      type,
+      scope,
+      nurseId,
+      otherNurseId,
+      dayStart,
+      dayEnd,
+      otherDay,
+      weekdays,
+      holidaysOnly: Boolean(a?.holidaysOnly),
+      weekIndex,
+      shift,
+      fromShift,
+      amount,
+      delta,
+      mode,
+      offMode,
+      condition,
+      explicitOverrideSpecial: Boolean(a?.explicitOverrideSpecial),
+      reasonFa: String(a?.reasonFa || '').trim().slice(0, 240)
+    };
+  }).filter(a => a.type !== 'answer_only' || a.reasonFa);
+
+  return {
+    assistantSummaryFa: String(src.assistantSummaryFa || 'درخواست تحلیل شد و برای پیش‌نمایش بررسی می‌شود.').trim().slice(0, 600),
+    answerFa: String(src.answerFa || '').trim().slice(0, 1200),
+    actions
+  };
+}
+
+app.post('/api/shift/ai-command', async (req, res) => {
+  setRestrictedShiftCors(req, res);
+  const startedAt = Date.now();
+  const DEADLINE_MS = 48000;
+  try {
+    if (!checkShiftRateLimit(req, 'ai-command', 24, 60000)) {
+      return res.status(429).json({ ok: false, error: 'تعداد دستورهای ارسالی زیاد است؛ لطفاً چند ثانیه صبر کنید.' });
+    }
+    if (!await checkShiftAiAuthorization(req)) {
+      const st = getShiftAiPasscodeState();
+      return res.status(401).json({ ok: false, needsAuth: true, authConfigured: st.configured, error: 'برای اجرای دستورهای هوشمند سرپرستار، رمز عبور را وارد کنید.' });
+    }
+    const geminiKeys = getGeminiKeys();
+    if (!geminiKeys.length) {
+      return res.status(503).json({ ok: false, error: 'کلید سرویس هوش مصنوعی روی سرور تنظیم نشده است.' });
+    }
+
+    const payload = sanitizeCommandPayload(req.body);
+    if (!payload.message) {
+      return res.status(400).json({ ok: false, error: 'لطفاً دستور مورد نظر خود را به فارسی بنویسید.' });
+    }
+    if (!payload.nurses.length || !payload.days.length) {
+      return res.status(400).json({ ok: false, error: 'ابتدا یک برنامه شیفت تولید کنید.' });
+    }
+
+    const commandSchema = {
+      type: 'object',
+      properties: {
+        assistantSummaryFa: { type: 'string' },
+        answerFa: { type: 'string' },
+        actions: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              type: {
+                type: 'string',
+                enum: [
+                  'set_shift', 'set_off', 'apply_leave', 'swap_days',
+                  'set_weekday_rule', 'set_off_pattern',
+                  'set_shift_count', 'adjust_shift_count', 'convert_shift_type', 'cap_shift_count',
+                  'transfer_shift', 'swap_nurses',
+                  'bulk_assign', 'group_balance', 'balance_nights', 'balance_holidays', 'balance_fridays', 'reduce_ot', 'reduce_nights',
+                  'fix_supervisor', 'fix_long_off', 'fix_coverage', 'rebalance_month', 'answer_only'
+                ]
+              },
+              scope: {
+                type: 'string',
+                enum: ['', 'nurse', 'novice', 'tarhi', 'regular', 'senior', 'head_staff', 'group1', 'group2', 'group3', 'group4', 'group5', 'combined', 'supervisors', 'all']
+              },
+              nurseId: { type: 'string' },
+              otherNurseId: { type: 'string' },
+              dayStart: { type: 'integer' },
+              dayEnd: { type: 'integer' },
+              otherDay: { type: 'integer' },
+              weekdays: { type: 'array', items: { type: 'integer' } },
+              holidaysOnly: { type: 'boolean' },
+              weekIndex: { type: 'integer' },
+              shift: { type: 'string', enum: ['M', 'E', 'N', 'L', 'ED', 'DN', 'EN', 'DEN', 'OFF', ''] },
+              fromShift: { type: 'string', enum: ['M', 'E', 'N', 'L', 'ED', 'DN', 'EN', 'DEN', 'OFF', ''] },
+              amount: { type: 'integer' },
+              delta: { type: 'integer' },
+              mode: { type: 'string', enum: ['', 'min', 'max', 'exact'] },
+              offMode: { type: 'string', enum: ['', 'pure', 'total'] },
+              condition: {
+                type: 'object',
+                properties: {
+                  type: { type: 'string', enum: ['', 'if_shift', 'if_not_shift', 'if_ot_below', 'if_ot_above', 'if_holiday', 'if_count_above', 'if_count_below'] },
+                  nurseId: { type: 'string' },
+                  dayNum: { type: 'integer' },
+                  shift: { type: 'string', enum: ['M', 'E', 'N', 'L', 'ED', 'DN', 'EN', 'OFF', ''] },
+                  value: { type: 'number' }
+                }
+              },
+              explicitOverrideSpecial: { type: 'boolean' },
+              reasonFa: { type: 'string' }
+            },
+            required: ['type', 'reasonFa']
+          }
+        }
+      },
+      required: ['assistantSummaryFa', 'answerFa', 'actions']
+    };
+
+    const systemInstruction = `تو مغز مترجم و برنامه‌ریز ارشد دستورات فارسی سرپرستار بیمارستان (بخش قلب مردان دکتر حشمت / بهره‌وری پرستاری ایران) هستی.
+وظیفه تو تبدیل دقیق هر دستور فارسی (فردی، گروهی، نسبی، عددی، تاریخی، بی‌تاریخ، هفتگی، ترکیبی و شرطی) به آرایه‌ای از actions استاندارد است تا موتور زنجیره جابه‌جایی ۴سطحی آن‌ها را به‌صورت قطعی و ایمن روی ماتریس برنامه شبیه‌سازی کند.
+
+═══ دفترچه کامل قوانین بخش (همیشه در ذهنت نگه دار) ═══
+۱. قوانین ایمنی بالینی سخت:
+   - ممنوعیت مطلق عصر→صبح (E→D / ED→M / EN→M).
+   - استراحت اجباری پس از شب: بعد از N/DN/EN روز بعد باید OFF باشد.
+   - سقف روزهای کاری متوالی (maxConsecWork)، سقف شب‌های متوالی (maxConsecNights)، و سقف آف متوالی بدون درخواست (maxConsecOff = معمولاً ۲ روز).
+   - قفل‌های دستی و مرخصی اجباری پرسنل، حداقل پوشش شیفت روزانه، و اولویت مسئولین شیفت (*E / *N / *D).
+۲. قانون بهره‌وری و اضافه‌کار:
+   - اضافه‌کار فردی ≤ maxOT، سقف قانونی ۱۲۰ ساعت. اولویت کنترل: سرپرستار/کارشناس مسئول (head/staff) با اضافه‌کار کم/صفر؛ بار اضافه‌کار روی نیروهای طرحی/کم‌سابقه/شیفت ترکیبی (novice/longWorker).
+   - وقتی جابه‌جایی با سقف اضافه‌کار تداخل دارد، موتور خودکار ابتدا جابه‌جایی هم‌وزن و ۲روزه بدون عبور از سقف را امتحان می‌کند و فقط در صورت اجبار هشدار می‌دهد.
+۳. قوانین ۶ گروه و پرستاران ویژه بخش دکتر حشمت (در صورت وجود در فهرست nurses):
+   - گروه ۱ (صبح‌کار ثابت/معاف از شب): سکینه مولائی ویشکائی (dh1، سرپرستار، صبح ثابت، معاف شب، ترجیح جمعه آف)، لیلا مبرهن یکتا (dh2، صبح ثابت، معاف شب)، مهسا پورشادمان (dh10، ME، معاف شب، ترجیح جمعه آف، حداکثر ۴ عصر).
+   - گروه ۲: محمود آرزومندی (dh3، ME، معاف شب، تمرکز عصر، حداکثر ۴ صبح).
+   - گروه ۳: ایوب بهاری (dh4، MEN، تمرکز شب، حداکثر ۲ صبح و ۳ عصر).
+   - گروه ۴ (مسئولین شیفت): سیده شیوا سید مدلل کار (dh5، ME، مسئول *E، دقیقاً ۳ عصر / modallalMaxE)، معصومه خرسند بنکدهی (dh6، MEN، مسئول *E/*N، حداقل ۱ صبح)، سیده هانیه درندی شیرکوهی (dh9، MEN، مسئول *E/*N)، فتانه خلیلی (dh11، MEN، مسئول *E/*N، حداکثر ۴ صبح).
+   - کلینیک: سیده مریم زبردست (dh8، clinicFixedM، فقط ۲ شیفت عصر *E در پنج‌شنبه یا جمعه و باقی صبح غیرمسئول، معاف شب)، سیده سمانه جلالی اصلی چکوسری (dh12، clinicNurse، در حالت کلینیک دستی خالی می‌ماند مگر دستور صریح).
+   - گروه ۵ (شیفت‌های ترکیبی ED/DN/EN): اشکان کرمی چروده (dh7، strictOnlyCombinedEN، فقط EN، فقط روزهای یکشنبه=1، چهارشنبه=4، پنج‌شنبه=5، ۷ تا ۸ عدد، سقف ۱۱۰ ساعت)، مرتضی شکوری زارع (dh13)، حسین هژبر سروندانی (dh14، دارای صلاحیت مسئولیت)، آیدین شفقت رودسری (dh15)، محمدمهدی محمدی (dh16)، علی محمدی (dh17).
+   - نکته حیاتی تطبیق نام: «محمدمهدی محمدی» = dh16، «علی محمدی» = dh17، «آیدین شفقت» = dh15، «هژبر» = dh14، «شکوری» = dh13، «کرمی» = dh7، «زبردست» = dh8، «مدلل» = dh5، «خرسند» = dh6، «جلالی» = dh12.
+   - اگر سرپرستار صراحتاً نام پرستار خاص را آورده و شکستن/تغییر قانون خود آن پرستار را خواسته، explicitOverrideSpecial: true بگذار؛ در غیر این صورت حتماً false بگذار تا قانونش حفظ شود!
+۴. قاعده طلایی هم‌رده‌بودن در جایگزینی و جابه‌جایی (خط قرمز بالینی مطلق):
+   - سرپرستار (head / dh1 سکینه مولائی ویشکائی) و استف (staff / dh2 لیلا مبرهن یکتا) فقط و فقط مجاز به جابه‌جایی با یکدیگر هستند (استف فقط با سرپرستار)! هرگز یک پرستار طرحی (novice)، عادی (regular) یا ارشد را با سرپرستار یا استف جایگزین یا جابه‌جا نکن!
+   - اولویت جابه‌جایی در تمام اقدامات (انتقال، جابه‌جایی، شکستن آف متوالی، متعادل‌سازی و کاهش اضافه‌کار): اول هم‌رده‌های دقیق (مسئول شیفت sup:1 با مسئول شیفت sup:1، عادی/طرحی با هم‌رده خودش).
+   - فقط در شرایط اضطراری و نبود هم‌رده ایمن، جابه‌جایی مسئول با عادی مجاز است، به شرط اینکه هیچ شیفتی (*D / *E / *N) بدون مسئول باقی نماند.
+
+═══ کدهای شیفت و روزهای هفته ═══
+- کد شیفت: صبح/D=M، عصر/E=E، شب/N=N، لانگ/L=L، صبح و عصر=ED، صبح و شب=DN، عصر و شب=EN، آف/مرخصی/استعلاجی=OFF.
+- شاخص روز هفته (weekdays): 0=شنبه، 1=یکشنبه، 2=دوشنبه، 3=سه‌شنبه، 4=چهارشنبه، 5=پنج‌شنبه، 6=جمعه. (از جدول days و فیلد dowIdx استفاده کن).
+- دامنه‌های گروهی (scope): nurse (فرد)، novice یا tarhi (طرحی/کم‌سابقه)، regular (عادی/پیمانی)، senior (ارشد)، head_staff (سرپرستار و مسئول دفتر)، group1..group5 (گروه‌های ۱ تا ۵)، combined (مجاز به شیفت ترکیبی)، supervisors (مسئولین شیفت)، all (کل بخش).
+
+═══ انواع کامل اقدامات (actions) ═══
+۱. فردی و تاریخی:
+   - set_shift: دادن shift به nurseId در روز dayStart تا dayEnd (اگر dayStart=0، موتور بهترین روز ایمن را انتخاب می‌کند).
+   - set_off: آف کردن nurseId در روز dayStart تا dayEnd.
+   - apply_leave: مرخصی/استعلاجی بازه‌ای برای nurseId در dayStart تا dayEnd.
+   - swap_days: جابه‌جایی روز dayStart و otherDay در برنامه nurseId.
+۲. هفتگی و الگویی:
+   - set_weekday_rule: تنظیم shift (مثل OFF یا E یا N یا EN) برای nurseId یا scope در روزهای weekdays (مثل جمعه‌ها=[6] یا یکشنبه/پنج‌شنبه=[1,5])؛ قابل محدودسازی با holidaysOnly یا weekIndex (1..5، یا 0=کل ماه).
+   - set_off_pattern: الگوی آف/توزیع مثل «هر هفته یک روز آف در پنج‌شنبه» یا «حداکثر ۲ آف پشت هم» یا «هفته اول ۲ آف». (fromShift/shift/weekdays/weekIndex/amount).
+۳. نسبی، عددی، تبدیلی و سقف:
+   - set_shift_count: رساندن تعداد دقیق ماهانه shift برای nurseId (یا scope) به amount (مثلاً «۸ تا صبح» -> amount:8).
+   - adjust_shift_count: افزایش/کاهش نسبی تعداد shift برای nurseId به مقدار delta (مثلاً «۳ صبح بیشتر» -> delta:3، «۲ شب کمتر» -> delta:-2).
+   - convert_shift_type: تبدیل amount عدد از fromShift به shift در برنامه nurseId یا scope (مثلاً «۲ تا عصر علی را به صبح تبدیل کن» -> fromShift:'E', shift:'M', amount:2).
+   - cap_shift_count: تعیین سقف/کف ماهانه (mode:'max' یا 'min' یا 'exact') برای shift روی nurseId یا scope (مثلاً «هیچ طرحی بیشتر از ۷ شب نداشته باشد» -> scope:'tarhi', shift:'N', amount:7, mode:'max').
+۴. انتقال و جابه‌جایی:
+   - transfer_shift: انتقال amount عدد shift از nurseId به otherNurseId در dayStart (یا اگر تاریخ مشخص نشده dayStart:0 تا موتور زنجیره ایمن ۱روزه/۲روزه/واسطه۳نفره بسازد).
+   - swap_nurses: جابه‌جایی شیفت روز dayStart (و در صورت نیاز otherDay) بین nurseId و otherNurseId.
+۵. گروهی و تعادل‌بخش:
+   - bulk_assign: تنظیم/افزودن/کاهش دسته‌جمعی shift در scope و روزهای dayStart..dayEnd یا weekdays یا holidaysOnly (با delta یا amount).
+   - group_balance: متعادل‌سازی عادلانه shift (یا کل ساعات با shift:'') در محدوده scope (مثلاً «شب‌کاری طرحی‌ها متعادل شود»).
+   - balance_nights: متعادل‌سازی شب‌کاری کل هم‌رده‌ها (یا scope).
+   - balance_holidays: متعادل‌سازی شیفت‌های تعطیل و رسمی (یا scope).
+   - balance_fridays: متعادل‌سازی جمعه‌ها (یا scope).
+   - reduce_ot: کاهش اضافه‌کار nurseId یا scope یا بیشترین اضافه‌کارهای بخش (amount=تعداد شیفت).
+   - reduce_nights: کاهش شب‌های nurseId (اگر otherNurseId مشخص است حتماً از transfer_shift استفاده کن).
+۶. ایمنی، ترمیم و پرسش:
+   - fix_supervisor: تکمیل مسئول شیفت (*E/*N/*D) در روز dayStart یا کل ماه (dayStart=0).
+   - fix_long_off: شکستن آف‌های متوالیِ بیش از maxConsecOff روز بدون درخواست (کل بخش یا nurseId یا scope).
+   - fix_coverage: بستن کسری نیرو در dayStart یا کل ماه.
+   - rebalance_month: بهینه‌سازی متعادل کل ماه.
+   - answer_only: فقط اگر کاربر صرفاً سؤال تحلیلی پرسیده و هیچ تغییری نخواسته.
+
+═══ شرط‌های پیش‌نیاز (condition) ═══
+اگر بخشی از دستور مشروط است (مثل «اگر خرسند روز ۱۵ شب بود، بهاری را آف نکن» یا «فقط اگر اضافه‌کار علی زیر ۱۰۰ بود یک شب بده»)، فیلد condition را پر کن:
+- if_shift / if_not_shift: بررسی اینکه nurseId در dayNum برابر/مخالف shift است.
+- if_ot_below / if_ot_above: بررسی اینکه اضافه‌کار nurseId کمتر/بیشتر از value است.
+- if_holiday: بررسی تعطیل بودن dayNum.
+- if_count_above / if_count_below: بررسی اینکه تعداد شیفت shift برای nurseId بیشتر/کمتر از value است.
+
+═══ قوانین خروجی حیاتی ═══
+- قانون طلایی آف خالص: هرگاه سرپرستار درباره تعداد «آف» / «آف خالص» / «مرخصی ماهانه» پرستار صحبت کرد (مثل «آف‌های هژبر را به ۷ برسان» یا «۲ آف بیشتر»)، حتماً از shift: "OFF" و offMode: "pure" (بدون احتساب استراحت اجباری پس از شب؛ از فیلد زنده pureOff استفاده کن) استفاده کن! فقط اگر صراحتاً گفت «کل آف‌ها با استراحت بعد از شب» بگذار offMode: "total". هرگز آف را با M (صبح) اشتباه نگیر!
+- قانون طلایی دستورات دوبخشی جایگزینی: اگر سرپرستار گفت «A را روز d آف کن و B را جایگزینش کن»، حتماً فقط یک اقدام transfer_shift با nurseId=A، otherNurseId=B و dayStart=d (یا اگر بازه بود dayStart..dayEnd) برگردان؛ هرگز دو اقدام متناقض نساز که بخش دوم از دست برود!
+- قانون ارجاع به پیام قبلی: اگر سرپرستار گفت «حالا علی را بگذار جایش» یا «همون روز» یا «اونو»، حتماً از lastContext و history استفاده کن و nurseId/otherNurseId/dayStart/shift را کامل و صریح پر کن.
+- هرگز نگو «نمی‌شود» یا «نمی‌توانم»! همیشه بهترین actions را تولید کن.
+- در assistantSummaryFa هرگز ننویس «اعمال شد» یا «انجام شد» یا «اعمال می‌شود»؛ فقط بنویس چه تغییراتی «برای پیش‌نمایش و بررسی آماده می‌شود».
+- در دستورات چندبخش، همه اقدامات را به ترتیب منطقی در actions قرار بده (حداکثر ۱۲ اقدام).`;
+
+    const dowShort = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
+    const compactDays = payload.days.map(d => `${d.dayNum}:${dowShort[d.dowIdx] || d.dow}${d.isHoliday ? '*' : ''}`).join(' ');
+    const compactNurses = payload.nurses.map(n => {
+      const o = { id: n.id, name: n.name, tier: n.tierLabel, g: n.habitGroup || 0, ot: n.ot, maxOT: n.maxOT, pureOff: n.pureOff, c: n.counts };
+      if (n.canSupervise) o.sup = 1;
+      if (n.manualClinic) o.manualClinic = 1;
+      if (n.clinicFixedM) o.clinicFixedM = 1;
+      if (n.strictEN) o.strictEN = 1;
+      if (n.fixedMorning) o.fixedM = 1;
+      if (n.exemptNight) o.noN = 1;
+      if (n.allowedDays?.length) o.days = n.allowedDays;
+      return o;
+    });
+    const userInput = [
+      payload.lastContext && (payload.lastContext.nurseIds?.length || payload.lastContext.dayNums?.length)
+        ? `زمینه آخرین پیش‌نمایش/اقدام: ${JSON.stringify(payload.lastContext)}`
+        : '',
+      payload.history.length ? `گفت‌وگوی قبلی:\n${payload.history.slice(-4).map(h => `${h.role === 'user' ? 'سرپرستار' : 'دستیار'}: ${h.text}`).join('\n')}` : '',
+      `تنظیمات بخش: ${JSON.stringify(payload.ward)}`,
+      payload.ruleNotes.length ? `قوانین فعال:\n- ${payload.ruleNotes.join('\n- ')}` : '',
+      `تقویم ماه (* = تعطیل، 0=ش تا 6=ج): ${compactDays}`,
+      `پرستاران (pureOff=آف خالص بدون استراحت بعد از شب): ${JSON.stringify(compactNurses)}`,
+      `دستور سرپرستار: «${payload.message}»`
+    ].filter(Boolean).join('\n\n');
+
+    const modelCandidates = [
+      { model: 'gemini-helium', thinking: 'minimal', timeoutMs: 18000 },
+      { model: 'gemini-3.5-flash-lite', thinking: 'minimal', timeoutMs: 12000 },
+      { model: 'gemini-4-hydrogen', thinking: 'low', timeoutMs: 14000 }
+    ];
+    const activeCandidates = modelCandidates.filter(spec => !isModelRecentlyFailed(`cmd:${spec.model}`));
+    const candidatesToTry = activeCandidates.length ? activeCandidates : modelCandidates;
+    const clientCtrl = new AbortController();
+    const onClose = () => {
+      if (!res.writableEnded) clientCtrl.abort();
+    };
+    res.on('close', onClose);
+    let lastErr = '';
+    let lastStatus = 502;
+
+    try {
+      for (const apiKey of geminiKeys) {
+        if (Date.now() - startedAt > DEADLINE_MS || clientCtrl.signal.aborted) break;
+        const ai = new GoogleGenAI({ apiKey, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } });
+        for (const spec of candidatesToTry) {
+          if (clientCtrl.signal.aborted) break;
+          const remaining = DEADLINE_MS - (Date.now() - startedAt);
+          if (remaining < 3500) break;
+          const callTimeoutMs = Math.min(spec.timeoutMs, remaining);
+          try {
+            const interaction = await callGeminiInteractionWithTimeout(
+              ai,
+              {
+                model: spec.model,
+                store: false,
+                system_instruction: systemInstruction,
+                input: userInput,
+                generation_config: { thinking_level: spec.thinking },
+                response_format: {
+                  type: 'text',
+                  mime_type: 'application/json',
+                  schema: commandSchema
+                }
+              },
+              callTimeoutMs,
+              spec.model,
+              clientCtrl.signal
+            );
+            const outText = interaction?.output_text
+              || interaction?.steps?.filter(s => s.type === 'model_output').map(s => (s.content || []).filter(c => c.type === 'text').map(c => c.text).join('')).join('')
+              || '';
+            if (!outText) {
+              lastErr = 'پاسخ خالی از سرویس هوش مصنوعی دریافت شد.';
+              continue;
+            }
+            const parsed = parseLooseJSON(outText);
+            if (!parsed || typeof parsed !== 'object') {
+              lastErr = 'ساختار دستور دریافت‌شده از هوش مصنوعی کامل نبود.';
+              continue;
+            }
+            const command = sanitizeCommandResult(parsed, payload.validNurseIds, payload.maxDayNum);
+            return res.json({ ok: true, model: spec.model, elapsedMs: Date.now() - startedAt, command });
+          } catch (err) {
+            if (err?.isClientAbort || clientCtrl.signal.aborted) break;
+            const st = Number(err?.status || err?.statusCode || 0);
+            const msg = String(err?.message || err).slice(0, 180);
+            const isTimeout = isAbortOrTimeoutError(err);
+            if (isTimeout) {
+              console.log(`[ai-command] ${spec.model} timed out after ${Math.round(callTimeoutMs / 1000)}s; trying fallback`);
+            } else {
+              console.warn(`[ai-command] ${spec.model} failed (${st || 'err'}): ${msg}`);
+            }
+            lastErr = formatGeminiErrorFa(msg, st);
+            if (st === 401 || st === 403 || /API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)) {
+              lastStatus = st || 403;
+              break;
+            }
+            if (st === 429 || /RESOURCE_EXHAUSTED/i.test(msg)) {
+              lastStatus = 429;
+              continue;
+            }
+            if ([400, 404].includes(st)) {
+              markModelFailed(`cmd:${spec.model}`);
+            } else if (isTimeout) {
+              markModelFailed(`cmd:${spec.model}`, 90 * 1000);
+            }
+            lastStatus = isTimeout ? 504 : (st >= 400 && st < 600 ? st : 502);
+          }
+        }
+      }
+    } finally {
+      res.off('close', onClose);
+    }
+    if (res.writableEnded) return;
+
+    return res.status(lastStatus).json({ ok: false, error: lastErr || 'ارتباط با دستیار فرمان هوشمند برقرار نشد.' });
+  } catch (err) {
+    console.warn('[ai-command] unexpected error:', String(err?.message || err).slice(0, 180));
+    return res.status(500).json({ ok: false, error: 'خطای داخلی سرور هنگام تفسیر دستور هوشمند.' });
   }
 });
 
