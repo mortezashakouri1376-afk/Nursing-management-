@@ -1986,3 +1986,908 @@ test('Pure OFF fairness keeps active supervisors in [7..9] and balances Group 5 
   }
 });
 
+test('ShiftStudio pure helpers, invite-code removal, and voice endpoints contract', () => {
+  const studioCode = fs.readFileSync(path.resolve(process.cwd(), 'lib', 'shift-v59-studio.js'), 'utf8');
+  const mod = { exports: {} };
+  vm.runInNewContext(studioCode, { module: mod, exports: mod.exports, window: {}, globalThis: {} });
+  const { ShiftStudioPure } = mod.exports;
+
+  // 1. pure OFF excludes post-night rest OFF
+  assert.equal(ShiftStudioPure.computePureOff(['N', 'OFF', 'OFF', 'M', 'DN', 'OFF', 'E', 'OFF']), 2);
+
+  // 2. Fairness rows & spreads
+  const days = [
+    { dayNum: 1, idx: 0, isHoliday: false, isFriday: false },
+    { dayNum: 2, idx: 1, isHoliday: true, isFriday: true },
+    { dayNum: 3, idx: 2, isHoliday: false, isFriday: false },
+    { dayNum: 4, idx: 3, isHoliday: false, isFriday: false }
+  ];
+  const state = {
+    nurses: [
+      { id: 'n1', name: 'مسئول ۱', tier: 'staff', habitGroup: 1, canSupervise: true, maxOvertime: 80, targetHours: 20 },
+      { id: 'n2', name: 'مسئول ۲', tier: 'senior', habitGroup: 4, canSupervise: true, maxOvertime: 80, targetHours: 20 },
+      { id: 'n3', name: 'گروه ۵ الف', tier: 'novice', habitGroup: 5, canSupervise: false, maxOvertime: 100, targetHours: 20 },
+      { id: 'n4', name: 'گروه ۵ ب', tier: 'regular', habitGroup: 5, canSupervise: false, maxOvertime: 100, targetHours: 20 }
+    ],
+    shifts: { M: { hours: 7, normalCount: 1, holidayCount: 1 }, E: { hours: 7, normalCount: 1, holidayCount: 1 }, N: { hours: 13, normalCount: 1, holidayCount: 1 } },
+    requests: { n1: { 2: 'OFF_MANDATORY' }, n3: { 2: 'OFF_MANDATORY' }, n4: { 2: 'OFF_MANDATORY' } },
+    leaves: { n1: { 3: 'LEAVE_ANNUAL' } },
+    locks: { n1: { 8: 'M' } }
+  };
+  const variant = {
+    matrix: {
+      n1: ['M', 'OFF', 'N', 'OFF'],
+      n2: ['N', 'OFF', 'OFF', 'M'],
+      n3: ['E', 'M', 'OFF', 'OFF'],
+      n4: ['OFF', 'E', 'M', 'OFF']
+    }
+  };
+  const fair = ShiftStudioPure.computeFairnessRows(state, variant, days);
+  assert.equal(fair.rows.find(r => r.id === 'n1').pureOff, 1);
+  assert.equal(fair.rows.find(r => r.id === 'n1').leaves, 1);
+  assert.equal(fair.rows.find(r => r.id === 'n2').pureOff, 1);
+  assert.equal(fair.spreadByGroup.supervisorsPureOff.spread, 0);
+  assert.equal(fair.spreadByGroup.group5PureOff.spread, 0);
+
+  // 3. Week copy plan skips locked cells and mandatory OFFs
+  const longDays = Array.from({ length: 14 }, (_, i) => ({ dayNum: i + 1, idx: i }));
+  const weekMatrix = {
+    n1: ['M', 'E', 'N', 'OFF', 'M', 'E', 'OFF', 'OFF', 'OFF', 'OFF', 'OFF', 'OFF', 'OFF', 'OFF']
+  };
+  const copyPlan = ShiftStudioPure.computeWeekCopyPlan(
+    weekMatrix,
+    { n1: { 8: 'M' } },
+    { n1: { 9: 'OFF_MANDATORY' } },
+    'n1',
+    0,
+    [7],
+    14,
+    longDays
+  );
+  assert.equal(copyPlan.skipped, 2, 'Locked day 8 and mandatory OFF day 9 must be skipped');
+  assert.ok(copyPlan.ops.every(op => op.dayNum !== 8 && op.dayNum !== 9));
+
+  // 4. Carryover snapshot & day-1 post-night rest enforcement
+  const snap = ShiftStudioPure.computeCarryoverSnapshot(state, variant, days);
+  assert.equal(snap.nurses.n1.lastDayHasNight, false);
+  const nightVariant = { matrix: { n1: ['M', 'E', 'M', 'N'], n2: ['M', 'OFF', 'OFF', 'OFF'] } };
+  const nightSnap = ShiftStudioPure.computeCarryoverSnapshot(state, nightVariant, days);
+  assert.equal(nightSnap.nurses.n1.lastDayHasNight, true);
+  assert.equal(nightSnap.nurses.n1.remainingAnnualLeave, 29);
+  const nextMonthState = { nurses: state.nurses, requests: {}, carryoverCredits: {} };
+  const applied = ShiftStudioPure.applyCarryoverToMonth(nextMonthState, nightSnap, days);
+  assert.deepEqual([...applied.appliedRestIds], ['n1']);
+  assert.equal(nextMonthState.requests.n1[1], 'OFF_MANDATORY');
+
+  // 5. Day conflict detection
+  const conflicts = ShiftStudioPure.computeDayRequestConflicts(state, days);
+  assert.equal(conflicts[1].conflict, true, 'Day 2 with 3 OFFs leaves only 1 available for 3 required shifts');
+
+  // 6. Firewall check
+  assert.equal(ShiftStudioPure.isSwapPairAllowedByFirewall(state.nurses[0], state.nurses[2]), false);
+  assert.equal(ShiftStudioPure.isSwapPairAllowedByFirewall(state.nurses[2], state.nurses[3]), true);
+
+  // 7. Invite-code UI removed from active header & requests card
+  const plannerHtml = fs.readFileSync(path.resolve(process.cwd(), 'shift-planner.html'), 'utf8');
+  assert.ok(!plannerHtml.includes('id="syncModeBadgeBtn"'), 'Invite button must be removed from header');
+  assert.ok(plannerHtml.includes('id="studio-home"'), 'Live Tile Hub section must be mounted');
+  assert.ok(plannerHtml.includes('id="stBatchReqMount"'), 'Batch requests matrix mount must exist');
+  assert.ok(plannerHtml.includes('id="stRosterToolboxMount"'), 'Roster toolbox mount must exist');
+  assert.ok(plannerHtml.includes('lib/shift-v59-studio.js'), 'shift-v59-studio.js must be loaded');
+  assert.ok(plannerHtml.includes('lib/shift-v59-studio.css'), 'shift-v59-studio.css must be loaded');
+
+  // 8. Backend voice transcription & live WebSocket contracts
+  const serverSrc = fs.readFileSync(path.resolve(process.cwd(), 'server.js'), 'utf8');
+  assert.ok(serverSrc.includes('/api/shift/transcribe'), 'POST /api/shift/transcribe endpoint must exist');
+  assert.ok(serverSrc.includes('gemini-3.5-transcribe'), 'Transcription must use gemini-3.5-transcribe');
+  assert.ok(serverSrc.includes('/ws/shift-live'), 'Live voice WebSocket /ws/shift-live must exist');
+  assert.ok(serverSrc.includes('gemini-4-live'), 'Live voice must use gemini-4-live');
+  assert.ok(serverSrc.includes('Behavior.NON_BLOCKING'), 'Live tool call must use Behavior.NON_BLOCKING');
+  assert.ok(serverSrc.includes('noServer: true'), 'WebSocketServer must use noServer: true to avoid upgrade conflicts');
+  assert.ok(serverSrc.includes('transcript: cleanText'), 'Transcribe endpoint must return transcript field alongside text');
+  assert.ok(serverSrc.includes("name: 'stage_roster_changes'"), 'Live voice must declare stage_roster_changes tool');
+  assert.ok(serverSrc.includes("name: 'inspect_nurse_schedule'"), 'Live voice must declare inspect_nurse_schedule tool');
+  assert.ok(serverSrc.includes("name: 'confirm_pending_plan'"), 'Live voice must declare confirm_pending_plan tool');
+  assert.ok(serverSrc.includes("name: 'update_request_cell'"), 'Live voice must declare update_request_cell tool');
+  assert.ok(serverSrc.includes("name: 'app_control'"), 'Live voice must declare app_control tool');
+  assert.ok(serverSrc.includes("type: 'tool_call'"), 'Live voice server must emit tool_call events');
+  assert.ok(serverSrc.includes("msg.type === 'tool_result'"), 'Live voice server must forward real client tool_result back to Gemini');
+  assert.ok(serverSrc.includes("msg.type === 'context_update'"), 'Live voice server must handle mid-session context_update');
+  const toolDeclBlock = serverSrc.slice(
+    serverSrc.indexOf('function buildShiftLiveToolDeclarations'),
+    serverSrc.indexOf('function buildShiftLiveSystemInstruction')
+  );
+  assert.ok(toolDeclBlock.length > 200, 'buildShiftLiveToolDeclarations block must exist');
+  assert.ok(!/enum:\s*\[[^\]]*''[^\]]*\]/.test(toolDeclBlock), 'Gemini Live FunctionDeclaration enums must NOT contain empty strings (causes WS 1007)');
+  assert.ok(!serverSrc.includes('preview_queued_for_head_nurse_confirmation'), 'Server must not send fake instant tool responses');
+  assert.ok(plannerHtml.includes('window.ShiftChainSolver = ShiftChainSolver;'), 'ShiftChainSolver must be exposed on window for live voice actions');
+  assert.ok(plannerHtml.includes('window.SmartReplacer = SmartReplacer;'), 'SmartReplacer must be exposed on window for live voice actions');
+  assert.ok(studioCode.includes('data.transcript || data.text'), 'Client must read both data.transcript and data.text');
+  assert.ok(studioCode.includes("msg.type === 'inputTranscript'"), 'Client must handle server inputTranscript event');
+  assert.ok(studioCode.includes("msg.type === 'outputTranscript'"), 'Client must handle server outputTranscript event');
+  assert.ok(studioCode.includes('msg.commandFa || msg.commandText'), 'Client must read commandFa from propose_command fallback');
+  assert.ok(studioCode.includes('msg.error || msg.message'), 'Client must read msg.error from live WS error event');
+  assert.ok(studioCode.includes('id="stVoicePasscode"'), 'Voice sheet must provide inline passcode unlock when needsAuth is true');
+  assert.ok(studioCode.includes('id="stLivePreviewCard"'), 'Voice sheet must render in-sheet diff preview card');
+  assert.ok(studioCode.includes('id="stLiveStatusText"'), 'Voice sheet must have dedicated non-destructive status text element');
+  assert.ok(studioCode.includes('armThinkingWatchdog'), 'Live voice must arm a thinking recovery watchdog');
+  assert.ok(studioCode.includes('downsampleFloat32To16k'), 'Live voice must resample mobile mic audio down to 16kHz PCM');
+  assert.ok(studioCode.includes('startWebSpeechFallback'), 'Dictation mode must include browser quick-type fallback');
+  assert.ok(studioCode.includes('execServerAiCommandInSheet'), 'Dictation preview must execute in-sheet via execServerAiCommandInSheet');
+  assert.ok(serverSrc.includes("name: 'inspect_ward_overview'"), 'Live voice must declare inspect_ward_overview tool');
+  assert.ok(serverSrc.includes("name: 'stage_rules_update'"), 'Live voice must declare stage_rules_update tool');
+  assert.ok(serverSrc.includes("name: 'stage_staff_change'"), 'Live voice must declare stage_staff_change tool');
+  assert.ok(serverSrc.includes("name: 'stage_requests_and_locks'"), 'Live voice must declare stage_requests_and_locks tool');
+  assert.ok(serverSrc.includes("name: 'manage_carryover_templates'"), 'Live voice must declare manage_carryover_templates tool');
+  assert.ok(serverSrc.includes('sessionResumption'), 'Live voice server must enable sessionResumption');
+  assert.ok(!serverSrc.includes('transparent:'), 'sessionResumption must NOT pass transparent flag on Gemini Developer API');
+  assert.ok(serverSrc.includes('contextWindowCompression'), 'Live voice server must enable contextWindowCompression');
+  assert.ok(serverSrc.includes('serverMsg?.goAway'), 'Live voice server must handle goAway for seamless rollover');
+  assert.ok(serverSrc.includes("msg.type === 'ping'"), 'Live voice server must answer ping with pong');
+  assert.ok(serverSrc.includes('lastSessionMemory'), 'Live voice server must accept lastSessionMemory');
+  assert.ok(studioCode.includes("mode === 'history'"), 'Voice sheet must support history tab');
+  assert.ok(studioCode.includes('scheduleReconnect'), 'Client must auto-reconnect on unexpected socket drops');
+  assert.ok(studioCode.includes('startHeartbeat'), 'Client must send periodic ping keep-alive');
+  const resModeIdx = serverSrc.indexOf('{ useThinking: false, useResumption: true, useCompression: false, resumeHandle: \'\', compactTools: false }');
+  const minModeIdx = serverSrc.indexOf('{ useThinking: false, useResumption: false, useCompression: false, resumeHandle: \'\', compactTools: false }');
+  const compactModeIdx = serverSrc.indexOf('{ useThinking: false, useResumption: false, useCompression: false, resumeHandle: \'\', compactTools: true }');
+  assert.ok(resModeIdx > 0 && minModeIdx > resModeIdx && compactModeIdx > minModeIdx, 'Live voice must try direct+resumption, then minimal, then compactTools fallback');
+  assert.ok(serverSrc.includes('sc?.turnComplete'), 'Live voice server must handle sc?.turnComplete to clear thinking state');
+  const transcribeBlock = serverSrc.slice(
+    serverSrc.indexOf('/api/shift/transcribe'),
+    serverSrc.indexOf('/api/shift/transcribe') + 4200
+  );
+  assert.ok(transcribeBlock.includes('gemini-helium'), 'Transcribe endpoint must fall back to gemini-helium when primary returns empty or errors');
+});
+
+test('ShiftVoice actionable Live Voice tools stage, inspect, apply, cancel, undo, and update requests end-to-end', () => {
+  const studioCode = fs.readFileSync(path.resolve(process.cwd(), 'lib/shift-v59-studio.js'), 'utf8');
+  const sentMessages = [];
+  let undoCount = 0;
+  let savedCount = 0;
+  let refreshedCount = 0;
+  let viewHistory = [];
+  let appliedToast = '';
+
+  const mockState = {
+    wardName: 'قلب مردان',
+    jYear: 1405,
+    jMonth: 11,
+    nurses: [
+      { id: 'dh6', name: 'مرتضی شکوری', tier: 'senior', habitGroup: 5, flags: {} },
+      { id: 'dh9', name: 'هژبر محمدی', tier: 'senior', habitGroup: 5, flags: {} }
+    ],
+    requests: {}
+  };
+  const mockDays = [
+    { idx: 0, dayNum: 1, dow: 0, dowFull: 'شنبه', isHoliday: false },
+    { idx: 1, dayNum: 2, dow: 5, dowFull: 'پنج‌شنبه', isHoliday: false },
+    { idx: 2, dayNum: 3, dow: 6, dowFull: 'جمعه', isHoliday: true },
+    { idx: 3, dayNum: 4, dow: 0, dowFull: 'شنبه', isHoliday: false }
+  ];
+  const mockVariant = {
+    label: 'گزینه ۱: حداکثر عدالت',
+    matrix: {
+      dh6: ['M', 'N', 'OFF', 'M'],
+      dh9: ['OFF', 'M', 'E', 'OFF']
+    },
+    metrics: { openSlotsCount: 1 }
+  };
+
+  const mockApp = {
+    state: mockState,
+    activeVariantIdx: 0,
+    variants: [mockVariant],
+    undoStack: [],
+    redoStack: [],
+    getDays: () => mockDays,
+    getActiveVariant: () => mockVariant,
+    pushUndo(label) {
+      this.undoStack.push({ label, matrix: JSON.parse(JSON.stringify(mockVariant.matrix)) });
+      undoCount++;
+    },
+    undo() {
+      const prev = this.undoStack.pop();
+      if (prev) mockVariant.matrix = prev.matrix;
+    },
+    redo() {},
+    saveState() { savedCount++; },
+    refreshVariantAfterShortageChange() { refreshedCount++; },
+    renderVariants() {},
+    renderMatrix() {},
+    renderExportPreview() {},
+    toast(msg) { appliedToast = msg; }
+  };
+
+  const fakeWin = {
+    App: mockApp,
+    ShiftSolver: {
+      computeNurseStats: () => ({
+        dh6: { nights: 1, holidays: 0, overtime: 18, maxOvertime: 120 },
+        dh9: { nights: 0, holidays: 1, overtime: 6, maxOvertime: 120 }
+      })
+    },
+    ShiftChainSolver: {
+      countPureOffs: (row) => (row || []).filter((s, i) => s === 'OFF' && (i === 0 || !String(row[i - 1] || '').includes('N'))).length,
+      solveActions: (mx, actions) => {
+        const cloned = JSON.parse(JSON.stringify(mx));
+        const ops = [];
+        for (const a of actions) {
+          if (a.type === 'set_off' && a.nurseId && a.dayStart) {
+            const di = a.dayStart - 1;
+            const oldShift = cloned[a.nurseId][di];
+            if (oldShift !== 'OFF') {
+              cloned[a.nurseId][di] = 'OFF';
+              ops.push({ nurseId: a.nurseId, nurseName: mockState.nurses.find((n) => n.id === a.nurseId)?.name, dayNum: a.dayStart, oldShift, newShift: 'OFF' });
+            }
+          }
+        }
+        return {
+          titleFa: 'آف کردن شکوری روز ۴',
+          sourceTool: 'voice',
+          matrix: cloned,
+          ops,
+          beforeMetrics: { totalOvertime: 24, missingSupCount: 0, deficitCount: 0, longOffCount: 0 },
+          afterMetrics: { totalOvertime: 18, missingSupCount: 0, deficitCount: 0, longOffCount: 0 },
+          stepsFa: ['روز ۴ شکوری آف شد.'],
+          softNotesFa: []
+        };
+      }
+    },
+    SmartReplacer: {
+      cloneMatrix: (mx) => JSON.parse(JSON.stringify(mx))
+    },
+    SupervisorAI: { render() {}, pendingPlan: null, lastAppliedUndoLabel: '' },
+    ShiftStudio: { onAppRender() {}, goView(v) { viewHistory.push(v); } },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} }
+  };
+  fakeWin.window = fakeWin;
+  const ctx = {
+    window: fakeWin,
+    document: {
+      getElementById: () => null,
+      addEventListener() {},
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      createElement: () => ({ addEventListener() {}, setAttribute() {}, classList: { add() {}, remove() {} } })
+    },
+    WebSocket: { OPEN: 1 },
+    localStorage: fakeWin.localStorage,
+    console
+  };
+  vm.runInNewContext(studioCode, ctx);
+  const { ShiftVoice } = fakeWin;
+
+  // Wire mock WS open socket
+  ShiftVoice.ws = { readyState: 1, send: (s) => sentMessages.push(JSON.parse(s)) };
+  ShiftVoice.liveActive = true;
+
+  // 1. Name resolution & shift alias normalization
+  assert.equal(ShiftVoice.resolveNurseId('شکوری'), 'dh6');
+  assert.equal(ShiftVoice.resolveNurseId('dh9'), 'dh9');
+  const norm = ShiftVoice.normalizeShiftAction({ type: 'set_shift', nurseId: 'هژبر', dayStart: '2', shift: 'آف' });
+  assert.equal(norm.nurseId, 'dh9');
+  assert.equal(norm.dayStart, 2);
+  assert.equal(norm.shift, 'OFF');
+
+  // 2. Rich roster summary includes exact IDs & pure OFF counts
+  const summary = ShiftVoice.buildRosterSummary();
+  assert.ok(summary.includes('dh6:مرتضی شکوری'));
+  assert.ok(summary.includes('آف‌خالص='));
+  assert.ok(summary.includes('dh9:هژبر محمدی'));
+
+  // 3. inspect_nurse_schedule returns real schedule & counts
+  const insp = ShiftVoice.execInspectNurse('شکوری', mockApp);
+  assert.equal(insp.ok, true);
+  assert.equal(insp.nurseId, 'dh6');
+  assert.equal(insp.pureOff, 0, 'Day 3 OFF is post-night rest, so pureOff must be 0');
+  assert.equal(insp.totalOff, 1);
+
+  // 4. stage_roster_changes creates real in-sheet preview WITHOUT mutating roster yet
+  const staged = ShiftVoice.execStageRosterChanges({
+    titleFa: 'آف کردن شکوری روز ۴',
+    actions: [{ type: 'set_off', nurseId: 'شکوری', dayStart: 4, reasonFa: 'درخواست سرپرستار' }]
+  }, mockApp);
+  assert.equal(staged.ok, true);
+  assert.equal(staged.opsCount, 1);
+  assert.equal(staged.needsConfirmation, true);
+  assert.equal(mockVariant.matrix.dh6[3], 'M', 'Matrix must NOT mutate before confirmation');
+  assert.ok(ShiftVoice.pendingPlan, 'pendingPlan must be staged');
+
+  // 5. confirm_pending_plan (apply) commits mutation, pushes undo, refreshes, and emits context_update
+  const applied = ShiftVoice.applyStagedPlanInternal(mockApp);
+  assert.equal(applied.ok, true);
+  assert.equal(applied.applied, true);
+  assert.equal(mockVariant.matrix.dh6[3], 'OFF');
+  assert.equal(undoCount, 1);
+  assert.equal(refreshedCount, 1);
+  assert.ok(appliedToast.includes('1'));
+  assert.ok(sentMessages.some((m) => m.type === 'context_update'), 'Must send context_update after apply');
+
+  // 6. app_control undo restores original matrix & open_view switches view
+  const undone = ShiftVoice.execAppControl({ action: 'undo' }, mockApp);
+  assert.equal(undone.ok, true);
+  assert.equal(mockVariant.matrix.dh6[3], 'M');
+  const nav = ShiftVoice.execAppControl({ action: 'open_view', view: 'fairness' }, mockApp);
+  assert.equal(nav.ok, true);
+  assert.equal(fakeWin.ShiftStudio.currentView, 'fairness');
+
+  // 7. update_request_cell writes Step 3 requests & saves state
+  const reqRes = ShiftVoice.execUpdateRequestCell({ nurseId: 'هژبر', dayStart: 2, dayEnd: 3, brush: 'OFF_MANDATORY' }, mockApp);
+  assert.equal(reqRes.ok, true);
+  assert.equal(mockState.requests.dh9[2], 'OFF_MANDATORY');
+  assert.equal(mockState.requests.dh9[3], 'OFF_MANDATORY');
+  assert.ok(savedCount >= 1);
+
+  // 8. 16kHz PCM downsampling accuracy for Android/iOS native AudioContext rates
+  const src48k = new Float32Array(4800);
+  for (let i = 0; i < src48k.length; i++) src48k[i] = Math.sin((2 * Math.PI * 440 * i) / 48000);
+  const out48 = ShiftVoice.downsampleFloat32To16k(src48k, 48000);
+  assert.equal(out48.length, 1600, '48kHz buffer of 4800 samples must resample to 1600 samples at 16kHz');
+  assert.ok(Math.abs(out48[10] - Math.sin((2 * Math.PI * 440 * 30) / 48000)) < 0.01);
+
+  const src44k = new Float32Array(4410);
+  const out44 = ShiftVoice.downsampleFloat32To16k(src44k, 44100);
+  assert.equal(out44.length, Math.round(4410 / (44100 / 16000)), '44.1kHz buffer must resample accurately to 16kHz');
+
+  const src16k = new Float32Array(1024);
+  assert.equal(ShiftVoice.downsampleFloat32To16k(src16k, 16000), src16k, '16kHz input should pass through unchanged');
+});
+
+test('ShiftVoice executive tools, local history memory, structural undo, and auto-reconnect preserve conversation', () => {
+  const studioCode = fs.readFileSync(path.resolve(process.cwd(), 'lib/shift-v59-studio.js'), 'utf8');
+  const memStore = new Map();
+  const fakeLS = {
+    getItem: (k) => (memStore.has(k) ? memStore.get(k) : null),
+    setItem: (k, v) => memStore.set(k, String(v)),
+    removeItem: (k) => memStore.delete(k)
+  };
+  const mockState = {
+    wardName: 'CCU',
+    jYear: 1405,
+    jMonth: 11,
+    rules: {
+      restAfterNight: 'no_day_after',
+      maxConsecNights: 2,
+      maxConsecWork: 6,
+      maxConsecOff: 2,
+      minSenior: 1,
+      maxNovice: 2,
+      allowEN: false,
+      forbidEveningToMorning: true,
+      requireShiftSupervisor: true
+    },
+    shifts: {
+      M: { enabled: true, normalCount: 4, holidayCount: 2, hours: 7 },
+      E: { enabled: true, normalCount: 3, holidayCount: 2, hours: 7 },
+      N: { enabled: true, normalCount: 3, holidayCount: 2, hours: 13 },
+      L: { enabled: false, normalCount: 0, holidayCount: 0, hours: 13 }
+    },
+    dailyOverrides: {},
+    nurses: [
+      { id: 'dh1', name: 'سارا رضایی', tier: 'senior', habitGroup: 5, targetHours: 154, maxOvertime: 120, flags: {} },
+      { id: 'dh2', name: 'علی کریمی', tier: 'regular', habitGroup: 3, targetHours: 154, maxOvertime: 100, flags: {} }
+    ],
+    requests: {},
+    locks: {},
+    leaves: {},
+    specialRules: {}
+  };
+  const mockDays = [
+    { idx: 0, dayNum: 1, dow: 0, dowFull: 'شنبه', isHoliday: false },
+    { idx: 1, dayNum: 2, dow: 5, dowFull: 'پنج‌شنبه', isHoliday: false },
+    { idx: 2, dayNum: 3, dow: 6, dowFull: 'جمعه', isHoliday: true }
+  ];
+  const mockVariant = {
+    label: 'گزینه ۱',
+    matrix: { dh1: ['M', 'N', 'OFF'], dh2: ['OFF', 'M', 'E'] },
+    metrics: { openSlotsCount: 0 }
+  };
+  const mockApp = {
+    state: mockState,
+    activeVariantIdx: 0,
+    variants: [mockVariant],
+    undoStack: [],
+    redoStack: [],
+    getDays: () => mockDays,
+    getActiveVariant: () => mockVariant,
+    pushUndo() {},
+    saveState() {},
+    toast() {},
+    bindInputsFromState() {},
+    renderNurseList() {},
+    populateReqNurseSelect() {},
+    renderRequestCalendar() {},
+    renderConflictPreview() {},
+    updateHeaderMeta() {}
+  };
+  const fakeWin = {
+    App: mockApp,
+    ShiftSolver: { computeNurseStats: () => ({ dh1: { nights: 1, holidays: 0, overtime: 12, maxOvertime: 120 }, dh2: { nights: 0, holidays: 1, overtime: 0, maxOvertime: 100 } }) },
+    ShiftStudio: { onAppRender() {}, renderBatchMatrix() {}, renderTemplatesPanel() {}, renderHomeTiles() {}, applyTemplate() {}, deleteTemplate() {} },
+    localStorage: fakeLS
+  };
+  fakeWin.window = fakeWin;
+  vm.runInNewContext(studioCode, {
+    window: fakeWin,
+    document: { getElementById: () => null, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ addEventListener() {}, setAttribute() {}, classList: { add() {}, remove() {} } }) },
+    WebSocket: { OPEN: 1, CLOSED: 3 },
+    localStorage: fakeLS,
+    setTimeout: () => 999,
+    clearTimeout() {},
+    setInterval: () => 998,
+    clearInterval() {},
+    console
+  });
+  const { ShiftVoice } = fakeWin;
+
+  // 1. inspect_ward_overview returns active rules, staffing, fairness, and variant info
+  const ov = ShiftVoice.execInspectWardOverview({}, mockApp);
+  assert.equal(ov.ok, true);
+  assert.equal(ov.rules.maxConsecNights, 2);
+  assert.equal(ov.shiftStaffing.M.normal, 4);
+  assert.equal(ov.variants.length, 1);
+
+  // 2. stage_rules_update -> apply -> undo restores original rule & staffing
+  const rStage = ShiftVoice.execStageRulesUpdate({
+    titleFa: 'فعال‌سازی EN و کاهش شب متوالی',
+    maxConsecNights: 1,
+    allowEN: true,
+    shiftStaffing: [{ shift: 'N', normalCount: 2 }],
+    dailyOverride: { dayNum: 3, M: 3 }
+  }, mockApp);
+  assert.equal(rStage.ok, true);
+  assert.equal(rStage.needsConfirmation, true);
+  assert.equal(mockState.rules.maxConsecNights, 2, 'Rules must NOT mutate before confirmation');
+  const rApply = ShiftVoice.applyStagedPlanInternal(mockApp);
+  assert.equal(rApply.ok, true);
+  assert.equal(mockState.rules.maxConsecNights, 1);
+  assert.equal(mockState.rules.allowEN, true);
+  assert.equal(mockState.shifts.N.normalCount, 2);
+  assert.equal(mockState.dailyOverrides[3].M, 3);
+  ShiftVoice.undoLastApplied();
+  assert.equal(mockState.rules.maxConsecNights, 2, 'Structural undo must restore maxConsecNights');
+  assert.equal(mockState.rules.allowEN, false, 'Structural undo must restore allowEN');
+  assert.equal(mockState.shifts.N.normalCount, 3, 'Structural undo must restore shift staffing');
+  assert.equal(mockState.dailyOverrides[3], undefined, 'Structural undo must restore dailyOverrides');
+
+  // 3. stage_staff_change add -> apply -> undo, and special rule
+  const sAdd = ShiftVoice.execStageStaffChange({
+    operation: 'add',
+    titleFa: 'افزودن مریم احمدی',
+    name: 'مریم احمدی',
+    tier: 'tarhi',
+    habitGroup: 2,
+    maxOvertime: 80
+  }, mockApp);
+  assert.equal(sAdd.ok, true);
+  ShiftVoice.applyStagedPlanInternal(mockApp);
+  assert.equal(mockState.nurses.length, 3);
+  assert.equal(mockState.nurses[2].name, 'مریم احمدی');
+  ShiftVoice.undoLastApplied();
+  assert.equal(mockState.nurses.length, 2, 'Structural undo must revert nurse addition');
+
+  const sRule = ShiftVoice.execStageStaffChange({
+    operation: 'set_special_rule',
+    titleFa: 'قانون ویژه کریمی',
+    nurseId: 'کریمی',
+    specialRuleText: 'جمعه‌ها حتی‌الامکان آف باشد'
+  }, mockApp);
+  assert.equal(sRule.ok, true);
+  ShiftVoice.applyStagedPlanInternal(mockApp);
+  assert.equal(mockState.specialRules.dh2.length, 1);
+
+  // 4. stage_requests_and_locks batch & undo
+  const bReq = ShiftVoice.execStageRequestsAndLocks({
+    titleFa: 'مرخصی سارا روز ۱ و ۲',
+    nurseId: 'رضایی',
+    dayStart: 1,
+    dayEnd: 2,
+    brush: 'LEAVE'
+  }, mockApp);
+  assert.equal(bReq.ok, true);
+  ShiftVoice.applyStagedPlanInternal(mockApp);
+  assert.equal(mockState.leaves.dh1[1], 'LEAVE_ANNUAL');
+  assert.equal(mockState.requests.dh1[2], 'OFF_MANDATORY');
+  ShiftVoice.undoLastApplied();
+  assert.equal(mockState.leaves.dh1?.[1], undefined);
+
+  // 5. Local history persistence, max-30 cap, and last-session memory
+  ShiftVoice.pushLiveLog('user', 'سقف شب متوالی رو روی ۱ بذار', true);
+  ShiftVoice.pushLiveLog('ai', 'پیش‌نمایش آماده تأیید شماست.', true);
+  ShiftVoice.recordAppliedAction('کاهش شب متوالی');
+  const hist1 = ShiftVoice.loadHistory();
+  assert.equal(hist1.length, 1);
+  assert.ok(hist1[0].title.includes('سقف شب متوالی'));
+  assert.ok(hist1[0].actionsApplied.includes('کاهش شب متوالی'));
+
+  // Start a fresh session and confirm previous session surfaces as memory!
+  const prevId = ShiftVoice.activeSessionId;
+  ShiftVoice.memoryDismissedForSession = false;
+  ShiftVoice.activeSessionId = 'vs_new_session';
+  const mem = ShiftVoice.getLastSessionMemory();
+  assert.ok(mem.includes('کاهش شب متوالی'), 'Next live session must inherit last session memory');
+  ShiftVoice.continueFromHistorySession(prevId);
+  assert.equal(ShiftVoice.mode, 'live');
+  assert.ok(ShiftVoice.liveLogs.some((m) => m.text.includes('سقف شب متوالی')));
+
+  // 6. Auto-reconnect preserves liveLogs and pendingPlan and deduplicates back-to-back onerror+onclose
+  ShiftVoice.pendingPlan = { kind: 'structural', titleFa: 'پیش‌نمایش در حال بررسی', diffRows: [{ label: 'تست', before: '1', after: '2' }] };
+  ShiftVoice.userRequestedStop = false;
+  ShiftVoice.isOpen = true;
+  ShiftVoice.reconnectAttempts = 0;
+  ShiftVoice.clearReconnectTimer();
+  ShiftVoice.scheduleReconnect('network_blip');
+  ShiftVoice.scheduleReconnect('ws_close');
+  assert.equal(ShiftVoice.reconnecting, true);
+  assert.equal(ShiftVoice.reconnectAttempts, 1, 'Back-to-back onerror+onclose must increment reconnectAttempts only once');
+  assert.ok(ShiftVoice.liveLogs.length >= 1, 'Reconnect must preserve transcript logs');
+  assert.ok(ShiftVoice.pendingPlan, 'Reconnect must preserve pending preview card');
+  assert.equal(typeof ShiftVoice.armStableConnTimer, 'function');
+  assert.equal(typeof ShiftVoice.clearStableConnTimer, 'function');
+
+  // 7. Max 30 session cap
+  const many = Array.from({ length: 38 }, (_, i) => ({ id: `vs_${i}`, title: `s${i}`, messages: [], actionsApplied: [], summaryFa: '' }));
+  ShiftVoice.saveHistory(many);
+  assert.equal(ShiftVoice.loadHistory().length, 30, 'History must cap at 30 sessions');
+
+  // 8. Clear history
+  ShiftVoice.clearAllHistory();
+  assert.equal(ShiftVoice.loadHistory().length, 0);
+
+  // 9. Server handshake guarantees: wait for setupComplete, compactTools fallback, permanent close codes non-recoverable
+  const serverCode = fs.readFileSync(path.resolve(process.cwd(), 'server.js'), 'utf8');
+  assert.ok(serverCode.includes('serverMsg?.setupComplete'), 'server.js must await setupComplete before emitting ready');
+  assert.ok(serverCode.includes('compactTools'), 'server.js must include compactTools fallback');
+  assert.ok(serverCode.includes('isPermanentLiveCloseCode'), 'server.js must classify 1007/1008/1003/1009 as non-recoverable');
+  assert.ok(
+    /useResumption:\s*true,\s*useCompression:\s*false/.test(serverCode),
+    'server.js must try sessionResumption without contextWindowCompression before fallback'
+  );
+  assert.ok(
+    /startInProgress\s*=\s*false;[\s\S]{0,120}recoverable:\s*false/.test(serverCode),
+    'server.js must emit recoverable: false when all connect modes fail'
+  );
+  assert.ok(
+    serverCode.includes('activeShiftLiveByHandle') && serverCode.includes('isStaleResumeHandleError'),
+    'server.js must release previous resumeHandle session locks and clear stale/busy handles'
+  );
+  assert.ok(
+    /const triggerSeamlessRollover\s*=\s*async[\s\S]{0,420}closeUpstreamOnly\(\)/.test(serverCode),
+    'triggerSeamlessRollover must close existing upstream session BEFORE connecting with the same resumeHandle'
+  );
+  assert.ok(
+    !/this\.reconnectAttempts\s*=\s*0;[\s\S]{0,120}this\.liveStatus\s*=/.test(studioCode),
+    'ShiftVoice must not immediately reset reconnectAttempts on ready before stability timer'
+  );
+});
+
+test('ShiftChainSolver multi-scenario upgrade, 8 new actions, server wiring & ShiftVoice scenario switching', () => {
+  const serverCode = fs.readFileSync(path.resolve(process.cwd(), 'server.js'), 'utf8');
+  const htmlCode = fs.readFileSync(path.resolve(process.cwd(), 'shift-planner.html'), 'utf8');
+  const studioCode = fs.readFileSync(path.resolve(process.cwd(), 'lib/shift-v59-studio.js'), 'utf8');
+  const swCode = fs.readFileSync(path.resolve(process.cwd(), 'sw.js'), 'utf8');
+
+  const newActions = [
+    'pair_coworkers', 'avoid_coworkers', 'set_off_block', 'alternating_weekends',
+    'swap_shift_blocks', 'protect_consecutive_work', 'multi_nurse_rotate', 'optimize_fairness_all'
+  ];
+
+  // 1. Server declares all 8 + 4 new actions in unified SHIFT_SOLVER_ACTION_TYPES and wires them across Audit, ai-command, and Live Voice
+  const typesBlockMatch = serverCode.match(/const SHIFT_SOLVER_ACTION_TYPES\s*=\s*\[([\s\S]*?)\];/);
+  assert.ok(typesBlockMatch, 'server.js must define unified SHIFT_SOLVER_ACTION_TYPES');
+  for (const act of newActions) {
+    assert.ok(typesBlockMatch[1].includes(`'${act}'`), `SHIFT_SOLVER_ACTION_TYPES must include ${act}`);
+  }
+  const usageCount = (serverCode.match(/SHIFT_SOLVER_ACTION_TYPES/g) || []).length;
+  assert.ok(usageCount >= 5, `SHIFT_SOLVER_ACTION_TYPES must be reused across sanitizer, audit, command, and Live Voice (found ${usageCount})`);
+  assert.ok(serverCode.includes('SHIFT_SOLVER_MODES'), 'server.js must define SHIFT_SOLVER_MODES');
+  assert.ok(serverCode.includes("nurseIds: { type: 'array'"), 'ai-command schema must include nurseIds');
+  assert.ok(serverCode.includes('nurseIds: { type: Type.ARRAY'), 'Live Voice schema must include nurseIds');
+  assert.ok(serverCode.includes('scenarioIndex: { type: Type.INTEGER'), 'confirm_pending_plan must accept scenarioIndex');
+
+  // 2. Live Voice scope/type enums remain valid Type.STRING and free of empty strings
+  assert.ok(/scope:\s*\{\s*type:\s*Type\.STRING/.test(serverCode), 'Live Voice scope must use Type.STRING');
+  const stageIdx = serverCode.indexOf("name: 'stage_roster_changes'");
+  const nextToolIdx = serverCode.indexOf("name: 'inspect_nurse_schedule'");
+  const stageBlock = serverCode.slice(stageIdx, nextToolIdx);
+  assert.ok(!/enum:\s*\[[^\]]*''[^\]]*\]/.test(stageBlock), 'Live Voice stage_roster_changes enums must not contain empty string');
+
+  // 3. shift-planner.html implements solver upgrades & SupervisorAI scenario cards
+  for (const sym of [
+    'computeFairnessScore(',
+    'findDeepChain(',
+    'diagnoseBlockingRules(',
+    'buildScenarioRecord(',
+    'selectScenario(',
+    'blockingRulesFa',
+    'selectScenario(idx)',
+    'applyScenario(idx)'
+  ]) {
+    assert.ok(htmlCode.includes(sym), `shift-planner.html must define ${sym}`);
+  }
+  for (const act of newActions) {
+    assert.ok(htmlCode.includes(`'${act}'`) || htmlCode.includes(`"${act}"`), `shift-planner.html solver must handle ${act}`);
+  }
+
+  // 4. SW bumped past v59-9
+  assert.ok(/cardiac-ward-v59-1[012]/.test(swCode), 'sw.js cache version should be bumped to v59-10+');
+
+  // 5. ShiftVoice normalizes nurseIds, switches scenarios, and applies selected scenarioIndex
+  const sandbox = {
+    console,
+    Date,
+    Math,
+    JSON,
+    Intl,
+    setTimeout,
+    clearTimeout,
+    document: {
+      getElementById: () => null,
+      createElement: () => ({ setAttribute() {}, addEventListener() {}, classList: { add() {}, remove() {} } }),
+      body: { appendChild() {} },
+      addEventListener() {}
+    },
+    localStorage: {
+      _m: new Map(),
+      getItem(k) { return this._m.has(k) ? this._m.get(k) : null; },
+      setItem(k, v) { this._m.set(k, String(v)); },
+      removeItem(k) { this._m.delete(k); }
+    },
+    window: null
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(studioCode, sandbox);
+  const { ShiftVoice } = sandbox;
+
+  const mockApp = {
+    state: {
+      nurses: [
+        { id: 'n1', name: 'زهرا رضایی', tier: 'regular', canSupervise: false },
+        { id: 'n2', name: 'علی محمدی', tier: 'regular', canSupervise: false },
+        { id: 'n3', name: 'سارا کریمی', tier: 'regular', canSupervise: false }
+      ],
+      rules: {},
+      shifts: {}
+    },
+    variant: { matrix: { n1: ['M'], n2: ['E'], n3: ['OFF'] } },
+    getActiveVariant() { return this.variant; },
+    getDays() { return [{ dayNum: 1, dow: 0, isHoliday: false }]; },
+    pushUndo() {},
+    refreshVariantAfterShortageChange() {},
+    toast() {}
+  };
+  sandbox.App = mockApp;
+
+  const norm = ShiftVoice.normalizeShiftAction({
+    type: 'multi_nurse_rotate',
+    nurseIds: ['زهرا رضایی', 'علی محمدی', 'n3', 'زهرا رضایی'],
+    dayStart: 1,
+    reasonFa: 'چرخش سه‌نفره'
+  }, mockApp);
+  assert.deepEqual(Array.from(norm.nurseIds), ['n1', 'n2', 'n3'], 'normalizeShiftAction must resolve and dedupe nurseIds');
+
+  // Mock ShiftChainSolver.selectScenario
+  const plan0 = {
+    ops: [{ nurseId: 'n1', nurseName: 'زهرا', dayNum: 1, oldShift: 'M', newShift: 'E' }],
+    matrix: { n1: ['E'], n2: ['E'], n3: ['OFF'] },
+    beforeMetrics: { fairnessScore: 70, totalOvertime: 10, missingSupCount: 0, openSlotsCount: 0 },
+    afterMetrics: { fairnessScore: 72, totalOvertime: 10, missingSupCount: 0, openSlotsCount: 0 },
+    softNotesFa: []
+  };
+  const plan1 = {
+    ops: [{ nurseId: 'n1', nurseName: 'زهرا', dayNum: 1, oldShift: 'M', newShift: 'OFF' }, { nurseId: 'n3', nurseName: 'سارا', dayNum: 1, oldShift: 'OFF', newShift: 'M' }],
+    matrix: { n1: ['OFF'], n2: ['E'], n3: ['M'] },
+    beforeMetrics: { fairnessScore: 70, totalOvertime: 10, missingSupCount: 0, openSlotsCount: 0 },
+    afterMetrics: { fairnessScore: 84, totalOvertime: 8, missingSupCount: 0, openSlotsCount: 0 },
+    softNotesFa: []
+  };
+  const scenarios = [
+    { id: 'min', labelFa: 'کمترین تغییر', riskLevel: 'safe', opsCount: 1, fairnessScore: 72, fairnessDelta: 2, otDelta: 0, openSlotsDelta: 0, relaxedRulesFa: [], recommended: true, plan: plan0 },
+    { id: 'fair', labelFa: 'بیشترین عدالت', riskLevel: 'safe', opsCount: 2, fairnessScore: 84, fairnessDelta: 14, otDelta: -2, openSlotsDelta: 0, relaxedRulesFa: [], recommended: false, plan: plan1 }
+  ];
+  sandbox.ShiftChainSolver = {
+    selectScenario(plan, idx) {
+      const i = Math.max(0, Math.min(plan.scenarios.length - 1, Number(idx) || 0));
+      return { ...plan.scenarios[i].plan, titleFa: plan.titleFa, scenarios: plan.scenarios, selectedScenarioIdx: i };
+    }
+  };
+  ShiftVoice.pendingPlan = { ...plan0, kind: 'roster', titleFa: 'تست سناریو', scenarios, selectedScenarioIdx: 0 };
+  ShiftVoice.selectPreviewScenario(1);
+  assert.equal(ShiftVoice.pendingPlan.selectedScenarioIdx, 1);
+  assert.equal(ShiftVoice.pendingPlan.afterMetrics.fairnessScore, 84);
+
+  const html = ShiftVoice.renderLivePreviewCard();
+  assert.ok(html.includes('st-scen-grid'), 'Voice preview card must render scenario comparison grid');
+  assert.ok(html.includes('گزینه 1') && html.includes('گزینه 2'), 'Voice preview card must show both options');
+
+  // Apply option 1 (index 0) explicitly via scenarioIndex override
+  const applyRes = ShiftVoice.applyStagedPlanInternal(mockApp, 0);
+  assert.equal(applyRes.ok, true);
+  assert.equal(mockApp.variant.matrix.n1[0], 'E', 'Applying scenarioIndex=0 must commit plan0 matrix');
+});
+
+test('ShiftChainSolver LNS engine, 4 new actions, and unified Audit/Chat/Voice wiring', () => {
+  const serverCode = fs.readFileSync(path.resolve(process.cwd(), 'server.js'), 'utf8');
+  const htmlCode = fs.readFileSync(path.resolve(process.cwd(), 'shift-planner.html'), 'utf8');
+  const studioCode = fs.readFileSync(path.resolve(process.cwd(), 'lib/shift-v59-studio.js'), 'utf8');
+
+  const round2Actions = ['balance_pure_off', 'smooth_fatigue', 'clear_nurse_week', 'fix_finding'];
+  const typesBlockMatch = serverCode.match(/const SHIFT_SOLVER_ACTION_TYPES\s*=\s*\[([\s\S]*?)\];/);
+  assert.ok(typesBlockMatch, 'server.js must define SHIFT_SOLVER_ACTION_TYPES');
+  for (const act of round2Actions) {
+    assert.ok(typesBlockMatch[1].includes(`'${act}'`), `SHIFT_SOLVER_ACTION_TYPES must include ${act}`);
+    assert.ok(htmlCode.includes(`'${act}'`) || htmlCode.includes(`"${act}"`), `shift-planner.html must handle ${act}`);
+  }
+
+  for (const sym of ['solverActions', 'recommendedActions', 'sanitizeShiftActionItem', 'SHIFT_SOLVER_MODES']) {
+    assert.ok(serverCode.includes(sym), `server.js must include ${sym}`);
+  }
+  for (const sym of ['solveWithLNS(', 'previewAllAiFindings(', 'retryDeeperMode(', 'solverModeUsed', 'اصلاح هوشمند همه یافته‌های AI']) {
+    assert.ok(htmlCode.includes(sym), `shift-planner.html must include ${sym}`);
+  }
+  for (const sym of ['retryWithDeeperSolver(', 'out.auditFindings =', "solverMode: cmdPayload.solverMode || 'creative'"]) {
+    assert.ok(studioCode.includes(sym), `lib/shift-v59-studio.js must include ${sym}`);
+  }
+
+  // Exercise ShiftChainSolver LNS & new actions via existing createHarness on sample ward
+  const h = createHarness();
+  h.App.loadSampleWard();
+  const state = h.core.getState();
+  const days = h.core.getDays();
+  const v = h.core.ShiftSolver.generateAll(state, days)[0];
+  h.App.state.results = [v];
+  h.App.state.activeVariantIdx = 0;
+  const baseMx = v.matrix;
+  const { ShiftChainSolver, SupervisorAI } = h.core;
+
+  // Test LNS repair directly
+  const staff = state.nurses.filter((n) => n.tier !== 'head' && !n.isHead);
+  assert.ok(staff.length >= 4, 'Sample ward must have staff nurses');
+  const pinNurse = staff[0];
+  const lnsRes = ShiftChainSolver.solveWithLNS(baseMx, [{ nurseId: pinNurse.id, dayIdx: 5, shift: 'OFF' }], state, days, {
+    restarts: 3, radiusDays: 2, timeBudgetMs: 180, allowSoftOT: true
+  });
+  assert.ok(lnsRes && typeof lnsRes.ok === 'boolean', 'solveWithLNS must return structured result');
+
+  // Test new actions via solveActions
+  for (const act of [
+    { type: 'balance_pure_off', scope: 'all' },
+    { type: 'smooth_fatigue', scope: 'all', amount: 4 },
+    { type: 'clear_nurse_week', nurseId: pinNurse.id, dayStart: 10, dayEnd: 13 },
+    { type: 'fix_finding', category: 'fatigue', nurseIds: [pinNurse.id], days: [10] }
+  ]) {
+    const plan = ShiftChainSolver.solveActions(baseMx, [act], state, days, { solverMode: 'creative', sourceTool: 'chat' });
+    assert.ok(plan && Array.isArray(plan.ops), `${act.type} must return plan with ops array`);
+    assert.equal(plan.solverModeUsed, 'creative', `${act.type} must preserve solverModeUsed`);
+  }
+
+  // Verify SupervisorAI.previewAllAiFindings + retryDeeperMode with AI solverActions
+  const vk = SupervisorAI.getVariantKey();
+  SupervisorAI.reportsByVariant[vk] = {
+    source: 'ai',
+    summaryFa: 'گزارش آزمایشی',
+    score: 78,
+    findings: [
+      {
+        title: 'فشردگی کاری پرستار',
+        category: 'fatigue',
+        severity: 'warning',
+        nurseIds: [pinNurse.id],
+        days: [10],
+        solverActions: [{ type: 'smooth_fatigue', nurseId: pinNurse.id, amount: 3 }]
+      }
+    ]
+  };
+  SupervisorAI.pendingPlan = null;
+  SupervisorAI.previewAllAiFindings();
+  assert.ok(Array.isArray(SupervisorAI.lastActionsByVariant[vk]) && SupervisorAI.lastActionsByVariant[vk].length >= 1, 'previewAllAiFindings must record AI solverActions');
+  if (SupervisorAI.pendingPlan) {
+    assert.equal(SupervisorAI.pendingPlan.solverModeUsed, 'creative', 'previewAllAiFindings must use creative mode');
+  }
+  SupervisorAI.retryDeeperMode('relax_soft');
+  if (SupervisorAI.pendingPlan) {
+    assert.equal(SupervisorAI.pendingPlan.solverModeUsed, 'relax_soft', 'retryDeeperMode must re-run with requested solverMode');
+  }
+
+  // Test ShiftVoice retryWithDeeperSolver + normalizeShiftAction category/days + inspect_ward_overview auditFindings
+  const studioSandbox = {
+    console, Date, Math, JSON, Intl, setTimeout, clearTimeout,
+    document: { getElementById: () => null, createElement: () => ({ setAttribute() {}, addEventListener() {}, classList: { add() {}, remove() {} } }), body: { appendChild() {} }, addEventListener() {} },
+    localStorage: { _m: new Map(), getItem(k) { return this._m.has(k) ? this._m.get(k) : null; }, setItem(k, v) { this._m.set(k, String(v)); }, removeItem(k) { this._m.delete(k); } },
+    window: null
+  };
+  studioSandbox.window = studioSandbox;
+  studioSandbox.globalThis = studioSandbox;
+  vm.runInNewContext(studioCode, studioSandbox);
+  const { ShiftVoice } = studioSandbox;
+  const mockApp = {
+    state,
+    variant: v,
+    getActiveVariant() { return this.variant; },
+    getDays() { return days; },
+    pushUndo() {}, refreshVariantAfterShortageChange() {}, toast() {}
+  };
+  studioSandbox.App = mockApp;
+  studioSandbox.ShiftChainSolver = ShiftChainSolver;
+
+  const normFix = ShiftVoice.normalizeShiftAction({
+    type: 'fix_finding', category: 'fatigue', nurseIds: [pinNurse.id], days: [3, '4', 99]
+  }, mockApp);
+  assert.equal(normFix.category, 'fatigue');
+  assert.deepEqual(Array.from(normFix.days), [3, 4]);
+
+  const ov = ShiftVoice.execInspectWardOverview({}, mockApp);
+  assert.ok(Array.isArray(ov.auditFindings), 'execInspectWardOverview must attach auditFindings array');
+
+  ShiftVoice.pendingPlan = {
+    kind: 'roster', titleFa: 'تست دست بازتر', sourceActions: [{ type: 'smooth_fatigue', scope: 'all', amount: 4 }],
+    ops: [], matrix: baseMx, solverModeUsed: 'balanced',
+    beforeMetrics: { fairnessScore: 40, totalOvertime: 10, missingSupCount: 0, openSlotsCount: 0 },
+    afterMetrics: { fairnessScore: 42, totalOvertime: 10, missingSupCount: 0, openSlotsCount: 0 },
+    softNotesFa: []
+  };
+  const prevHtml = ShiftVoice.renderLivePreviewCard();
+  assert.ok(prevHtml.includes('دست بازتر'), 'Voice preview card must offer deeper solver button');
+  ShiftVoice.retryWithDeeperSolver('creative');
+  assert.equal(ShiftVoice.pendingPlan.solverModeUsed, 'creative', 'retryWithDeeperSolver must re-run with requested solverMode');
+});
+
+test('Fullscreen 3D Studio removed; practical Audit Radar hero, 3D icons, and tactile click/tilt motion active', () => {
+  const serverCode = fs.readFileSync(path.resolve(process.cwd(), 'server.js'), 'utf8');
+  const htmlCode = fs.readFileSync(path.resolve(process.cwd(), 'shift-planner.html'), 'utf8');
+  const swCode = fs.readFileSync(path.resolve(process.cwd(), 'sw.js'), 'utf8');
+  const studioCode = fs.readFileSync(path.resolve(process.cwd(), 'lib/shift-v59-studio.js'), 'utf8');
+  const studioCss = fs.readFileSync(path.resolve(process.cwd(), 'lib/shift-v59-studio.css'), 'utf8');
+
+  // 1. No separate 3D Studio file, menu item, or Live Voice enum
+  assert.equal(fs.existsSync(path.resolve(process.cwd(), 'lib/shift-3d-studio.js')), false, 'lib/shift-3d-studio.js must be deleted');
+  assert.ok(!serverCode.includes('/lib/shift-3d-studio.js'), 'server.js must not whitelist shift-3d-studio.js');
+  assert.ok(!serverCode.includes("'studio3d'"), 'Live Voice app_control enum must not include studio3d');
+  assert.ok(swCode.includes('cardiac-ward-v59-12') && !swCode.includes('shift-3d-studio.js'), 'sw.js must be bumped to v59-12 without shift-3d-studio.js');
+
+  assert.ok(!htmlCode.includes('shift-3d-studio.js'), 'shift-planner.html must not load shift-3d-studio.js');
+  assert.ok(!htmlCode.includes('id="studio-3d"') && !htmlCode.includes('data-st-nav="studio3d"'), 'shift-planner.html must not have studio3d nav or section');
+
+  const navMatches = htmlCode.match(/class="st-nav-link/g) || [];
+  const dockMatches = htmlCode.match(/class="st-dock-btn/g) || [];
+  assert.equal(navMatches.length, 6, 'Top desktop nav must keep exact 6 original links');
+  assert.equal(dockMatches.length, 4, 'Mobile bottom dock must keep exact 4 original tabs');
+
+  // 2. Practical Audit Radar & Tactile 3D CSS/JS hooks
+  assert.ok(studioCss.includes('.st-audit-radar') && studioCss.includes('.st-radar-bars'), 'CSS must style practical Audit Radar hero card');
+  assert.ok(studioCss.includes('.st-ico-3d') && studioCss.includes('[data-st-tilt]') && studioCss.includes('stTapRipple3D') && studioCss.includes('stViewEnter3D'), 'CSS must define 3D icons, tilt, tap ripple, and view entrance transitions');
+  assert.ok(!studioCss.includes('#studio-3d'), 'CSS must not retain #studio-3d fullscreen rules');
+
+  assert.ok(studioCode.includes('bindMotion3D(') && studioCode.includes('quickAuditFromRoster('), 'ShiftStudio must define bindMotion3D and quickAuditFromRoster');
+  assert.ok(!studioCode.includes("'studio3d'"), 'ShiftStudio must not route to studio3d');
+
+  // 3. Render home tiles in VM and confirm radar, 3D icons, and balanced 7-tile layout
+  const h = createHarness();
+  h.sandbox.App = h.App;
+  h.sandbox.ShiftSolver = h.core.ShiftSolver;
+  h.sandbox.ShiftChainSolver = h.core.ShiftChainSolver;
+  h.sandbox.SupervisorAI = h.core.SupervisorAI;
+
+  const homeEl = { innerHTML: '', classList: { add() {}, remove() {} } };
+  const origGetById = h.sandbox.document.getElementById;
+  h.sandbox.document.getElementById = (id) => (id === 'studio-home' ? homeEl : origGetById(id));
+
+  vm.runInContext(studioCode, h.ctx, { filename: 'shift-v59-studio.js' });
+  h.App.loadSampleWard();
+  const state = h.core.getState();
+  const days = h.core.getDays();
+  const v = h.core.ShiftSolver.generateAll(state, days)[0];
+  h.App.results = [v];
+  h.App.selectedVariantIdx = 0;
+
+  h.sandbox.ShiftStudio.renderHomeTiles();
+  assert.ok(homeEl.innerHTML.includes('st-audit-radar'), 'Dashboard hero must render practical Audit Radar card');
+  assert.ok(homeEl.innerHTML.includes('st-ico-3d'), 'Dashboard tiles must render 3D animated icons');
+  assert.ok(homeEl.innerHTML.includes('data-st-tilt="1"'), 'Dashboard cards must opt into pointer 3D tilt');
+  assert.ok(!homeEl.innerHTML.includes('tile-3d'), 'Dashboard must not render old tile-3d card');
+  assert.equal((homeEl.innerHTML.match(/class="st-live-tile/g) || []).length, 7, 'Dashboard must render exact 7 balanced tiles');
+});
+
+

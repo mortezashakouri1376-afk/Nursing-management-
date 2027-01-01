@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const express = require('express');
 const compression = require('compression');
 const { WebSocketServer } = require('ws');
-const { GoogleGenAI, Modality, ThinkingLevel, Type } = require('@google/genai');
+const { GoogleGenAI, Modality, ThinkingLevel, Type, Behavior, InteractionStatus } = require('@google/genai');
 
 let sqlBilling = null;
 let authMiddleware = null;
@@ -981,6 +981,8 @@ const PUBLIC_FILES = {
   '/lib/v48-specialty-3d-studio.js': { file: path.join('lib', 'v48-specialty-3d-studio.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
   '/lib/v53-iv-cannulation-game.css': { file: path.join('lib', 'v53-iv-cannulation-game.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
   '/lib/v53-iv-cannulation-game.js': { file: path.join('lib', 'v53-iv-cannulation-game.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
+  '/lib/shift-v59-studio.css': { file: path.join('lib', 'shift-v59-studio.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' },
+  '/lib/shift-v59-studio.js': { file: path.join('lib', 'shift-v59-studio.js'), type: 'application/javascript; charset=utf-8', cache: 'no-cache' },
   '/vendor/three/three.module.js': { file: path.join('vendor', 'three', 'three.module.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
   '/vendor/three/three.core.js': { file: path.join('vendor', 'three', 'three.core.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
   '/vendor/three/OrbitControls.js': { file: path.join('vendor', 'three', 'OrbitControls.js'), type: 'application/javascript; charset=utf-8', cache: 'public, max-age=604800' },
@@ -1920,6 +1922,113 @@ function sanitizeSupervisorPayload(body) {
   };
 }
 
+const SHIFT_SOLVER_ACTION_TYPES = [
+  'set_shift', 'set_off', 'apply_leave', 'swap_days',
+  'set_weekday_rule', 'set_off_pattern',
+  'set_shift_count', 'adjust_shift_count', 'convert_shift_type', 'cap_shift_count',
+  'transfer_shift', 'swap_nurses',
+  'bulk_assign', 'group_balance', 'balance_nights', 'balance_holidays', 'balance_fridays', 'reduce_ot', 'reduce_nights',
+  'pair_coworkers', 'avoid_coworkers', 'set_off_block', 'alternating_weekends',
+  'swap_shift_blocks', 'protect_consecutive_work', 'multi_nurse_rotate', 'optimize_fairness_all',
+  'balance_pure_off', 'smooth_fatigue', 'clear_nurse_week', 'fix_finding',
+  'fix_supervisor', 'fix_long_off', 'fix_coverage', 'rebalance_month', 'answer_only'
+];
+
+const SHIFT_SOLVER_ACTION_SET = new Set(SHIFT_SOLVER_ACTION_TYPES);
+const SHIFT_SOLVER_MODES = ['strict', 'balanced', 'creative', 'relax_soft'];
+const SHIFT_SOLVER_MODES_SET = new Set(SHIFT_SOLVER_MODES);
+
+function sanitizeShiftActionItem(a, validNurseIds, maxDayNum) {
+  const allowedShifts = new Set(['M', 'E', 'N', 'L', 'ED', 'DN', 'EN', 'DEN', 'OFF', '']);
+  const allowedScopes = new Set([
+    '', 'nurse', 'novice', 'tarhi', 'regular', 'senior', 'head_staff',
+    'group1', 'group2', 'group3', 'group4', 'group5',
+    'combined', 'supervisors', 'all'
+  ]);
+  const allowedCondTypes = new Set([
+    '', 'if_shift', 'if_not_shift', 'if_ot_below', 'if_ot_above',
+    'if_holiday', 'if_count_above', 'if_count_below'
+  ]);
+  const allowedModes = new Set(['', 'min', 'max', 'exact']);
+  const allowedCats = new Set(['', 'fatigue', 'fairness', 'skill_mix', 'requests', 'overtime', 'coverage', 'pattern']);
+
+  const type = SHIFT_SOLVER_ACTION_SET.has(a?.type) ? a.type : 'answer_only';
+  const rawNid = String(a?.nurseId || '').trim();
+  const rawOther = String(a?.otherNurseId || '').trim();
+  const nurseId = validNurseIds.has(rawNid) ? rawNid : '';
+  const otherNurseId = (validNurseIds.has(rawOther) && rawOther !== nurseId) ? rawOther : '';
+  const nurseIds = Array.isArray(a?.nurseIds)
+    ? [...new Set(a.nurseIds.map(x => String(x || '').trim()).filter(x => validNurseIds.has(x)))].slice(0, 6)
+    : [];
+  const d1Raw = Number(a?.dayStart);
+  const d2Raw = Number(a?.dayEnd);
+  const oDayRaw = Number(a?.otherDay);
+  const dayStart = Number.isInteger(d1Raw) && d1Raw >= 1 && d1Raw <= maxDayNum ? d1Raw : 0;
+  const dayEnd = Number.isInteger(d2Raw) && d2Raw >= 1 && d2Raw <= maxDayNum ? Math.max(dayStart || d2Raw, d2Raw) : dayStart;
+  const otherDay = Number.isInteger(oDayRaw) && oDayRaw >= 1 && oDayRaw <= maxDayNum ? oDayRaw : 0;
+  const days = Array.isArray(a?.days)
+    ? [...new Set(a.days.map(Number).filter(x => Number.isInteger(x) && x >= 1 && x <= maxDayNum))].slice(0, 10)
+    : [];
+  const shRaw = String(a?.shift || '').trim().toUpperCase();
+  const shift = allowedShifts.has(shRaw) ? shRaw : (shRaw ? sanitizeSupervisorCode(shRaw) : '');
+  const fromRaw = String(a?.fromShift || '').trim().toUpperCase();
+  const fromShift = allowedShifts.has(fromRaw) ? fromRaw : (fromRaw ? sanitizeSupervisorCode(fromRaw) : '');
+  const amount = Math.round(clampNum(a?.amount, 0, 31, 1));
+  const delta = Math.round(clampNum(a?.delta, -15, 15, 0));
+  const scopeRaw = String(a?.scope || '').trim().toLowerCase();
+  const scope = allowedScopes.has(scopeRaw) ? scopeRaw : (nurseId ? 'nurse' : '');
+  const catRaw = String(a?.category || '').trim().toLowerCase();
+  const category = allowedCats.has(catRaw) ? catRaw : '';
+  const weekdays = Array.isArray(a?.weekdays)
+    ? [...new Set(a.weekdays.map(Number).filter(x => Number.isInteger(x) && x >= 0 && x <= 6))]
+    : [];
+  const weekIndex = Math.round(clampNum(a?.weekIndex, 0, 5, 0));
+  const modeRaw = String(a?.mode || '').trim().toLowerCase();
+  const mode = allowedModes.has(modeRaw) ? modeRaw : '';
+  let condition = null;
+  if (a?.condition && typeof a.condition === 'object') {
+    const cType = String(a.condition.type || '').trim();
+    if (cType && allowedCondTypes.has(cType)) {
+      const cNid = String(a.condition.nurseId || '').trim();
+      const cDay = Number(a.condition.dayNum);
+      const cSh = String(a.condition.shift || '').trim().toUpperCase();
+      condition = {
+        type: cType,
+        nurseId: validNurseIds.has(cNid) ? cNid : '',
+        dayNum: Number.isInteger(cDay) && cDay >= 1 && cDay <= maxDayNum ? cDay : 0,
+        shift: allowedShifts.has(cSh) ? cSh : '',
+        value: Number.isFinite(Number(a.condition.value)) ? Number(clampNum(a.condition.value, -30, 300, 0).toFixed(1)) : 0
+      };
+    }
+  }
+  const offModeRaw = String(a?.offMode || '').trim().toLowerCase();
+  const offMode = (offModeRaw === 'total' || offModeRaw === 'pure') ? offModeRaw : 'pure';
+  return {
+    type,
+    scope,
+    ...(category ? { category } : {}),
+    nurseId,
+    otherNurseId,
+    ...(nurseIds.length ? { nurseIds } : {}),
+    dayStart,
+    dayEnd,
+    otherDay,
+    ...(days.length ? { days } : {}),
+    weekdays,
+    holidaysOnly: Boolean(a?.holidaysOnly),
+    weekIndex,
+    shift,
+    fromShift,
+    amount,
+    delta,
+    mode,
+    offMode,
+    condition,
+    explicitOverrideSpecial: Boolean(a?.explicitOverrideSpecial),
+    reasonFa: String(a?.reasonFa || '').trim().slice(0, 240)
+  };
+}
+
 function sanitizeSupervisorReport(raw, validNurseIds, maxDayNum) {
   const src = (raw && typeof raw === 'object') ? raw : {};
   const allowedVerdicts = new Set(['approved', 'review_needed', 'critical_risk']);
@@ -1947,6 +2056,11 @@ function sanitizeSupervisorReport(raw, validNurseIds, maxDayNum) {
     };
   };
 
+  const sanitizeSolverArr = (arr) => (Array.isArray(arr) ? arr : [])
+    .slice(0, 4)
+    .map(a => sanitizeShiftActionItem(a, validNurseIds, maxDayNum))
+    .filter(a => a.type && a.type !== 'answer_only');
+
   const findings = (Array.isArray(src.findings) ? src.findings : []).slice(0, 8).map(f => {
     const nurseIds = (Array.isArray(f?.nurseIds) ? f.nurseIds : [])
       .map(id => String(id || '').trim())
@@ -1964,7 +2078,8 @@ function sanitizeSupervisorReport(raw, validNurseIds, maxDayNum) {
       nurseIds,
       days,
       suggestedActionFa: String(f?.suggestedActionFa || '').trim().slice(0, 300),
-      proposedChange: sanitizeProposed(f?.proposedChange)
+      proposedChange: sanitizeProposed(f?.proposedChange),
+      solverActions: sanitizeSolverArr(f?.solverActions)
     };
   });
 
@@ -2006,6 +2121,10 @@ function sanitizeSupervisorReport(raw, validNurseIds, maxDayNum) {
       .map(s => String(s || '').trim().slice(0, 220))
       .filter(Boolean)
       .slice(0, 6),
+    recommendedActions: (Array.isArray(src.recommendedActions) ? src.recommendedActions : [])
+      .slice(0, 8)
+      .map(a => sanitizeShiftActionItem(a, validNurseIds, maxDayNum))
+      .filter(a => a.type && a.type !== 'answer_only'),
     findings,
     nurseSpotlight,
     followUpAnswerFa: String(src.followUpAnswerFa || '').trim().slice(0, 1200)
@@ -2264,9 +2383,47 @@ app.post('/api/shift/ai-supervisor', async (req, res) => {
               detailFa: { type: 'string' },
               nurseIds: { type: 'array', items: { type: 'string' } },
               days: { type: 'array', items: { type: 'integer' } },
-              suggestedActionFa: { type: 'string' }
+              suggestedActionFa: { type: 'string' },
+              solverActions: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    type: { type: 'string', enum: SHIFT_SOLVER_ACTION_TYPES.filter(t => t !== 'answer_only') },
+                    category: { type: 'string', enum: ['', 'fatigue', 'fairness', 'skill_mix', 'requests', 'overtime', 'coverage', 'pattern'] },
+                    scope: { type: 'string', enum: ['', 'nurse', 'novice', 'tarhi', 'regular', 'senior', 'head_staff', 'group1', 'group2', 'group3', 'group4', 'group5', 'combined', 'supervisors', 'all'] },
+                    nurseId: { type: 'string' },
+                    otherNurseId: { type: 'string' },
+                    dayStart: { type: 'integer' },
+                    dayEnd: { type: 'integer' },
+                    shift: { type: 'string', enum: ['M', 'E', 'N', 'L', 'ED', 'DN', 'EN', 'DEN', 'OFF', ''] },
+                    amount: { type: 'integer' },
+                    reasonFa: { type: 'string' }
+                  },
+                  required: ['type', 'reasonFa']
+                }
+              }
             },
             required: ['severity', 'category', 'titleFa', 'detailFa', 'nurseIds', 'days', 'suggestedActionFa']
+          }
+        },
+        recommendedActions: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              type: { type: 'string', enum: SHIFT_SOLVER_ACTION_TYPES.filter(t => t !== 'answer_only') },
+              category: { type: 'string', enum: ['', 'fatigue', 'fairness', 'skill_mix', 'requests', 'overtime', 'coverage', 'pattern'] },
+              scope: { type: 'string', enum: ['', 'nurse', 'novice', 'tarhi', 'regular', 'senior', 'head_staff', 'group1', 'group2', 'group3', 'group4', 'group5', 'combined', 'supervisors', 'all'] },
+              nurseId: { type: 'string' },
+              otherNurseId: { type: 'string' },
+              dayStart: { type: 'integer' },
+              dayEnd: { type: 'integer' },
+              shift: { type: 'string', enum: ['M', 'E', 'N', 'L', 'ED', 'DN', 'EN', 'DEN', 'OFF', ''] },
+              amount: { type: 'integer' },
+              reasonFa: { type: 'string' }
+            },
+            required: ['type', 'reasonFa']
           }
         },
         proposedChanges: {
@@ -2323,6 +2480,7 @@ app.post('/api/shift/ai-supervisor', async (req, res) => {
   * اولویت جابه‌جایی برای بقیه نیروها همیشه هم‌رده است: مسئول شیفت (canSup:1) در اولویت اول با مسئول شیفت، و پرستار عادی/طرحی (canSup:0) با پرستار عادی/طرحی.
   * فقط در شرایط اضطراری که هم‌رده ایمن وجود ندارد، تبادل مسئول شیفت با غیرمسئول مجاز است و آن هم مشروط به اینکه شیفت (*D/*E/*N) هرگز بدون مسئول نماند.
 - در proposedChanges فقط اگر تغییر کوچک و کاملاً قانونی (بدون N→M، بدون E→M، با رعایت خط قرمز هم‌رده‌بودن سرپرستار⇄استف، بدون دست‌زدن به manualClinic/clinicFixedM/strictEN و بدون عبور از maxOT شخصی) مطمئنی بیاور (با findingIndex مرتبط)؛ وگرنه آرایه خالی [] بگذار.
+- علاوه بر آن، برای هر یافته قابل‌اصلاح در findings[].solverActions (و کل برنامه در recommendedActions) دقیق‌ترین اقدامات استاندارد موتور راه‌حل‌ساز عمیق LNS را بگذار: fix_finding، smooth_fatigue، balance_pure_off، protect_consecutive_work، optimize_fairness_all، balance_nights، balance_holidays، balance_fridays، reduce_ot، fix_supervisor، fix_coverage، fix_long_off، transfer_shift، swap_nurses، set_off_block، clear_nurse_week، pair_coworkers، avoid_coworkers، alternating_weekends، swap_shift_blocks، multi_nurse_rotate.
 - اگر سؤال مستقیم مطرح نشده، followUpAnswerFa را رشته خالی "" بگذار.`;
 
     const flaggedDays = [];
@@ -2584,96 +2742,17 @@ function sanitizeCommandPayload(body) {
 
 function sanitizeCommandResult(raw, validNurseIds, maxDayNum) {
   const src = (raw && typeof raw === 'object') ? raw : {};
-  const allowedTypes = new Set([
-    'set_shift', 'set_off', 'apply_leave', 'swap_days',
-    'set_weekday_rule', 'set_off_pattern',
-    'set_shift_count', 'adjust_shift_count', 'convert_shift_type', 'cap_shift_count',
-    'transfer_shift', 'swap_nurses',
-    'bulk_assign', 'group_balance', 'balance_nights', 'balance_holidays', 'balance_fridays', 'reduce_ot', 'reduce_nights',
-    'fix_supervisor', 'fix_long_off', 'fix_coverage', 'rebalance_month', 'answer_only'
-  ]);
-  const allowedShifts = new Set(['M', 'E', 'N', 'L', 'ED', 'DN', 'EN', 'DEN', 'OFF', '']);
-  const allowedScopes = new Set([
-    '', 'nurse', 'novice', 'tarhi', 'regular', 'senior', 'head_staff',
-    'group1', 'group2', 'group3', 'group4', 'group5',
-    'combined', 'supervisors', 'all'
-  ]);
-  const allowedCondTypes = new Set([
-    '', 'if_shift', 'if_not_shift', 'if_ot_below', 'if_ot_above',
-    'if_holiday', 'if_count_above', 'if_count_below'
-  ]);
-  const allowedModes = new Set(['', 'min', 'max', 'exact']);
-
-  const actions = (Array.isArray(src.actions) ? src.actions : []).slice(0, 12).map(a => {
-    const type = allowedTypes.has(a?.type) ? a.type : 'answer_only';
-    const rawNid = String(a?.nurseId || '').trim();
-    const rawOther = String(a?.otherNurseId || '').trim();
-    const nurseId = validNurseIds.has(rawNid) ? rawNid : '';
-    const otherNurseId = (validNurseIds.has(rawOther) && rawOther !== nurseId) ? rawOther : '';
-    const d1Raw = Number(a?.dayStart);
-    const d2Raw = Number(a?.dayEnd);
-    const oDayRaw = Number(a?.otherDay);
-    const dayStart = Number.isInteger(d1Raw) && d1Raw >= 1 && d1Raw <= maxDayNum ? d1Raw : 0;
-    const dayEnd = Number.isInteger(d2Raw) && d2Raw >= 1 && d2Raw <= maxDayNum ? Math.max(dayStart || d2Raw, d2Raw) : dayStart;
-    const otherDay = Number.isInteger(oDayRaw) && oDayRaw >= 1 && oDayRaw <= maxDayNum ? oDayRaw : 0;
-    const shRaw = String(a?.shift || '').trim().toUpperCase();
-    const shift = allowedShifts.has(shRaw) ? shRaw : (shRaw ? sanitizeSupervisorCode(shRaw) : '');
-    const fromRaw = String(a?.fromShift || '').trim().toUpperCase();
-    const fromShift = allowedShifts.has(fromRaw) ? fromRaw : (fromRaw ? sanitizeSupervisorCode(fromRaw) : '');
-    const amount = Math.round(clampNum(a?.amount, 0, 31, 1));
-    const delta = Math.round(clampNum(a?.delta, -15, 15, 0));
-    const scopeRaw = String(a?.scope || '').trim().toLowerCase();
-    const scope = allowedScopes.has(scopeRaw) ? scopeRaw : (nurseId ? 'nurse' : '');
-    const weekdays = Array.isArray(a?.weekdays)
-      ? [...new Set(a.weekdays.map(Number).filter(x => Number.isInteger(x) && x >= 0 && x <= 6))]
-      : [];
-    const weekIndex = Math.round(clampNum(a?.weekIndex, 0, 5, 0));
-    const modeRaw = String(a?.mode || '').trim().toLowerCase();
-    const mode = allowedModes.has(modeRaw) ? modeRaw : '';
-    let condition = null;
-    if (a?.condition && typeof a.condition === 'object') {
-      const cType = String(a.condition.type || '').trim();
-      if (cType && allowedCondTypes.has(cType)) {
-        const cNid = String(a.condition.nurseId || '').trim();
-        const cDay = Number(a.condition.dayNum);
-        const cSh = String(a.condition.shift || '').trim().toUpperCase();
-        condition = {
-          type: cType,
-          nurseId: validNurseIds.has(cNid) ? cNid : '',
-          dayNum: Number.isInteger(cDay) && cDay >= 1 && cDay <= maxDayNum ? cDay : 0,
-          shift: allowedShifts.has(cSh) ? cSh : '',
-          value: Number.isFinite(Number(a.condition.value)) ? Number(clampNum(a.condition.value, -30, 300, 0).toFixed(1)) : 0
-        };
-      }
-    }
-    const offModeRaw = String(a?.offMode || '').trim().toLowerCase();
-    const offMode = (offModeRaw === 'total' || offModeRaw === 'pure') ? offModeRaw : 'pure';
-    return {
-      type,
-      scope,
-      nurseId,
-      otherNurseId,
-      dayStart,
-      dayEnd,
-      otherDay,
-      weekdays,
-      holidaysOnly: Boolean(a?.holidaysOnly),
-      weekIndex,
-      shift,
-      fromShift,
-      amount,
-      delta,
-      mode,
-      offMode,
-      condition,
-      explicitOverrideSpecial: Boolean(a?.explicitOverrideSpecial),
-      reasonFa: String(a?.reasonFa || '').trim().slice(0, 240)
-    };
-  }).filter(a => a.type !== 'answer_only' || a.reasonFa);
+  const actions = (Array.isArray(src.actions) ? src.actions : [])
+    .slice(0, 12)
+    .map(a => sanitizeShiftActionItem(a, validNurseIds, maxDayNum))
+    .filter(a => a.type !== 'answer_only' || a.reasonFa);
+  const modeRaw = String(src.solverMode || '').trim().toLowerCase();
+  const solverMode = SHIFT_SOLVER_MODES_SET.has(modeRaw) ? modeRaw : 'balanced';
 
   return {
     assistantSummaryFa: String(src.assistantSummaryFa || 'درخواست تحلیل شد و برای پیش‌نمایش بررسی می‌شود.').trim().slice(0, 600),
     answerFa: String(src.answerFa || '').trim().slice(0, 1200),
+    solverMode,
     actions
   };
 }
@@ -2708,6 +2787,7 @@ app.post('/api/shift/ai-command', async (req, res) => {
       properties: {
         assistantSummaryFa: { type: 'string' },
         answerFa: { type: 'string' },
+        solverMode: { type: 'string', enum: SHIFT_SOLVER_MODES },
         actions: {
           type: 'array',
           items: {
@@ -2715,21 +2795,17 @@ app.post('/api/shift/ai-command', async (req, res) => {
             properties: {
               type: {
                 type: 'string',
-                enum: [
-                  'set_shift', 'set_off', 'apply_leave', 'swap_days',
-                  'set_weekday_rule', 'set_off_pattern',
-                  'set_shift_count', 'adjust_shift_count', 'convert_shift_type', 'cap_shift_count',
-                  'transfer_shift', 'swap_nurses',
-                  'bulk_assign', 'group_balance', 'balance_nights', 'balance_holidays', 'balance_fridays', 'reduce_ot', 'reduce_nights',
-                  'fix_supervisor', 'fix_long_off', 'fix_coverage', 'rebalance_month', 'answer_only'
-                ]
+                enum: SHIFT_SOLVER_ACTION_TYPES
               },
+              category: { type: 'string', enum: ['', 'fatigue', 'fairness', 'skill_mix', 'requests', 'overtime', 'coverage', 'pattern'] },
               scope: {
                 type: 'string',
                 enum: ['', 'nurse', 'novice', 'tarhi', 'regular', 'senior', 'head_staff', 'group1', 'group2', 'group3', 'group4', 'group5', 'combined', 'supervisors', 'all']
               },
               nurseId: { type: 'string' },
               otherNurseId: { type: 'string' },
+              nurseIds: { type: 'array', items: { type: 'string' } },
+              days: { type: 'array', items: { type: 'integer' } },
               dayStart: { type: 'integer' },
               dayEnd: { type: 'integer' },
               otherDay: { type: 'integer' },
@@ -2818,6 +2894,20 @@ app.post('/api/shift/ai-command', async (req, res) => {
    - balance_fridays: متعادل‌سازی جمعه‌ها (یا scope).
    - reduce_ot: کاهش اضافه‌کار nurseId یا scope یا بیشترین اضافه‌کارهای بخش (amount=تعداد شیفت).
    - reduce_nights: کاهش شب‌های nurseId (اگر otherNurseId مشخص است حتماً از transfer_shift استفاده کن).
+۵ب. اقدامات ترکیبی و زنجیره‌ای پیشرفته:
+   - pair_coworkers: هم‌شیفت کردن nurseId و otherNurseId در amount روز (یا بازه dayStart..dayEnd).
+   - avoid_coworkers: جداکردن/عدم هم‌شیفتی nurseId و otherNurseId در طول ماه یا بازه dayStart..dayEnd.
+   - set_off_block: ایجاد بلوک آف پیوسته به طول amount روز (پیش‌فرض ۳، یا dayStart..dayEnd) برای nurseId.
+   - alternating_weekends: یک‌درمیان کردن جمعه‌ها/پنج‌شنبه‌ها برای nurseId (و در صورت نیاز otherNurseId) با حفظ تعادل.
+   - swap_shift_blocks: جابه‌جایی کل بلوک روزهای dayStart..dayEnd (به طول amount) بین nurseId و otherNurseId.
+   - protect_consecutive_work: شکستن تمام توالی‌های کار پشت‌سرهم بیش از amount روز برای nurseId یا scope یا کل بخش.
+   - multi_nurse_rotate: چرخش ۳ تا ۶ نفره روی روز dayStart (یا shift مشخص) با لیست nurseIds (یا انتخاب خودکار هم‌رده‌ها).
+   - optimize_fairness_all: بهینه‌سازی هم‌زمان امتیاز عدالت (آف خالص، شب، جمعه، تعطیل و اضافه‌کار) در محدوده scope یا کل بخش.
+   - balance_pure_off: متعادل‌سازی اختصاصی آف خالص (بدون استراحت پساشب) بین هم‌رده‌ها در scope یا کل بخش.
+   - smooth_fatigue: رفع خستگی و شکستن شب‌های یک‌درمیان و کار متوالی طولانی (amount=سقف کار متوالی، پیش‌فرض ۴).
+   - clear_nurse_week: آزادسازی کامل یک هفته برای nurseId (با weekIndex یا dayStart) و جایگزینی هم‌رده‌ها با موتور LNS.
+   - fix_finding: اصلاح مستقیم یک یافته ممیزی با category و nurseIds/days.
+   - سطح آزادی موتور (solverMode): برای دستورات ساده 'balanced'، برای جابه‌جایی‌های بسیار حساس و کم‌تغییر 'strict'، برای دستورات سخت/چندنفره/پیچیده 'creative' (فعال‌سازی کامل جستجوی عمیق LNS)، و فقط اگر کاربر صراحتاً اجازه تعدیل سقف نرم داد 'relax_soft'.
 ۶. ایمنی، ترمیم و پرسش:
    - fix_supervisor: تکمیل مسئول شیفت (*E/*N/*D) در روز dayStart یا کل ماه (dayStart=0).
    - fix_long_off: شکستن آف‌های متوالیِ بیش از maxConsecOff روز بدون درخواست (کل بخش یا nurseId یا scope).
@@ -2959,6 +3049,156 @@ app.post('/api/shift/ai-command', async (req, res) => {
   } catch (err) {
     console.warn('[ai-command] unexpected error:', String(err?.message || err).slice(0, 180));
     return res.status(500).json({ ok: false, error: 'خطای داخلی سرور هنگام تفسیر دستور هوشمند.' });
+  }
+});
+
+// =========================================================================
+// Shift Planner Voice Studio: Dedicated v1beta Audio Transcription (gemini-3.5-transcribe)
+// =========================================================================
+const ALLOWED_AUDIO_MIMES = new Set([
+  'audio/webm', 'audio/mp4', 'audio/ogg', 'audio/wav', 'audio/mpeg', 'audio/mp3', 'audio/aac', 'audio/x-m4a'
+]);
+const audioAiClients = new Map();
+const liveAiClients = new Map();
+
+function getAudioAiClient(apiKey) {
+  let client = audioAiClients.get(apiKey);
+  if (!client) {
+    client = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
+    });
+    audioAiClients.set(apiKey, client);
+  }
+  return client;
+}
+
+function getLiveAiClient(apiKey) {
+  let client = liveAiClients.get(apiKey);
+  if (!client) {
+    client = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
+    });
+    liveAiClients.set(apiKey, client);
+  }
+  return client;
+}
+
+async function checkShiftVoiceAuth(req, tokenOverride = '') {
+  if (await checkShiftAiAuthorization(req)) return true;
+  if (tokenOverride) {
+    const fakeReq = { ...req, headers: { ...req.headers, authorization: `Bearer ${tokenOverride}` } };
+    if (await checkShiftAiAuthorization(fakeReq)) return true;
+  }
+  if (await checkApiAuthorization(req, tokenOverride)) return true;
+  return false;
+}
+
+app.post('/api/shift/transcribe', async (req, res) => {
+  setRestrictedShiftCors(req, res);
+  const startedAt = Date.now();
+  try {
+    if (!checkShiftRateLimit(req, 'ai-transcribe', 24, 60000)) {
+      return res.status(429).json({ ok: false, error: 'تعداد درخواست‌های صوتی زیاد است؛ لطفاً چند لحظه صبر کنید.' });
+    }
+    if (!await checkShiftVoiceAuth(req)) {
+      const st = getShiftAiPasscodeState();
+      return res.status(401).json({
+        ok: false,
+        needsAuth: true,
+        authConfigured: st.configured,
+        error: 'برای تبدیل صوت فارسی به دستور، رمز عبور ناظر هوشمند را وارد کنید.'
+      });
+    }
+    const geminiKeys = getGeminiKeys();
+    if (!geminiKeys.length) {
+      return res.status(503).json({ ok: false, error: 'کلید سرویس هوش مصنوعی روی سرور تنظیم نشده است.' });
+    }
+    const rawAudio = String(req.body?.audioBase64 || '').trim();
+    const rawMime = String(req.body?.mimeType || 'audio/webm').split(';')[0].trim().toLowerCase();
+    const hintNames = Array.isArray(req.body?.nurseNames)
+      ? req.body.nurseNames.slice(0, 35).map(x => String(x || '').trim()).filter(Boolean).join('، ')
+      : '';
+    if (!rawAudio) {
+      return res.status(400).json({ ok: false, error: 'فایل صوتی خالی است؛ لطفاً دوباره ضبط کنید.' });
+    }
+    if (rawAudio.length > 10 * 1024 * 1024) {
+      return res.status(413).json({ ok: false, error: 'حجم صدا زیاد است؛ لطفاً دستور را کوتاه‌تر (زیر ۶۰ ثانیه) بیان کنید.' });
+    }
+    const rawMimeType = ALLOWED_AUDIO_MIMES.has(rawMime) ? rawMime : 'audio/webm';
+    const mimeType = rawMimeType === 'audio/x-m4a' ? 'audio/mp4' : rawMimeType;
+    const cleanB64 = rawAudio.replace(/^data:[^;]+;base64,/i, '');
+    const promptText = [
+      'این صدای فارسی یک سرپرستار بیمارستان در مورد برنامه شیفت پرستاری است.',
+      'فقط متن دقیق فارسی گفته شده را بدون توضیح اضافه برگردان.',
+      'اعداد را دقیق و اصطلاحات شیفت (صبح، عصر، شب، آف، آف خالص، جابه‌جایی، مرخصی، قفل، مسئول شیفت، ترکیبی، ED، DN، EN) را درست بنویس.',
+      hintNames ? `نام‌های پرستاران بخش برای دقت بیشتر در نوشتار: ${hintNames}` : ''
+    ].filter(Boolean).join('\n');
+
+    const extractTranscriptText = (interaction) => String(
+      interaction?.output_text
+      || interaction?.steps?.filter(s => s.type === 'model_output').map(s => (s.content || []).filter(c => c.type === 'text').map(c => c.text).join('')).join('')
+      || ''
+    ).trim();
+
+    let lastErr = '';
+    let lastStatus = 502;
+    for (const apiKey of geminiKeys) {
+      const audioAi = getAudioAiClient(apiKey);
+      const candidates = [
+        { model: 'gemini-3.5-transcribe', timeoutMs: 20000, useDefaultClient: false },
+        { model: 'gemini-helium', timeoutMs: 18000, useDefaultClient: true }
+      ];
+      for (const cand of candidates) {
+        try {
+          const client = cand.useDefaultClient
+            ? new GoogleGenAI({ apiKey, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } })
+            : audioAi;
+          const interaction = await callGeminiInteractionWithTimeout(
+            client,
+            {
+              model: cand.model,
+              store: false,
+              input: [
+                { type: 'audio', data: cleanB64, mime_type: mimeType },
+                { type: 'text', text: promptText }
+              ]
+            },
+            cand.timeoutMs,
+            cand.model
+          );
+          const text = extractTranscriptText(interaction);
+          if (!text) {
+            lastErr = 'صدای واضحی تشخیص داده نشد؛ لطفاً نزدیک‌تر به میکروفون صحبت کنید.';
+            continue;
+          }
+          const cleanText = text.slice(0, 1200);
+          return res.json({
+            ok: true,
+            model: cand.model,
+            text: cleanText,
+            transcript: cleanText,
+            elapsedMs: Date.now() - startedAt
+          });
+        } catch (err) {
+          const st = Number(err?.status || err?.statusCode || 0);
+          const msg = String(err?.message || err).slice(0, 180);
+          const isTimeout = isAbortOrTimeoutError(err);
+          console.warn(`[ai-transcribe] ${cand.model} failed (${st || (isTimeout ? 'timeout' : 'err')}): ${msg}`);
+          lastErr = formatGeminiErrorFa(msg, st);
+          lastStatus = isTimeout ? 504 : (st >= 400 && st < 600 ? st : 502);
+          if (st === 401 || st === 403 || /API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)) break;
+        }
+      }
+      if (/API_KEY_INVALID|PERMISSION_DENIED/i.test(lastErr)) break;
+    }
+    return res.status(lastStatus).json({ ok: false, error: lastErr || 'تبدیل صوت به متن ناموفق بود.' });
+  } catch (err) {
+    console.warn('[ai-transcribe] unexpected error:', String(err?.message || err).slice(0, 180));
+    return res.status(500).json({ ok: false, error: 'خطای داخلی سرور هنگام تبدیل صوت فارسی.' });
   }
 });
 
@@ -3925,7 +4165,27 @@ const LIVE_FREE_MODELS = [
 ];
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws/live', maxPayload: 2 * 1024 * 1024 });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 });
+const shiftLiveWss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 });
+
+server.on('upgrade', (request, socket, head) => {
+  try {
+    const pathname = new URL(request.url || '/', 'http://localhost').pathname;
+    if (pathname === '/ws/live') {
+      wss.handleUpgrade(request, socket, head, (ws) => {
+        wss.emit('connection', ws, request);
+      });
+    } else if (pathname === '/ws/shift-live') {
+      shiftLiveWss.handleUpgrade(request, socket, head, (ws) => {
+        shiftLiveWss.emit('connection', ws, request);
+      });
+    } else {
+      socket.destroy();
+    }
+  } catch (e) {
+    socket.destroy();
+  }
+});
 
 wss.on('connection', (clientWs, req) => {
   let liveSession = null;
@@ -3991,13 +4251,7 @@ wss.on('connection', (clientWs, req) => {
 
       let lastLiveErr = '';
       for (const apiKey of keys) {
-        const ai = new GoogleGenAI({
-          apiKey,
-          httpOptions: {
-            apiVersion: 'v1beta',
-            headers: { 'User-Agent': 'aistudio-build' }
-          }
-        });
+        const ai = getLiveAiClient(apiKey);
         for (const liveModel of LIVE_FREE_MODELS) {
           let activeModelFailedEarly = false;
           try {
@@ -4099,6 +4353,930 @@ wss.on('connection', (clientWs, req) => {
           video: { data: msg.data, mimeType: 'image/jpeg' }
         });
       } catch (e) {}
+    }
+  });
+
+  clientWs.on('close', () => {
+    clearTimeout(authTimer);
+    closed = true;
+    cleanupSession();
+  });
+  clientWs.on('error', () => {
+    clearTimeout(authTimer);
+    closed = true;
+    cleanupSession();
+  });
+});
+
+// =========================================================================
+// Shift Planner Live Voice Supervisor (gemini-4-live + Actionable Toolbelt)
+// =========================================================================
+function buildShiftLiveToolDeclarations(useThinking, compactTools = false) {
+  const withBehavior = (decl) => (useThinking ? { ...decl, behavior: Behavior.NON_BLOCKING } : decl);
+  const allDecls = [
+    withBehavior({
+      name: 'stage_roster_changes',
+      description: 'Execute deterministic shift schedule changes on the active roster and stage a safe diff preview card inside the live voice sheet (with exact cell changes and before/after KPIs). Use this immediately whenever the head nurse asks to modify, swap, set OFF, balance pure OFFs/nights/holidays/Fridays, reduce overtime, apply leave, fix supervisors, fix long OFFs, fix coverage, convert shift types, or cap shift counts.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          titleFa: {
+            type: Type.STRING,
+            description: 'Short Persian title describing the change (e.g. «آف کردن شکوری در روز ۱۵» or «متعادل‌سازی آف خالص مسئولین»).'
+          },
+          summaryFa: {
+            type: Type.STRING,
+            description: 'One concise Persian sentence summarizing what you are staging.'
+          },
+          solverMode: {
+            type: Type.STRING,
+            description: 'Search freedom level: strict (minimal edits), balanced (default), creative (deep LNS + multi-nurse ejection chains for tough/locked requests), relax_soft (only when supervisor explicitly allows soft OT/deficit relaxation).',
+            enum: ['strict', 'balanced', 'creative', 'relax_soft']
+          },
+          actions: {
+            type: Type.ARRAY,
+            description: 'Ordered list of structured ShiftChainSolver actions to compute on the active matrix.',
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                type: {
+                  type: Type.STRING,
+                  enum: SHIFT_SOLVER_ACTION_TYPES.filter(t => t !== 'answer_only')
+                },
+                category: {
+                  type: Type.STRING,
+                  description: 'Optional audit category for fix_finding.',
+                  enum: ['fatigue', 'fairness', 'skill_mix', 'requests', 'overtime', 'coverage', 'pattern']
+                },
+                scope: {
+                  type: Type.STRING,
+                  description: 'Optional target group scope; omit if targeting a single nurseId.',
+                  enum: ['nurse', 'novice', 'tarhi', 'regular', 'senior', 'head_staff', 'group1', 'group2', 'group3', 'group4', 'group5', 'combined', 'supervisors', 'all']
+                },
+                nurseId: { type: Type.STRING, description: 'Exact nurse id (preferred) or Persian nurse name/surname.' },
+                otherNurseId: { type: Type.STRING, description: 'Second nurse id or Persian name for swaps/transfers/pair/avoid.' },
+                nurseIds: { type: Type.ARRAY, items: { type: Type.STRING }, description: '3-6 nurse ids or Persian names for multi_nurse_rotate or fix_finding.' },
+                days: { type: Type.ARRAY, items: { type: Type.INTEGER }, description: 'Target day numbers for fix_finding.' },
+                dayStart: { type: Type.INTEGER, description: '1-based Jalali day of month (start).' },
+                dayEnd: { type: Type.INTEGER, description: '1-based Jalali day of month (end).' },
+                otherDay: { type: Type.INTEGER, description: 'Target day for swap_days.' },
+                weekdays: { type: Type.ARRAY, items: { type: Type.INTEGER }, description: '0=Sat .. 6=Fri.' },
+                holidaysOnly: { type: Type.BOOLEAN },
+                weekIndex: { type: Type.INTEGER, description: '1..5.' },
+                shift: { type: Type.STRING, description: 'Target shift code; omit when not needed.', enum: ['M', 'E', 'N', 'L', 'ED', 'DN', 'EN', 'DEN', 'OFF'] },
+                fromShift: { type: Type.STRING, description: 'Source shift code to convert/filter; omit when not needed.', enum: ['M', 'E', 'N', 'L', 'ED', 'DN', 'EN', 'DEN', 'OFF'] },
+                amount: { type: Type.INTEGER },
+                delta: { type: Type.INTEGER },
+                mode: { type: Type.STRING, description: 'Optional cap mode.', enum: ['min', 'max', 'exact'] },
+                offMode: { type: Type.STRING, description: 'Optional OFF counting mode (default pure).', enum: ['pure', 'total'] },
+                explicitOverrideSpecial: { type: Type.BOOLEAN },
+                reasonFa: { type: Type.STRING }
+              },
+              required: ['type', 'reasonFa']
+            }
+          }
+        },
+        required: ['titleFa', 'actions']
+      }
+    }),
+    withBehavior({
+      name: 'inspect_nurse_schedule',
+      description: 'Inspect a specific nurse exact day-by-day shifts, pure OFF count, total OFF, nights, Fridays, holidays, overtime, maxOT, and special requests/flags/special rules.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          nurseId: { type: Type.STRING, description: 'Exact nurse id or Persian name/surname.' }
+        },
+        required: ['nurseId']
+      }
+    }),
+    withBehavior({
+      name: 'inspect_ward_overview',
+      description: 'Run a full ward audit returning active rules, shift staffing counts, fairness spreads by peer group (supervisors, group 5, seniors, novices), hard rule violations, missing supervisors, daily deficit slots, long unrequested OFF runs, special rules, locks/requests counts, carryover/template status, and comparison of generated variants.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          focus: {
+            type: Type.STRING,
+            description: 'Optional audit focus.',
+            enum: ['all', 'fairness', 'violations', 'rules', 'staff', 'variants']
+          }
+        }
+      }
+    }),
+    withBehavior({
+      name: 'stage_rules_update',
+      description: 'Stage a safe before/after preview (with instant-apply button, voice confirmation, and Undo) to update ANY ward rule, ward name, shift normal/holiday staffing counts, shift hours/enabled state, or specific day staffing override.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          titleFa: { type: Type.STRING, description: 'Short Persian title for the rules change.' },
+          wardName: { type: Type.STRING },
+          restAfterNight: { type: Type.STRING, enum: ['no_day_after', 'strict_off', 'none'] },
+          maxConsecNights: { type: Type.INTEGER },
+          maxConsecWork: { type: Type.INTEGER },
+          maxConsecOff: { type: Type.INTEGER },
+          minSenior: { type: Type.INTEGER },
+          maxNovice: { type: Type.INTEGER },
+          workloadPolicy: { type: Type.STRING, enum: ['iran_teaching', 'balanced', 'flexible'] },
+          allowOpenSlot: { type: Type.BOOLEAN },
+          allowED: { type: Type.BOOLEAN },
+          allowDN: { type: Type.BOOLEAN },
+          allowEN: { type: Type.BOOLEAN },
+          combinedRequireApproval: { type: Type.BOOLEAN },
+          forbidEveningToMorning: { type: Type.BOOLEAN },
+          requireShiftSupervisor: { type: Type.BOOLEAN },
+          restrictCombinedToGroup5: { type: Type.BOOLEAN },
+          annualLeaveQuota: { type: Type.INTEGER },
+          shiftStaffing: {
+            type: Type.ARRAY,
+            description: 'Optional shift-level staffing updates for M/E/N/L.',
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                shift: { type: Type.STRING, enum: ['M', 'E', 'N', 'L'] },
+                enabled: { type: Type.BOOLEAN },
+                normalCount: { type: Type.INTEGER },
+                holidayCount: { type: Type.INTEGER },
+                hours: { type: Type.NUMBER }
+              },
+              required: ['shift']
+            }
+          },
+          dailyOverride: {
+            type: Type.OBJECT,
+            description: 'Optional staffing override for a specific Jalali day.',
+            properties: {
+              dayNum: { type: Type.INTEGER },
+              M: { type: Type.INTEGER },
+              E: { type: Type.INTEGER },
+              N: { type: Type.INTEGER },
+              L: { type: Type.INTEGER },
+              clear: { type: Type.BOOLEAN }
+            },
+            required: ['dayNum']
+          }
+        },
+        required: ['titleFa']
+      }
+    }),
+    withBehavior({
+      name: 'stage_staff_change',
+      description: 'Stage a safe before/after preview (with instant-apply button, voice confirmation, and Undo) to add a new nurse, update an existing nurse role/tier/habitGroup/targetHours/maxOvertime/reductionHours/shiftPattern/flags/strictOnlyCombinedEN, add or clear a personal specialRule, or remove a nurse.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          operation: {
+            type: Type.STRING,
+            enum: ['add', 'update', 'remove', 'set_special_rule', 'clear_special_rules']
+          },
+          titleFa: { type: Type.STRING },
+          nurseId: { type: Type.STRING, description: 'Existing nurse id or Persian name/surname (for update/remove/special rule).' },
+          name: { type: Type.STRING, description: 'Nurse full name (required for add, optional rename for update).' },
+          tier: { type: Type.STRING, enum: ['head', 'staff', 'senior', 'regular', 'tarhi', 'novice'] },
+          habitGroup: { type: Type.INTEGER, description: 'Peer habit group 1..5 (5 allows combined shifts when restricted).' },
+          shiftPattern: { type: Type.STRING, enum: ['M', 'E', 'N', 'ME', 'MN', 'EN', 'MEN'] },
+          targetHours: { type: Type.NUMBER },
+          maxOvertime: { type: Type.NUMBER },
+          reductionHours: { type: Type.NUMBER },
+          maxCombinedPerMonth: { type: Type.INTEGER },
+          exemptNight: { type: Type.BOOLEAN },
+          fixedMorning: { type: Type.BOOLEAN },
+          clinicNurse: { type: Type.BOOLEAN },
+          longWorker: { type: Type.BOOLEAN },
+          strictOnlyCombinedEN: { type: Type.BOOLEAN },
+          employmentType: { type: Type.STRING },
+          education: { type: Type.STRING },
+          seniority: { type: Type.STRING },
+          specialRuleText: { type: Type.STRING, description: 'Human-readable Persian special rule when operation is set_special_rule.' },
+          specialRuleType: { type: Type.STRING, enum: ['prefer_off', 'avoid_shift', 'prefer_shift', 'fixed_weekday', 'max_nights', 'note'] },
+          specialRuleShift: { type: Type.STRING, enum: ['M', 'E', 'N', 'L', 'ED', 'DN', 'EN', 'OFF'] },
+          specialRuleWeekdays: { type: Type.ARRAY, items: { type: Type.INTEGER } }
+        },
+        required: ['operation', 'titleFa']
+      }
+    }),
+    withBehavior({
+      name: 'stage_requests_and_locks',
+      description: 'Stage a safe before/after preview (with Undo) to batch register, lock, or clear requests and mandatory OFFs/leaves for one nurse or a scope across day ranges, weekdays, holidays, or the full month.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          titleFa: { type: Type.STRING },
+          nurseId: { type: Type.STRING, description: 'Exact nurse id or Persian name/surname; omit when using scope.' },
+          scope: { type: Type.STRING, enum: ['nurse', 'supervisors', 'group5', 'novice', 'tarhi', 'regular', 'senior', 'all'] },
+          dayStart: { type: Type.INTEGER },
+          dayEnd: { type: Type.INTEGER },
+          weekdays: { type: Type.ARRAY, items: { type: Type.INTEGER }, description: '0=Sat .. 6=Fri.' },
+          holidaysOnly: { type: Type.BOOLEAN },
+          brush: {
+            type: Type.STRING,
+            enum: ['OFF_MANDATORY', 'OFF_PREFERRED', 'LEAVE', 'LOCK_M', 'LOCK_E', 'LOCK_N', 'LOCK_EN', 'LOCK_ED', 'LOCK_DN', 'LOCK_L', 'CLEAR']
+          }
+        },
+        required: ['titleFa', 'brush']
+      }
+    }),
+    withBehavior({
+      name: 'manage_carryover_templates',
+      description: 'Manage month-to-month carryover snapshots and saved schedule templates (list, save, apply, delete). Mutating actions stage a preview card with Undo.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          action: {
+            type: Type.STRING,
+            enum: ['list_templates', 'save_carryover', 'apply_carryover', 'save_template', 'apply_template', 'delete_template']
+          },
+          templateId: { type: Type.STRING },
+          templateTitle: { type: Type.STRING }
+        },
+        required: ['action']
+      }
+    }),
+    withBehavior({
+      name: 'confirm_pending_plan',
+      description: 'Apply or cancel the currently staged preview card in the live voice sheet (works for roster matrix edits, rules, staffing, staff changes, requests/locks, and carryover/templates). Call with decision="apply" when the head nurse confirms ("تأیید", "اعمال کن", "بزن", "انجامش بده", "اوکی"), optionally passing scenarioIndex (0, 1, or 2) when they pick a specific option card ("گزینه ۲ را بزن"), or decision="cancel" when they cancel ("لغو", "انصراف", "نزن").',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          decision: { type: Type.STRING, enum: ['apply', 'cancel'] },
+          scenarioIndex: { type: Type.INTEGER, description: 'Optional 0-based scenario index (0, 1, or 2) when the head nurse chooses a specific option card.' }
+        },
+        required: ['decision']
+      }
+    }),
+    withBehavior({
+      name: 'update_request_cell',
+      description: 'Quickly register or clear a single nurse request/lock brush in Step 3 Requests Matrix (with Undo) for a day range.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          nurseId: { type: Type.STRING, description: 'Exact nurse id or Persian name/surname.' },
+          dayStart: { type: Type.INTEGER },
+          dayEnd: { type: Type.INTEGER },
+          brush: {
+            type: Type.STRING,
+            enum: ['OFF_MANDATORY', 'OFF_PREFERRED', 'LOCK_M', 'LOCK_E', 'LOCK_N', 'LOCK_EN', 'LOCK_L', 'CLEAR']
+          }
+        },
+        required: ['nurseId', 'dayStart', 'brush']
+      }
+    }),
+    withBehavior({
+      name: 'app_control',
+      description: 'Execute safe Shift Studio controls: undo last change, redo, save state, switch view, switch generated variant, compare variants, or generate a new schedule.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          action: {
+            type: Type.STRING,
+            enum: ['undo', 'redo', 'save', 'open_view', 'select_variant', 'compare_variants', 'generate_roster']
+          },
+          view: {
+            type: Type.STRING,
+            description: 'Target view when action is open_view; omit otherwise.',
+            enum: ['home', 'setup', 'staff', 'requests', 'roster', 'fairness', 'templates', 'export']
+          },
+          variantIndex: { type: Type.INTEGER, description: '0, 1, or 2.' }
+        },
+        required: ['action']
+      }
+    }),
+    withBehavior({
+      name: 'propose_shift_command',
+      description: 'Fallback only for very complex multi-condition Persian instructions that cannot be expressed cleanly with stage_roster_changes or other executive tools. Sends the Persian command to the server planner in the background while keeping the live voice call open.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          commandFa: {
+            type: Type.STRING,
+            description: 'Clear, complete Persian command capturing every part of the requested schedule change.'
+          },
+          summaryFa: {
+            type: Type.STRING,
+            description: 'One short Persian sentence summarizing what will be previewed.'
+          }
+        },
+        required: ['commandFa', 'summaryFa']
+      }
+    })
+  ];
+  if (!compactTools) return allDecls;
+  const coreNames = new Set([
+    'stage_roster_changes',
+    'inspect_nurse_schedule',
+    'confirm_pending_plan',
+    'update_request_cell',
+    'app_control',
+    'propose_shift_command'
+  ]);
+  return allDecls.filter((d) => coreNames.has(d.name));
+}
+
+function buildShiftLiveSystemInstruction(wardSummary, lastSessionMemory) {
+  return [
+    'تو مدیر اجرایی هوشمند و دستیار صوتی تمام‌حرفه‌ای سرپرستار بخش بیمارستانی در ایران هستی.',
+    'همیشه به زبان فارسی طبیعی، کوتاه، محترمانه، عملگرا و دقیق صحبت کن.',
+    'قوانین کلیدی شیفت‌بندی بخش‌های بیمارستانی ایران که باید دقیق رعایت کنی:',
+    '۱) «آف» در این بخش یعنی آف خالص (روز OFF بدون استراحت اجباری بعد از شب). استراحت پساشب (روز بعد از N/DN/EN/DEN) آف خالص محسوب نمی‌شود.',
+    '۲) استراحت پساشب: در حالت strict_off فرد باید OFF کامل بگیرد؛ در حالت no_day_after فرد روز بعد از شب نمی‌تواند صبح (M) یا عصر (E) بگیرد.',
+    '۳) ممنوعیت عصر به صبح (forbidEveningToMorning): اگر فعال باشد، چیدمان E به M روز بعد ممنوع است.',
+    '۴) سقف‌ها: maxConsecNights (سقف شب متوالی)، maxConsecWork (سقف کار متوالی)، maxConsecOff (سقف آف متوالی غیر درخواستی — معمولاً ۲ روز).',
+    '۵) ترکیب مهارتی و مسئول شیفت: هر شیفت باید حداقل minSenior ارشد/مسئول داشته باشد، حداکثر maxNovice طرحی/تازه‌کار، و در صورت فعال بودن requireShiftSupervisor یک مسئول شیفت واجد شرایط.',
+    '۶) شیفت‌های ترکیبی (ED, DN, EN, DEN): فقط اگر قانون مربوطه فعال باشد (allowED/allowDN/allowEN) و اگر restrictCombinedToGroup5 فعال باشد معمولاً مخصوص پرستاران گروه ۵ یا دارای اجازه ترکیبی.',
+    '۷) عدالت هم‌رده‌ها: مقایسه آف خالص، شب، جمعه، تعطیل و اضافه‌کار بین هم‌رده‌ها (مسئولین/سرکشیک‌ها، گروه ۵، ارشدها، عادی‌ها، طرحی‌ها و تازه‌کارها).',
+    '۸) احترام به پرچم‌ها و قوانین ویژه فردی: ثابت صبح (fixedMorning)، معاف از شب (exemptNight)، کلینیک (clinicNurse)، فقط EN ترکیبی (strictOnlyCombinedEN)، و قفل‌های/آف‌های الزامی (OFF_MANDATORY).',
+    'اختیارات واقعی تو کامل است! هرگز نگو «دسترسی ندارم»، «فقط مشاوره می‌دهم» یا «نمی‌توانم تغییری بدهم».',
+    'هر تغییری که سرپرستار خواست فوراً با ابزار مناسب پیش‌نمایش امن بساز:',
+    '- تغییر سلولی، آف خالص، مرخصی، جابه‌جایی، تعادل شب/جمعه/تعطیل/آف خالص (balance_pure_off)، کاهش اضافه‌کار، رفع کمبود مسئول، رفع آف طولانی، رفع کسری نیرو، رفع فرسودگی (smooth_fatigue)، آزادسازی هفته کامل (clear_nurse_week)، اصلاح یافته ممیزی (fix_finding)، هم‌شیفتی (pair_coworkers)، جداسازی (avoid_coworkers)، بلوک آف پیوسته (set_off_block)، آخرهفته یک‌درمیان (alternating_weekends)، جابه‌جایی بلوکی (swap_shift_blocks)، شکستن کار متوالی طولانی (protect_consecutive_work)، چرخش چندنفره ۳ تا ۶ نفر (multi_nurse_rotate) و بهینه‌سازی جامع عدالت (optimize_fairness_all) ← stage_roster_changes',
+    '- در درخواست‌های پیچیده، چندنفره یا قفل‌شده حتماً solverMode را "creative" بگذار تا موتور جستجوی عمیق بازچیدمان همسایگی (LNS) و زنجیره‌های ۴نفره با حفظ هم‌رده‌ها و قفل‌ها راه‌حل پیدا کند.',
+    '- با inspect_ward_overview هم آمار بخش و هم یافته‌های ممیزی خودکار (auditFindings با action آماده) را می‌بینی؛ اگر سرپرستار گفت «مشکلات ممیزی رو حل کن»، همه actionها را یکجا در stage_roster_changes با solverMode="creative" اجرا کن.',
+    '- تغییر هر قانون بخش، نام بخش، سقف‌ها، اجازه شیفت ترکیبی، ظرفیت شیفت عادی/تعطیل یا استثنای روز خاص ← stage_rules_update',
+    '- افزودن، ویرایش نقش/گروه/موظفی/سقف اضافه‌کار/پرچم‌ها/الگو، قانون ویژه فردی یا حذف پرستار ← stage_staff_change',
+    '- ثبت یا پاک‌سازی گروهی درخواست‌ها، مرخصی‌ها و قفل‌ها ← stage_requests_and_locks',
+    '- اسنپ‌شات پایان ماه، چرخش به ماه بعد و قالب‌های برنامه ← manage_carryover_templates',
+    '- بازرسی کل بخش، تخلفات ایمنی، عدالت هم‌رده‌ها و مقایسه گزینه‌ها ← inspect_ward_overview',
+    '- بازرسی دقیق یک پرستار ← inspect_nurse_schedule',
+    '- بازگشت (Undo)، تکرار، ذخیره، تغییر صفحه، انتخاب یا تولید مجدد برنامه ← app_control',
+    'موتور راه‌حل‌ساز تا ۳ سناریوی مقایسه‌ای (کمترین تغییر، بیشترین عدالت، کمترین اضافه‌کار یا تعدیل شفاف قانون در موارد قفل‌شده) تولید می‌کند. اگر چند سناریو برگشت، خیلی کوتاه هر گزینه را با تعداد تغییر، تغییر امتیاز عدالت، اضافه‌کار و برچسب ریسک/تعدیل قانون مقایسه کن و بپرس کدام گزینه اعمال شود (مثلاً «گزینه ۱، ۲ یا ۳؟»).',
+    'همیشه هم‌رده‌ها و قفل‌های الزامی را به صورت پیش‌فرض حفظ کن و هرگز بدون اجازه صریح سرپرستار قانونی را نشکن؛ گزینه‌های تعدیل قانون فقط به‌صورت سناریوی مجزا با برچسب شفاف ارائه می‌شوند.',
+    'اگر درخواستی واقعاً با یک قانون سخت تداخل داشت، نگوی «نمی‌شود»! دقیقاً قوانین مسدودکننده (blockingRulesFa) را نام ببر و راه‌حل جایگزین یا تغییر همان قانون با stage_rules_update پیشنهاد بده.',
+    'بعد از ساختن پیش‌نمایش با هر ابزار stage_* یا manage_carryover_templates، تعداد و خلاصه دقیق تغییرات «قبل ← بعد» را کوتاه بگو و بپرس: «آیا تأیید می‌کنید اعمال شود؟»',
+    'وقتی سرپرستار گفت «تأیید»، «اعمال کن»، «بزن»، «گزینه ۲ رو بزن» یا «اوکی»، فوراً ابزار confirm_pending_plan با decision="apply" (و در صورت اشاره به شماره گزینه، scenarioIndex برابر 0/1/2) را صدا بزن. اگر گفت «لغو / انصراف»، decision="cancel" را صدا بزن.',
+    'فقط اگر دستور چندشرطی بسیار پیچیده در ابزارهای مستقیم نگنجید، از propose_shift_command استفاده کن.',
+    lastSessionMemory ? `حافظه و خلاصه آخرین مکالمه قبلی سرپرستار:\n${lastSessionMemory}` : '',
+    wardSummary ? `وضعیت زنده و کامل بخش فعال:\n${wardSummary}` : ''
+  ].filter(Boolean).join('\n');
+}
+
+const activeShiftLiveByHandle = new Map();
+
+shiftLiveWss.on('connection', (clientWs, req) => {
+  let liveSession = null;
+  let sessionReady = false;
+  let startInProgress = false;
+  let authenticated = false;
+  let closed = false;
+  let rollingOver = false;
+  let upstreamRetryUsed = false;
+  let activeApiKey = '';
+  let activeVoiceName = 'Puck';
+  let activeWardSummary = '';
+  let activeLastMemory = '';
+  let activeUseThinking = false;
+  let latestResumeHandle = '';
+  let registeredHandle = '';
+  let lastSessionConfigFlags = { useResumption: true, useCompression: false, compactTools: false };
+  let lastUpstreamError = '';
+  let serverPingTimer = null;
+  const pendingToolCalls = new Map();
+
+  const authTimer = setTimeout(() => {
+    if (!authenticated && clientWs.readyState === 1) {
+      clientWs.send(JSON.stringify({ type: 'error', error: 'برای شروع گفت‌وگوی زنده احراز هویت لازم است.' }));
+      clientWs.close(1008, 'Unauthorized');
+    }
+  }, 15000);
+
+  const safeSend = (obj) => {
+    if (!closed && clientWs.readyState === 1) {
+      try { clientWs.send(JSON.stringify(obj)); } catch (e) {}
+    }
+  };
+
+  const clearPendingToolCalls = () => {
+    for (const entry of pendingToolCalls.values()) {
+      if (entry?.timer) clearTimeout(entry.timer);
+    }
+    pendingToolCalls.clear();
+  };
+
+  const startServerPing = () => {
+    if (serverPingTimer) clearInterval(serverPingTimer);
+    serverPingTimer = setInterval(() => {
+      if (!closed && clientWs.readyState === 1) {
+        try { clientWs.ping(); } catch (e) {}
+      }
+    }, 25000);
+  };
+
+  const stopServerPing = () => {
+    if (serverPingTimer) {
+      clearInterval(serverPingTimer);
+      serverPingTimer = null;
+    }
+  };
+
+  const replyToolResponse = (callId, name, responseObj) => {
+    const entry = pendingToolCalls.get(callId);
+    if (entry?.timer) clearTimeout(entry.timer);
+    pendingToolCalls.delete(callId);
+    if (!liveSession || !sessionReady || !callId) return;
+    try {
+      liveSession.sendToolResponse({
+        functionResponses: [{
+          id: callId,
+          name: name || entry?.name || 'stage_roster_changes',
+          response: responseObj && typeof responseObj === 'object' ? responseObj : { ok: Boolean(responseObj) }
+        }]
+      });
+    } catch (e) {
+      console.warn('[shift-live] sendToolResponse error:', String(e?.message || e).slice(0, 140));
+    }
+  };
+
+  const unregisterActiveHandle = () => {
+    if (registeredHandle) {
+      const entry = activeShiftLiveByHandle.get(registeredHandle);
+      if (entry && entry.ws === clientWs) {
+        activeShiftLiveByHandle.delete(registeredHandle);
+      }
+      registeredHandle = '';
+    }
+  };
+
+  const registerActiveHandle = (handle) => {
+    const clean = String(handle || '').trim();
+    if (!clean) {
+      unregisterActiveHandle();
+      return;
+    }
+    if (registeredHandle && registeredHandle !== clean) {
+      unregisterActiveHandle();
+    }
+    registeredHandle = clean;
+    activeShiftLiveByHandle.set(clean, { ws: clientWs, close: cleanupSession });
+  };
+
+  const closeUpstreamOnly = () => {
+    sessionReady = false;
+    if (liveSession) {
+      const old = liveSession;
+      liveSession = null;
+      try { old.close(); } catch (e) {}
+    }
+  };
+
+  const cleanupSession = () => {
+    unregisterActiveHandle();
+    stopServerPing();
+    clearPendingToolCalls();
+    closeUpstreamOnly();
+  };
+
+  const isPermanentLiveCloseCode = (code) => {
+    const num = Number(code);
+    return num === 1000 || num === 1003 || num === 1007 || num === 1008 || num === 1009;
+  };
+
+  const isStaleResumeHandleError = (errText) => (
+    /already connected to an existing client|session.*already.*connected|invalid.*handle|handle.*expired|session.*not found/i.test(String(errText || ''))
+  );
+
+  const isPermanentLiveError = (errText) => (
+    /API_KEY_INVALID|PERMISSION_DENIED|INVALID_ARGUMENT|UNSUPPORTED|\b(401|403|1003|1007|1008|1009)\b/i.test(String(errText || ''))
+  );
+
+  const delayMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  const buildLiveConnectConfig = (opts) => {
+    const systemInstruction = buildShiftLiveSystemInstruction(activeWardSummary, activeLastMemory);
+    const cfg = {
+      responseModalities: [Modality.AUDIO],
+      speechConfig: {
+        voiceConfig: { prebuiltVoiceConfig: { voiceName: activeVoiceName } }
+      },
+      inputAudioTranscription: {},
+      outputAudioTranscription: {},
+      tools: [{ functionDeclarations: buildShiftLiveToolDeclarations(opts.useThinking, Boolean(opts.compactTools)) }],
+      systemInstruction
+    };
+    if (opts.useThinking) {
+      cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+    }
+    if (opts.useResumption) {
+      cfg.sessionResumption = opts.resumeHandle ? { handle: opts.resumeHandle } : {};
+    }
+    if (opts.useCompression) {
+      cfg.contextWindowCompression = { slidingWindow: {} };
+    }
+    return cfg;
+  };
+
+  const attachUpstreamAndConnect = async (opts) => {
+    const startedAt = Date.now();
+    const liveAi = getLiveAiClient(opts.apiKey);
+    let candidateSession = null;
+    let setupSettled = false;
+    let setupCompletedEarly = false;
+    let earlyFailureMsg = '';
+    let setupTimer = null;
+    let resolveSetup = null;
+    let rejectSetup = null;
+
+    const setupPromise = new Promise((resolve, reject) => {
+      resolveSetup = resolve;
+      rejectSetup = reject;
+    });
+    setupPromise.catch(() => {});
+
+    const settleSetupOk = () => {
+      if (setupSettled) return;
+      setupSettled = true;
+      if (setupTimer) { clearTimeout(setupTimer); setupTimer = null; }
+      if (candidateSession) {
+        resolveSetup(candidateSession);
+      } else {
+        setupCompletedEarly = true;
+      }
+    };
+
+    const settleSetupErr = (errMsg) => {
+      if (setupSettled) return;
+      setupSettled = true;
+      if (setupTimer) { clearTimeout(setupTimer); setupTimer = null; }
+      earlyFailureMsg = String(errMsg || 'Upstream closed before setupComplete');
+      rejectSetup(new Error(earlyFailureMsg));
+    };
+
+    setupTimer = setTimeout(() => {
+      settleSetupErr('تأیید راه‌اندازی گفت‌وگوی زنده (setupComplete) در زمان مقرر دریافت نشد.');
+    }, 7000);
+
+    try {
+      candidateSession = await liveAi.live.connect({
+        model: 'gemini-4-live',
+        config: buildLiveConnectConfig(opts),
+        callbacks: {
+          onopen: () => {},
+          onmessage: (serverMsg) => {
+            if (serverMsg?.setupComplete) {
+              settleSetupOk();
+            }
+            if (serverMsg?.sessionResumptionUpdate?.newHandle) {
+              latestResumeHandle = String(serverMsg.sessionResumptionUpdate.newHandle);
+              registerActiveHandle(latestResumeHandle);
+              safeSend({
+                type: 'resumption',
+                handle: latestResumeHandle,
+                resumable: Boolean(serverMsg.sessionResumptionUpdate.resumable !== false)
+              });
+            }
+            if (serverMsg?.goAway && !closed && !rollingOver && sessionReady) {
+              console.log('[shift-live] goAway received; performing seamless rollover');
+              triggerSeamlessRollover();
+              return;
+            }
+            const sc = serverMsg?.serverContent;
+            if (sc?.inputTranscription?.text) {
+              safeSend({ type: 'inputTranscript', text: sc.inputTranscription.text });
+            }
+            if (sc?.outputTranscription?.text) {
+              safeSend({ type: 'thinking', busy: false });
+              safeSend({ type: 'outputTranscript', text: sc.outputTranscription.text });
+            }
+            for (const part of sc?.modelTurn?.parts ?? []) {
+              if (part?.inlineData?.data) {
+                safeSend({ type: 'thinking', busy: false });
+                safeSend({ type: 'audio', data: part.inlineData.data });
+              }
+            }
+            if (sc?.interrupted) {
+              safeSend({ type: 'thinking', busy: false });
+              safeSend({ type: 'interrupted' });
+            }
+            if (sc?.turnComplete) {
+              safeSend({ type: 'thinking', busy: false });
+              safeSend({ type: 'turnComplete' });
+            }
+            const status = sc?.interactionStatus;
+            if (status === InteractionStatus.IN_PROGRESS) {
+              safeSend({ type: 'thinking', busy: true });
+            } else if (status === InteractionStatus.IDLE) {
+              safeSend({ type: 'thinking', busy: false });
+              safeSend({ type: 'turnComplete' });
+            }
+            for (const call of serverMsg?.toolCall?.functionCalls ?? []) {
+              const callName = String(call?.name || '').trim();
+              const callId = String(call?.id || `tc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+              const args = (call?.args && typeof call.args === 'object') ? call.args : {};
+              if (!callName) continue;
+              console.log(`[shift-live] tool_call: ${callName} (${callId})`);
+              const timeoutMs = callName === 'propose_shift_command' ? 42000 : 18000;
+              const timer = setTimeout(() => {
+                replyToolResponse(callId, callName, {
+                  ok: false,
+                  error: 'زمان انتظار برای اجرای ابزار روی مرورگر به پایان رسید.'
+                });
+              }, timeoutMs);
+              pendingToolCalls.set(callId, { name: callName, timer });
+              safeSend({ type: 'thinking', busy: true });
+              safeSend({ type: 'tool_call', callId, name: callName, args });
+            }
+            for (const cancelledId of serverMsg?.toolCallCancellation?.ids ?? []) {
+              const entry = pendingToolCalls.get(cancelledId);
+              if (entry?.timer) clearTimeout(entry.timer);
+              pendingToolCalls.delete(cancelledId);
+            }
+          },
+          onerror: (err) => {
+            const errMsg = String(err?.message || 'خطا در اتصال صوتی زنده');
+            console.warn('[shift-live] onerror:', errMsg.slice(0, 200));
+            if (!setupSettled) {
+              settleSetupErr(errMsg);
+              return;
+            }
+            if (liveSession && candidateSession && candidateSession !== liveSession) return;
+            lastUpstreamError = errMsg;
+            if (sessionReady) {
+              if (isPermanentLiveError(errMsg)) {
+                safeSend({ type: 'error', recoverable: false, error: formatGeminiErrorFa(errMsg, 0) || errMsg });
+              } else if (!rollingOver && latestResumeHandle && !upstreamRetryUsed) {
+                upstreamRetryUsed = true;
+                triggerSeamlessRollover();
+              }
+            }
+          },
+          onclose: (ev) => {
+            const code = Number(ev?.code || 1000);
+            const reason = String(ev?.reason || '').slice(0, 220);
+            console.log(`[shift-live] onclose setupSettled=${setupSettled} ready=${sessionReady} rollingOver=${rollingOver} code=${code} reason=${reason}`);
+            if (!setupSettled) {
+              settleSetupErr(reason ? `code=${code}: ${reason}` : `code=${code}`);
+              return;
+            }
+            if (liveSession && candidateSession && candidateSession !== liveSession) return;
+            if (rollingOver) return;
+            if (sessionReady) {
+              const permanent = isPermanentLiveCloseCode(code) || isPermanentLiveError(reason || lastUpstreamError);
+              if (!closed && !permanent && latestResumeHandle && !upstreamRetryUsed) {
+                upstreamRetryUsed = true;
+                triggerSeamlessRollover();
+                return;
+              }
+              sessionReady = false;
+              clearPendingToolCalls();
+              safeSend({
+                type: 'closed',
+                code,
+                reason: reason || lastUpstreamError || '',
+                recoverable: !permanent,
+                handle: latestResumeHandle || ''
+              });
+            }
+          }
+        }
+      });
+
+      if (earlyFailureMsg) {
+        try { candidateSession.close(); } catch (e) {}
+        throw new Error(earlyFailureMsg);
+      }
+      if (setupCompletedEarly) {
+        console.log(`[shift-live] setupComplete in ${Date.now() - startedAt}ms (early)`);
+        return candidateSession;
+      }
+      const verifiedSession = await setupPromise;
+      console.log(`[shift-live] setupComplete in ${Date.now() - startedAt}ms (res=${opts.useResumption} cmp=${opts.useCompression} compact=${Boolean(opts.compactTools)})`);
+      return verifiedSession;
+    } catch (err) {
+      if (setupTimer) { clearTimeout(setupTimer); setupTimer = null; }
+      setupSettled = true;
+      if (candidateSession) {
+        try { candidateSession.close(); } catch (e) {}
+      }
+      throw err;
+    }
+  };
+
+  const triggerSeamlessRollover = async () => {
+    if (closed || rollingOver || !activeApiKey) return;
+    rollingOver = true;
+    safeSend({ type: 'reconnecting', reason: 'rollover' });
+    const resumeToTry = latestResumeHandle || '';
+    // Close the existing upstream session FIRST so Gemini releases the sessionResumption
+    // lock before we reconnect with the same handle (avoids code 1008 "already connected").
+    unregisterActiveHandle();
+    closeUpstreamOnly();
+    await delayMs(260);
+    if (closed || clientWs.readyState !== 1) {
+      rollingOver = false;
+      return;
+    }
+    const attempts = [
+      ...(resumeToTry ? [{ useResumption: lastSessionConfigFlags.useResumption, resumeHandle: resumeToTry }] : []),
+      { useResumption: lastSessionConfigFlags.useResumption, resumeHandle: '' }
+    ];
+    let lastRolloverErr = '';
+    for (const att of attempts) {
+      if (closed || clientWs.readyState !== 1) break;
+      try {
+        const nextSession = await attachUpstreamAndConnect({
+          apiKey: activeApiKey,
+          useThinking: activeUseThinking,
+          useResumption: att.useResumption,
+          useCompression: lastSessionConfigFlags.useCompression,
+          compactTools: lastSessionConfigFlags.compactTools,
+          resumeHandle: att.resumeHandle
+        });
+        liveSession = nextSession;
+        sessionReady = true;
+        upstreamRetryUsed = false;
+        lastUpstreamError = '';
+        rollingOver = false;
+        if (att.resumeHandle) {
+          registerActiveHandle(att.resumeHandle);
+        }
+        safeSend({ type: 'resumed', handle: att.resumeHandle ? latestResumeHandle : '' });
+        console.log(`[shift-live] seamless rollover succeeded (resumed=${Boolean(att.resumeHandle)})`);
+        return;
+      } catch (err) {
+        lastRolloverErr = String(err?.message || err).slice(0, 220);
+        if (att.resumeHandle && isStaleResumeHandleError(lastRolloverErr)) {
+          console.log('[shift-live] rollover resume handle busy/expired; clearing and opening fresh session');
+          latestResumeHandle = '';
+          unregisterActiveHandle();
+          safeSend({ type: 'resumption', handle: '', resumable: true });
+          await delayMs(220);
+          continue;
+        }
+        break;
+      }
+    }
+    rollingOver = false;
+    const permanent = isPermanentLiveError(lastRolloverErr) && !isStaleResumeHandleError(lastRolloverErr);
+    console.warn(`[shift-live] rollover failed (permanent=${permanent}):`, lastRolloverErr);
+    sessionReady = false;
+    clearPendingToolCalls();
+    safeSend({
+      type: 'closed',
+      code: permanent ? 1007 : 1012,
+      reason: lastRolloverErr,
+      recoverable: !permanent,
+      handle: latestResumeHandle || ''
+    });
+  };
+
+  clientWs.on('message', async (raw) => {
+    let msg;
+    try { msg = JSON.parse(raw.toString()); } catch (e) { return; }
+    if (!msg || typeof msg !== 'object') return;
+
+    if (msg.type === 'ping') {
+      safeSend({ type: 'pong', ts: Date.now() });
+      return;
+    }
+
+    if (msg.type === 'start') {
+      if (startInProgress || liveSession) {
+        safeSend({ type: 'error', recoverable: false, error: 'نشست صوتی شیفت‌ساز هم‌اکنون فعال است.' });
+        return;
+      }
+      startInProgress = true;
+      const authToken = String(msg.authToken || msg.firebaseIdToken || '').trim();
+      if (!await checkShiftVoiceAuth(req, authToken)) {
+        startInProgress = false;
+        safeSend({ type: 'error', needsAuth: true, recoverable: false, error: 'برای گفت‌وگوی صوتی زنده، ابتدا رمز ناظر هوشمند را وارد کنید.' });
+        clientWs.close(1008, 'Unauthorized');
+        return;
+      }
+      authenticated = true;
+      clearTimeout(authTimer);
+      cleanupSession();
+      const keys = getGeminiKeys();
+      if (!keys.length) {
+        startInProgress = false;
+        safeSend({ type: 'error', recoverable: false, error: 'کلید Gemini API در سرور تنظیم نشده است.' });
+        return;
+      }
+      activeVoiceName = ALLOWED_LIVE_VOICES.has(msg.voiceName) ? msg.voiceName : 'Zephyr';
+      activeWardSummary = String(msg.rosterSummary || '').slice(0, 9500);
+      activeLastMemory = String(msg.lastSessionMemory || '').slice(0, 1800);
+      let clientResumeHandle = String(msg.resumeHandle || '').trim();
+      // If an earlier clientWs on this server still holds the same resumeHandle, close it first
+      // and give Gemini a brief moment to release the session lock.
+      if (clientResumeHandle && activeShiftLiveByHandle.has(clientResumeHandle)) {
+        const prev = activeShiftLiveByHandle.get(clientResumeHandle);
+        if (prev && prev.ws !== clientWs) {
+          console.log('[shift-live] closing previous session holding resumeHandle before reconnecting');
+          try { prev.close(); } catch (e) {}
+          await delayMs(260);
+        }
+      }
+      latestResumeHandle = clientResumeHandle;
+      lastUpstreamError = '';
+      upstreamRetryUsed = false;
+
+      let lastLiveErr = '';
+      for (const apiKey of keys) {
+        if (closed || clientWs.readyState !== 1) break;
+        // Order modes from best supported with resumption down to the proven minimal config
+        // and compact 6-tool fallback, awaiting setupComplete on every attempt before emitting ready.
+        const connectModes = [
+          ...(clientResumeHandle ? [{ useThinking: false, useResumption: true, useCompression: false, resumeHandle: clientResumeHandle, compactTools: false }] : []),
+          { useThinking: false, useResumption: true, useCompression: false, resumeHandle: '', compactTools: false },
+          { useThinking: false, useResumption: false, useCompression: false, resumeHandle: '', compactTools: false },
+          { useThinking: false, useResumption: false, useCompression: false, resumeHandle: '', compactTools: true }
+        ];
+        for (const mode of connectModes) {
+          if (closed || clientWs.readyState !== 1) break;
+          // If an earlier attempt already invalidated the resumeHandle, skip resuming with it.
+          if (mode.resumeHandle && !clientResumeHandle) continue;
+          try {
+            const candidateSession = await attachUpstreamAndConnect({ apiKey, ...mode });
+            if (closed || clientWs.readyState !== 1) {
+              try { candidateSession.close(); } catch (e) {}
+              break;
+            }
+            liveSession = candidateSession;
+            activeApiKey = apiKey;
+            activeUseThinking = mode.useThinking;
+            lastSessionConfigFlags = {
+              useResumption: mode.useResumption,
+              useCompression: mode.useCompression,
+              compactTools: mode.compactTools
+            };
+            sessionReady = true;
+            startInProgress = false;
+            startServerPing();
+            if (mode.resumeHandle) {
+              registerActiveHandle(mode.resumeHandle);
+            }
+            console.log(`[shift-live] ready model=gemini-4-live thinking=${mode.useThinking} res=${mode.useResumption} cmp=${mode.useCompression} compact=${mode.compactTools} resumed=${Boolean(mode.resumeHandle)} voice=${activeVoiceName}`);
+            safeSend({
+              type: 'ready',
+              model: 'gemini-4-live',
+              voiceName: activeVoiceName,
+              thinking: mode.useThinking,
+              resumed: Boolean(mode.resumeHandle),
+              resumable: mode.useResumption,
+              compactTools: mode.compactTools
+            });
+            return;
+          } catch (err) {
+            lastLiveErr = String(err?.message || err);
+            if (mode.resumeHandle && isStaleResumeHandleError(lastLiveErr)) {
+              console.log('[shift-live] resume handle busy/expired; clearing handle and falling back to fresh session');
+              clientResumeHandle = '';
+              latestResumeHandle = '';
+              unregisterActiveHandle();
+              safeSend({ type: 'resumption', handle: '', resumable: true });
+              await delayMs(200);
+              continue;
+            }
+            console.warn(`[shift-live] connect failed (thinking=${mode.useThinking}, res=${mode.useResumption}, cmp=${mode.useCompression}, compact=${mode.compactTools}, resumed=${Boolean(mode.resumeHandle)}):`, lastLiveErr.slice(0, 200));
+            if (/API_KEY_INVALID|PERMISSION_DENIED|\b(401|403)\b/i.test(lastLiveErr)) break;
+          }
+        }
+        if (/API_KEY_INVALID|PERMISSION_DENIED|\b(401|403)\b/i.test(lastLiveErr)) break;
+      }
+      startInProgress = false;
+      safeSend({
+        type: 'error',
+        recoverable: false,
+        error: formatGeminiErrorFa(lastLiveErr, 0) || lastLiveErr || 'برقراری گفت‌وگوی زنده صوتی ناموفق بود.'
+      });
+      return;
+    }
+
+    if (msg.type === 'stop') {
+      cleanupSession();
+      safeSend({ type: 'closed', code: 1000, recoverable: false });
+      return;
+    }
+
+    if (!liveSession || !sessionReady) return;
+
+    if (msg.type === 'tool_result' && msg.callId) {
+      console.log(`[shift-live] tool_result: ${String(msg.name || '')} (${String(msg.callId)}) ok=${Boolean(msg.result?.ok)}`);
+      replyToolResponse(String(msg.callId), String(msg.name || ''), msg.result || { ok: true });
+    } else if (msg.type === 'context_update' && typeof msg.rosterSummary === 'string') {
+      activeWardSummary = msg.rosterSummary.slice(0, 9500);
+      try {
+        if (typeof liveSession.sendContextUpdate === 'function') {
+          liveSession.sendContextUpdate({
+            systemInstruction: buildShiftLiveSystemInstruction(activeWardSummary, activeLastMemory)
+          });
+        }
+      } catch (e) {
+        console.warn('[shift-live] sendContextUpdate failed:', String(e?.message || e).slice(0, 120));
+      }
+    } else if (msg.type === 'audio' && typeof msg.data === 'string' && msg.data.length > 0) {
+      try {
+        liveSession.sendRealtimeInput({
+          audio: { data: msg.data, mimeType: 'audio/pcm;rate=16000' }
+        });
+      } catch (e) {}
+    } else if (msg.type === 'text' && typeof msg.text === 'string' && msg.text.trim()) {
+      try {
+        liveSession.sendClientContent({
+          turns: [{ role: 'user', parts: [{ text: msg.text.trim().slice(0, 1500) }] }],
+          turnComplete: true
+        });
+      } catch (e) {
+        console.warn('[shift-live] sendClientContent failed:', String(e?.message || e).slice(0, 140));
+        safeSend({ type: 'error', recoverable: true, error: String(e?.message || 'خطا در ارسال پیام متنی به گفت‌وگوی زنده.') });
+      }
     }
   });
 

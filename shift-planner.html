@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <!-- موتور مشترک تشخیص گفتار پیوسته و ابزارهای بالینی (آفلاین) -->
   <script src="./lib/clinical-core.js"></script>
+  <script src="./lib/shift-v59-studio.js"></script>
   <!-- کتابخانه‌های اختیاری خروجی PNG و XLSX (در حالت آفلاین موتور بومی Canvas و CSV فعال می‌شود) -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
@@ -1318,6 +1319,45 @@
     }
     .ai-sup-kpi-lbl { font-size: 10.5px; color: var(--text-muted); margin-bottom: 2px; }
     .ai-sup-kpi-val { font-size: 12.5px; font-weight: 800; }
+    .ai-scen-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 8px;
+    }
+    .ai-scen-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      cursor: pointer;
+      text-align: right;
+      transition: border-color .15s ease, background .15s ease;
+    }
+    .ai-scen-card:hover { border-color: var(--primary); }
+    .ai-scen-card.is-selected {
+      border-color: var(--primary);
+      background: var(--surface-2);
+      box-shadow: 0 0 0 1px var(--primary) inset;
+    }
+    .ai-scen-card.is-relaxed { border-style: dashed; border-color: #d97706; }
+    .ai-scen-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+    .ai-scen-title { font-size: 12.5px; font-weight: 800; color: var(--text); }
+    .ai-scen-badge {
+      font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+    }
+    .ai-scen-badge.safe { background: rgba(16,185,129,.14); border-color: rgba(16,185,129,.45); color: #059669; }
+    .ai-scen-badge.caution { background: rgba(245,158,11,.14); border-color: rgba(245,158,11,.45); color: #b45309; }
+    .ai-scen-badge.relaxed { background: rgba(239,68,68,.12); border-color: rgba(239,68,68,.45); color: #b91c1c; }
+    .ai-scen-stats {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px;
+      font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums;
+    }
+    .ai-scen-stats b { color: var(--text); font-weight: 800; }
+    .ai-scen-relax { font-size: 11px; color: #b45309; line-height: 1.5; }
     .ai-sup-diff-wrap {
       overflow-x: auto;
       border: 1px solid var(--border);
@@ -1470,6 +1510,7 @@
       .ai-sup-diff-tbl .ai-sup-jump { padding: 2px 6px; font-size: 10.5px; min-height: 28px; }
     }
   </style>
+  <link rel="stylesheet" href="./lib/shift-v59-studio.css">
 </head>
 <body>
 <div id="spAurora" aria-hidden="true"><div class="sp-blob sp-b1"></div><div class="sp-blob sp-b2"></div><div class="sp-blob sp-b3"></div></div>
@@ -1477,26 +1518,53 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <header class="app-header">
-  <div class="header-inner">
-    <div class="header-right">
-      <button type="button" class="icon-btn" id="backNavBtn" onclick="App.goBack()" title="بازگشت">→</button>
-      <div class="app-title">
-        <h1>شیفت‌ساز هوشمند پرستاری</h1>
-        <span id="headerWardMeta" class="tabular">در حال بارگذاری...</span>
-      </div>
+  <div class="st-topbar">
+    <div class="st-brand-zone">
+      <button type="button" class="st-back-btn" id="backNavBtn" onclick="App.goBack()" title="بازگشت به اپلیکیشن اصلی" aria-label="بازگشت">→</button>
+      <h1 class="st-brand-title">شیفت‌ساز هوشمند</h1>
     </div>
-    <div class="header-actions">
-      <button type="button" class="icon-btn" id="undoBtn" onclick="App.undo()" title="بازگشت به مرحله قبل (Ctrl+Z)" disabled>↶</button>
-      <button type="button" class="icon-btn" id="redoBtn" onclick="App.redo()" title="تکرار (Ctrl+Y)" disabled>↷</button>
-      <button type="button" class="icon-btn" onclick="App.openHistoryModal()" title="تاریخچه نسخه‌ها و پشتیبان">🗂 <span class="hide-sm">تاریخچه</span></button>
-      <button type="button" class="icon-btn" id="syncModeBadgeBtn" onclick="Phase3Collab.openSyncModal()" title="حالت تبادل با پرستاران">همکاری تیمی</button>
-      <button type="button" class="icon-btn" id="themeBtn" onclick="App.toggleTheme()" title="تغییر تم (۴ تم Bento)">◐</button>
-      <button type="button" class="icon-btn accent" onclick="App.loadSampleWard()" title="بارگذاری بخش نمونه قبلی (کلینیک دستی)">نمونه</button>
-      <button type="button" class="icon-btn primary" onclick="App.loadClinicStaffWard()" title="پیش‌فرض برنامه با نیروی کلینیک">با کلینیک</button>
-      <button type="button" class="icon-btn primary" onclick="App.saveState(true)" title="ذخیره دستی">ذخیره</button>
+    <nav class="st-nav-zone" aria-label="ناوبری اصلی شیفت‌ساز">
+      <button type="button" class="st-nav-link active" data-st-nav="home" onclick="ShiftStudio.goView('home')">داشبورد</button>
+      <button type="button" class="st-nav-link" data-st-nav="requests" onclick="ShiftStudio.goView('requests')">درخواست‌ها</button>
+      <button type="button" class="st-nav-link" data-st-nav="roster" onclick="ShiftStudio.goView('roster')">جدول برنامه</button>
+      <button type="button" class="st-nav-link" data-st-nav="fairness" onclick="ShiftStudio.goView('fairness')">عدالت</button>
+      <button type="button" class="st-nav-link" data-st-nav="templates" onclick="ShiftStudio.goView('templates')">قالب‌ها</button>
+      <button type="button" class="st-nav-link" data-st-nav="export" onclick="ShiftStudio.goView('export')">خروجی</button>
+    </nav>
+    <div class="st-cta-zone">
+      <button type="button" class="st-primary-cta" onclick="ShiftVoice.open('dictate')" title="دستور صوتی هوشمند">دستور صوتی</button>
     </div>
   </div>
 </header>
+
+<div class="st-toolbar" id="stToolbar">
+  <div class="st-toolbar-meta tabular">
+    <span id="headerWardMeta" style="display:none;"></span>
+    <span id="stToolbarMeta">در حال بارگذاری...</span>
+  </div>
+  <div class="st-toolbar-actions">
+    <button type="button" class="st-tool-btn" id="undoBtn" onclick="App.undo()" title="بازگشت (Ctrl+Z)" disabled>↶</button>
+    <button type="button" class="st-tool-btn" id="redoBtn" onclick="App.redo()" title="تکرار (Ctrl+Y)" disabled>↷</button>
+    <button type="button" class="st-tool-btn" onclick="App.openHistoryModal()" title="تاریخچه نسخه‌ها">تاریخچه</button>
+    <button type="button" class="st-tool-btn" id="themeBtn" onclick="App.toggleTheme()" title="تغییر تم">تم</button>
+    <button type="button" class="st-tool-btn" onclick="App.loadSampleWard()" title="بارگذاری بخش نمونه">نمونه</button>
+    <button type="button" class="st-tool-btn" onclick="App.loadClinicStaffWard()" title="پیش‌فرض با نیروی کلینیک">با کلینیک</button>
+    <button type="button" class="st-tool-btn" onclick="App.saveState(true)" title="ذخیره دستی">ذخیره</button>
+  </div>
+</div>
+
+<nav class="st-subbar" id="stSubbar" style="display:none;" aria-label="بخش‌های شیفت‌ساز">
+  <div class="st-seg-group">
+    <button type="button" class="st-seg-btn" data-st-nav="home" onclick="ShiftStudio.goView('home')">داشبورد</button>
+    <button type="button" class="st-seg-btn" data-st-nav="setup" onclick="ShiftStudio.goView('setup')">ساختار</button>
+    <button type="button" class="st-seg-btn" data-st-nav="staff" onclick="ShiftStudio.goView('staff')">پرستاران</button>
+    <button type="button" class="st-seg-btn" data-st-nav="requests" onclick="ShiftStudio.goView('requests')">درخواست‌ها</button>
+    <button type="button" class="st-seg-btn" data-st-nav="roster" onclick="ShiftStudio.goView('roster')">جدول</button>
+    <button type="button" class="st-seg-btn" data-st-nav="fairness" onclick="ShiftStudio.goView('fairness')">عدالت</button>
+    <button type="button" class="st-seg-btn" data-st-nav="templates" onclick="ShiftStudio.goView('templates')">قالب و ماه قبل</button>
+    <button type="button" class="st-seg-btn" data-st-nav="export" onclick="ShiftStudio.goView('export')">خروجی</button>
+  </div>
+</nav>
 
 <nav class="stepper-wrap" aria-label="مراحل برنامه‌ریزی">
   <div class="stepper">
@@ -1514,8 +1582,13 @@
     <button type="button" class="btn btn-accent btn-sm" onclick="App.goStep(4); App.runSolver();">بازتولید برنامه</button>
   </div>
 
+  <!-- ==================== نمای خانه: داشبورد Live Tile ==================== -->
+  <section id="studio-home" class="st-view active" aria-label="داشبورد شیفت‌ساز"></section>
+  <section id="studio-fairness" class="st-view" aria-label="مقایسه عدالت هم‌رده‌ها"></section>
+  <section id="studio-templates" class="st-view" aria-label="قالب‌ها و چرخش بین ماه‌ها"></section>
+
   <!-- ==================== مرحله ۱: ساختار بخش و تقویم ==================== -->
-  <section id="step-1" class="step-panel active">
+  <section id="step-1" class="step-panel">
     <div class="panel">
       <div class="panel-header">
         <div>
@@ -1968,7 +2041,8 @@
 
   <!-- ==================== مرحله ۳: درخواست‌ها و قوانین ویژه ==================== -->
   <section id="step-3" class="step-panel">
-    <div id="phase3InviteCard" class="panel"></div>
+    <div id="stBatchReqMount"></div>
+    <div id="phase3InviteCard" class="panel invite-only-legacy" style="display:none;"></div>
     <div class="panel">
       <div class="panel-header">
         <div>
@@ -2061,6 +2135,7 @@
     <div id="combinedApprovalCard" class="panel combined-approval-card" style="display:none;"></div>
     <div id="shortageApprovalCard" class="panel" style="display:none; border:1px solid rgba(245,158,11,0.45); background:rgba(245,158,11,0.06);"></div>
     <div id="aiSupervisorCard" class="panel ai-sup-card" style="display:none;"></div>
+    <div id="stRosterToolboxMount"></div>
 
     <div id="matrixCard" class="panel" style="display:none;">
       <div class="panel-header">
@@ -2281,6 +2356,25 @@
     <button type="button" class="btn btn-primary btn-sm" id="nextStepBtn" onclick="App.nextStep()">مرحله بعد ←</button>
   </div>
 </footer>
+
+<nav class="st-bottom-dock" aria-label="ناوبری سریع موبایل">
+  <button type="button" class="st-dock-btn active" data-st-nav="home" onclick="ShiftStudio.goView('home')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+    <span>داشبورد</span>
+  </button>
+  <button type="button" class="st-dock-btn" data-st-nav="requests" onclick="ShiftStudio.goView('requests')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+    <span>درخواست</span>
+  </button>
+  <button type="button" class="st-dock-btn" data-st-nav="roster" onclick="ShiftStudio.goView('roster')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v18H3z"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>
+    <span>برنامه</span>
+  </button>
+  <button type="button" class="st-dock-btn" onclick="ShiftVoice.open('dictate')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+    <span>صوتی</span>
+  </button>
+</nav>
 
 <script>
 'use strict';
@@ -8797,6 +8891,34 @@ const ShiftChainSolver = {
     return `تغییر${dayTxt} به دلیل ایمنی بالینی متوقف شد (${reasons.join('، ') || 'نقض قانون سخت'}).`;
   },
 
+  computeFairnessScore(mx, state, days) {
+    const wo = normalizeWardOptions(state.wardOptions);
+    const pool = (state.nurses || []).filter(n => !this.isProtected(n, wo) && !this.isHeadOrStaff(n));
+    const spreadOf = (arr) => {
+      if (arr.length < 2) return 0;
+      let mn = Infinity, mxV = -Infinity;
+      for (const v of arr) {
+        if (v < mn) mn = v;
+        if (v > mxV) mxV = v;
+      }
+      return mxV - mn;
+    };
+    const pureOffs = pool.map(n => this.countPureOffs(mx[n.id]));
+    const nights = pool.filter(n => !n.flags?.exemptNight).map(n => this.countShiftComp(mx[n.id], 'N'));
+    const fridays = pool.map(n => days.reduce((s, d) => s + (d.dow === 6 && mx[n.id]?.[d.idx] && mx[n.id][d.idx] !== 'OFF' ? 1 : 0), 0));
+    const holidays = pool.map(n => days.reduce((s, d) => s + (d.isHoliday && mx[n.id]?.[d.idx] && mx[n.id][d.idx] !== 'OFF' ? 1 : 0), 0));
+    const stats = ShiftSolver.computeNurseStats(mx, state, days);
+    const ots = pool.filter(n => !stats[n.id]?.excludedFromTotals).map(n => stats[n.id]?.overtime || 0);
+    const pureOffSpread = spreadOf(pureOffs);
+    const nightSpread = spreadOf(nights);
+    const friSpread = spreadOf(fridays);
+    const holSpread = spreadOf(holidays);
+    const otSpread = Number(spreadOf(ots).toFixed(1));
+    const penalty = (pureOffSpread * 3) + (nightSpread * 3.5) + (friSpread * 3) + (holSpread * 3) + Math.min(20, otSpread * 0.2);
+    const score = Math.max(0, Math.min(100, Math.round(100 - penalty)));
+    return { score, pureOffSpread, nightSpread, friSpread, holSpread, otSpread };
+  },
+
   metricsSnapshot(mx, state, days) {
     const m = ShiftSolver.computeMetrics(mx, state, days);
     const wo = normalizeWardOptions(state.wardOptions);
@@ -8820,6 +8942,7 @@ const ShiftChainSolver = {
         if (checkED && !pN && getShiftComponents(prev).includes('E') && getShiftComponents(cur).includes('M')) revEDCount++;
       }
     }
+    const fair = this.computeFairnessScore(mx, state, days);
     return {
       overCapCount: m.overCapCount || 0,
       deficitCount: m.deficitCount || 0,
@@ -8828,8 +8951,12 @@ const ShiftChainSolver = {
       openSlotsCount: m.openSlotsCount || 0,
       totalOvertime: Number((m.totalOvertime || 0).toFixed(1)),
       totalDeficit: Number((m.totalDeficit || 0).toFixed(1)),
-      nightSpread: (m.nightMax || 0) - (m.nightMin || 0),
-      holSpread: (m.holMax || 0) - (m.holMin || 0),
+      nightSpread: fair.nightSpread,
+      holSpread: fair.holSpread,
+      friSpread: fair.friSpread,
+      pureOffSpread: fair.pureOffSpread,
+      otSpread: fair.otSpread,
+      fairnessScore: fair.score,
       revEDCount,
       restViolCount
     };
@@ -9020,7 +9147,12 @@ const ShiftChainSolver = {
       if (nurse.flags?.fixedMorning && sc !== 'M') return false;
       if (nurse.flags?.exemptNight && hasNightComponent(sc)) return false;
       if (Array.isArray(nurse.allowedDaysOfWeek) && nurse.allowedDaysOfWeek.length && !nurse.allowedDaysOfWeek.includes(dayObj.dow)) return false;
-      if (isCombinedShift(sc) && !state.rules?.allowCombinedShifts) return false;
+      if (isCombinedShift(sc)) {
+        const allowedCode = (sc === 'ED' && state.rules?.allowED) || (sc === 'DN' && state.rules?.allowDN) || (sc === 'EN' && state.rules?.allowEN) || Boolean(state.rules?.allowCombinedShifts);
+        if (!allowedCode) return false;
+        if (state.rules?.restrictCombinedToGroup5 && Number(nurse.habitGroup) !== 5 && !nurse.allowCombined && nurse.flags?.allowCombined !== true) return false;
+        if (nurse.strictOnlyCombinedEN && sc !== 'EN') return false;
+      }
     }
     return true;
   },
@@ -9207,6 +9339,12 @@ const ShiftChainSolver = {
       }
     }
 
+    // Tier 3c: 3-nurse cross-day chain (u drops oldSh on d1 -> b shifts to oldSh on d1 -> c takes b's bSh on d1 -> balanced on d2 if needed)
+    if (oldSh !== 'OFF' && BASE_SHIFT_CODES.includes(oldSh)) {
+      const deepRes = this.findDeepChain(baseMx, u, dayIdx, targetShift, colPool, state, days, { overrideSet, protectedKeys, softNotes, actOpts: opts });
+      if (deepRes && deepRes.ok) return deepRes;
+    }
+
     // Tier 4: Constrained full-month repair / minimum-disruption fallback
     {
       const trial = SmartReplacer.cloneMatrix(baseMx);
@@ -9247,6 +9385,321 @@ const ShiftChainSolver = {
         softNotesFa: softNotes
       };
     }
+  },
+
+  findDeepChain(baseMx, u, dayIdx, targetShift, colPool, state, days, ctx = {}) {
+    const d = days[dayIdx];
+    const oldSh = baseMx[u.id]?.[dayIdx] || 'OFF';
+    const overrideSet = ctx.overrideSet || new Set();
+    const protectedKeys = ctx.protectedKeys || new Set();
+    const softNotes = ctx.softNotes || [];
+    const creative = ctx.actOpts?.solverMode === 'creative' || ctx.actOpts?.solverMode === 'relax_soft';
+    const deadline = Date.now() + (creative ? 240 : 140);
+    let nodes = 0;
+    const MAX_NODES = creative ? 1200 : 700;
+    const safetyOpts = {
+      overrideSpecialSet: overrideSet,
+      allowSoftOT: Boolean(ctx.actOpts?.allowSoftOT),
+      allowSoftDeficit: Boolean(ctx.actOpts?.allowSoftDeficit)
+    };
+
+    // 3a-pingpong: 2-nurse cross-day ping-pong (u[d1]<->b[d1] AND u[d2]<->b[d2]) keeps BOTH nurses' hours balanced!
+    if (BASE_SHIFT_CODES.includes(oldSh)) {
+      const bPingPool = colPool.filter(c => c.id !== u.id && !protectedKeys.has(`${c.id}|${dayIdx}`) && !state.locks?.[c.id]?.[d.dayNum]).slice(0, creative ? 12 : 8);
+      for (const b of bPingPool) {
+        if (++nodes > MAX_NODES || Date.now() > deadline) return null;
+        const bSh1 = baseMx[b.id]?.[dayIdx] || 'OFF';
+        if (bSh1 === oldSh || !this.canSwapCandidate(b, oldSh, d, state, overrideSet)) continue;
+        if (bSh1 !== 'OFF' && !this.canSwapCandidate(u, bSh1, d, state, overrideSet)) continue;
+        if (bSh1 === 'OFF' && targetShift === 'OFF') {
+          for (const d2 of days) {
+            if (d2.idx === dayIdx || protectedKeys.has(`${u.id}|${d2.idx}`) || protectedKeys.has(`${b.id}|${d2.idx}`)) continue;
+            if (state.locks?.[u.id]?.[d2.dayNum] || state.locks?.[b.id]?.[d2.dayNum]) continue;
+            if (++nodes > MAX_NODES || Date.now() > deadline) return null;
+            const u2 = baseMx[u.id]?.[d2.idx] || 'OFF';
+            const b2 = baseMx[b.id]?.[d2.idx] || 'OFF';
+            if (u2 !== 'OFF' || !BASE_SHIFT_CODES.includes(b2)) continue;
+            if (state.requests?.[u.id]?.[d2.dayNum] === 'OFF_MANDATORY') continue;
+            if (!this.canSwapCandidate(u, b2, d2, state, overrideSet)) continue;
+            const trial = SmartReplacer.cloneMatrix(baseMx);
+            trial[u.id][dayIdx] = 'OFF';
+            trial[b.id][dayIdx] = oldSh;
+            trial[b.id][d2.idx] = 'OFF';
+            trial[u.id][d2.idx] = b2;
+            if (this.checkSimSafety(baseMx, trial, new Set([u.id, b.id]), new Set([dayIdx, d2.idx]), state, days, safetyOpts).ok) {
+              return {
+                ok: true, mx: trial, tierUsed: 3,
+                stepsFa: [`جابه‌جایی متوازن ۲روزه: ${b.name} روز ${d.dayNum} (${this.SHIFT_LABELS[oldSh]}) را گرفت و ${u.name} روز ${d2.dayNum} (${this.SHIFT_LABELS[b2]}) را جبران کرد.`],
+                softNotesFa: softNotes
+              };
+            }
+          }
+        }
+      }
+    }
+
+    // 3b: 3-nurse cross-day chain: u drops oldSh(d1) -> b(OFF->oldSh on d1, drops bSh2 on d2) -> c(OFF->bSh2 on d2) & u(OFF->cSh3)
+    const fillersD1 = colPool.filter(c => (baseMx[c.id]?.[dayIdx] || 'OFF') === 'OFF' && this.canSwapCandidate(c, oldSh, d, state, overrideSet)).slice(0, creative ? 12 : 8);
+    const uOffDays = days.filter(dx => dx.idx !== dayIdx && !protectedKeys.has(`${u.id}|${dx.idx}`) && (baseMx[u.id]?.[dx.idx] || 'OFF') === 'OFF' && !state.locks?.[u.id]?.[dx.dayNum] && state.requests?.[u.id]?.[dx.dayNum] !== 'OFF_MANDATORY').slice(0, creative ? 16 : 12);
+    for (const b of fillersD1) {
+      if (++nodes > MAX_NODES || Date.now() > deadline) return null;
+      const bWorkD2 = days.filter(dx => dx.idx !== dayIdx && !protectedKeys.has(`${b.id}|${dx.idx}`) && BASE_SHIFT_CODES.includes(baseMx[b.id]?.[dx.idx]) && !state.locks?.[b.id]?.[dx.dayNum]).slice(0, creative ? 12 : 8);
+      for (const d2 of bWorkD2) {
+        const bSh2 = baseMx[b.id][d2.idx];
+        const cPool = colPool.filter(c => c.id !== b.id && !protectedKeys.has(`${c.id}|${d2.idx}`) && (baseMx[c.id]?.[d2.idx] || 'OFF') === 'OFF' && this.canSwapCandidate(c, bSh2, d2, state, overrideSet)).slice(0, creative ? 9 : 6);
+        for (const c of cPool) {
+          if (++nodes > MAX_NODES || Date.now() > deadline) return null;
+          const uRetDay = uOffDays.find(d3 => d3.idx !== d2.idx && BASE_SHIFT_CODES.includes(baseMx[c.id]?.[d3.idx]) && !protectedKeys.has(`${c.id}|${d3.idx}`) && !state.locks?.[c.id]?.[d3.dayNum] && this.canSwapCandidate(u, baseMx[c.id][d3.idx], d3, state, overrideSet));
+          if (!uRetDay) continue;
+          const cSh3 = baseMx[c.id][uRetDay.idx];
+          const trial = SmartReplacer.cloneMatrix(baseMx);
+          trial[u.id][dayIdx] = targetShift;
+          trial[b.id][dayIdx] = oldSh;
+          trial[b.id][d2.idx] = 'OFF';
+          trial[c.id][d2.idx] = bSh2;
+          trial[c.id][uRetDay.idx] = 'OFF';
+          trial[u.id][uRetDay.idx] = cSh3;
+          if (this.checkSimSafety(baseMx, trial, new Set([u.id, b.id, c.id]), new Set([dayIdx, d2.idx, uRetDay.idx]), state, days, safetyOpts).ok) {
+            return {
+              ok: true, mx: trial, tierUsed: 3,
+              stepsFa: [`زنجیره ۳نفره بین‌روزه: ${b.name} روز ${d.dayNum} (${this.SHIFT_LABELS[oldSh]}) را گرفت، ${c.name} روز ${d2.dayNum} (${this.SHIFT_LABELS[bSh2]}) را از ${b.name} پوشش داد و ${u.name} روز ${uRetDay.dayNum} (${this.SHIFT_LABELS[cSh3]}) را جبران کرد.`],
+              softNotesFa: softNotes
+            };
+          }
+        }
+      }
+    }
+
+    // 3d: 4-nurse same-day rotation cycle: u drops oldSh -> b(bSh->oldSh) -> c(cSh->bSh) -> e(OFF->cSh)
+    if (targetShift === 'OFF') {
+      const bPool = colPool.filter(x => BASE_SHIFT_CODES.includes(baseMx[x.id]?.[dayIdx]) && baseMx[x.id][dayIdx] !== oldSh && this.canSwapCandidate(x, oldSh, d, state, overrideSet)).slice(0, creative ? 9 : 6);
+      const ePool = colPool.filter(x => (baseMx[x.id]?.[dayIdx] || 'OFF') === 'OFF').slice(0, creative ? 9 : 6);
+      for (const b of bPool) {
+        const bSh = baseMx[b.id][dayIdx];
+        const cPool = colPool.filter(x => x.id !== b.id && BASE_SHIFT_CODES.includes(baseMx[x.id]?.[dayIdx]) && baseMx[x.id][dayIdx] !== oldSh && baseMx[x.id][dayIdx] !== bSh && this.canSwapCandidate(x, bSh, d, state, overrideSet)).slice(0, creative ? 8 : 5);
+        for (const c of cPool) {
+          const cSh = baseMx[c.id][dayIdx];
+          for (const e of ePool) {
+            if (++nodes > MAX_NODES || Date.now() > deadline) return null;
+            if (e.id === b.id || e.id === c.id || !this.canSwapCandidate(e, cSh, d, state, overrideSet)) continue;
+            const trial = SmartReplacer.cloneMatrix(baseMx);
+            trial[u.id][dayIdx] = 'OFF';
+            trial[b.id][dayIdx] = oldSh;
+            trial[c.id][dayIdx] = bSh;
+            trial[e.id][dayIdx] = cSh;
+            if (this.checkSimSafety(baseMx, trial, new Set([u.id, b.id, c.id, e.id]), new Set([dayIdx]), state, days, safetyOpts).ok) {
+              return {
+                ok: true, mx: trial, tierUsed: 3,
+                stepsFa: [`چرخش ۴نفره روز ${d.dayNum}: ${b.name} (${this.SHIFT_LABELS[bSh]}→${this.SHIFT_LABELS[oldSh]})، ${c.name} (${this.SHIFT_LABELS[cSh]}→${this.SHIFT_LABELS[bSh]}) و ${e.name} (${this.SHIFT_LABELS[cSh]}) جایگزین ${u.name} شدند.`],
+                softNotesFa: softNotes
+              };
+            }
+          }
+        }
+      }
+    }
+
+    // 3e: LNS Ruin-and-Recreate repair fallback (creative/balanced) when chains miss
+    if (creative && BASE_SHIFT_CODES.includes(oldSh)) {
+      const lnsRes = this.solveWithLNS(baseMx, [{ nurseId: u.id, dayIdx, shift: targetShift }], state, days, {
+        overrideSet,
+        protectedKeys,
+        allowSoftOT: safetyOpts.allowSoftOT,
+        allowSoftDeficit: safetyOpts.allowSoftDeficit,
+        restarts: 5,
+        radiusDays: 3
+      });
+      if (lnsRes && lnsRes.ok) return lnsRes;
+    }
+    return null;
+  },
+
+  // Large Neighborhood Search (Ruin-and-Recreate) respecting peer-group hierarchy & clinical hard safety
+  solveWithLNS(baseMx, hardPins, state, days, opts = {}) {
+    const pins = (Array.isArray(hardPins) ? hardPins : []).filter(p => p && p.nurseId && Number.isInteger(p.dayIdx) && p.dayIdx >= 0 && p.dayIdx < days.length);
+    if (!pins.length) return { ok: false, mx: baseMx, tierUsed: 0, stepsFa: [], softNotesFa: [] };
+    const overrideSet = opts.overrideSet instanceof Set ? opts.overrideSet : new Set(opts.overrideSet || []);
+    const protectedKeys = opts.protectedKeys instanceof Set ? opts.protectedKeys : new Set();
+    const wo = normalizeWardOptions(state.wardOptions);
+    const restarts = Math.max(2, Math.min(8, Number(opts.restarts) || 5));
+    const radius = Math.max(1, Math.min(4, Number(opts.radiusDays) || 2));
+    const deadline = Date.now() + (Number(opts.timeBudgetMs) || 260);
+    const baseSnap = this.metricsSnapshot(baseMx, state, days);
+
+    const pinDaySet = new Set();
+    const pinMap = new Map();
+    for (const p of pins) {
+      const k = `${p.nurseId}|${p.dayIdx}`;
+      pinMap.set(k, p.shift || 'OFF');
+      for (let off = -radius; off <= radius; off++) {
+        const idx = p.dayIdx + off;
+        if (idx >= 0 && idx < days.length) pinDaySet.add(idx);
+      }
+    }
+    const windowDays = [...pinDaySet].sort((a, b) => a - b);
+    const nurseById = Object.fromEntries((state.nurses || []).map(n => [n.id, n]));
+    const seedVal = (s) => {
+      let x = (s * 1664525 + 1013904223) >>> 0;
+      return () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 4294967296; };
+    };
+
+    let bestMx = null;
+    let bestScore = -Infinity;
+    let bestChanges = 0;
+
+    for (let r = 0; r < restarts; r++) {
+      if (Date.now() > deadline) break;
+      const rnd = seedVal(1337 + r * 97 + pins.length * 13);
+      const cur = SmartReplacer.cloneMatrix(baseMx);
+
+      // Step 1: Stamp all hard pins
+      let pinOk = true;
+      for (const p of pins) {
+        const nObj = nurseById[p.nurseId];
+        if (!nObj) { pinOk = false; break; }
+        if (state.locks?.[p.nurseId]?.[days[p.dayIdx].dayNum] && (baseMx[p.nurseId]?.[p.dayIdx] || 'OFF') !== (p.shift || 'OFF')) {
+          pinOk = false; break;
+        }
+        cur[p.nurseId][p.dayIdx] = p.shift || 'OFF';
+      }
+      if (!pinOk) continue;
+
+      // Step 2: Repair every affected day in the neighborhood (headcount + rest-after-night + E->M + supervisor)
+      const orderDays = r === 0 ? windowDays : [...windowDays].sort(() => rnd() - 0.5);
+      for (const dIdx of orderDays) {
+        const dObj = days[dIdx];
+        const prevD = dIdx > 0 ? days[dIdx - 1] : null;
+        // 2a: Fix night-rest & E->M conflicts inside touched rows
+        for (const n of state.nurses || []) {
+          if (this.isProtected(n, wo, overrideSet) || state.locks?.[n.id]?.[dObj.dayNum]) continue;
+          const k = `${n.id}|${dIdx}`;
+          if (pinMap.has(k) || protectedKeys.has(k)) continue;
+          const prev = dIdx > 0 ? (cur[n.id]?.[dIdx - 1] || 'OFF') : 'OFF';
+          const sh = cur[n.id]?.[dIdx] || 'OFF';
+          if (sh === 'OFF') continue;
+          const badRest = hasNightComponent(prev) && (state.rules?.restAfterNight === 'strict_off' || sh !== 'N');
+          const badED = state.rules?.forbidEveningToMorning !== false && !hasNightComponent(prev) && getShiftComponents(prev).includes('E') && getShiftComponents(sh).includes('M');
+          if (badRest || badED) cur[n.id][dIdx] = 'OFF';
+        }
+        // 2b: Fill any deficit shift in BASE_SHIFT_CODES using compatible peer pool
+        for (const sc of ['N', 'E', 'M']) {
+          const req = getRequiredCount(state, dObj, sc);
+          let got = (state.nurses || []).filter(n => getShiftComponents(cur[n.id]?.[dIdx] || 'OFF').includes(sc)).length;
+          if (got >= req) continue;
+          const refPin = pins.find(p => p.dayIdx === dIdx);
+          const refNurse = refPin ? nurseById[refPin.nurseId] : null;
+          let cands = (state.nurses || []).filter(n => {
+            if (this.isProtected(n, wo, overrideSet)) return false;
+            if (refNurse && !this.canSwapPair(refNurse, n, overrideSet)) return false;
+            const k = `${n.id}|${dIdx}`;
+            if (pinMap.has(k) || protectedKeys.has(k)) return false;
+            if ((cur[n.id]?.[dIdx] || 'OFF') !== 'OFF') return false;
+            if (!this.canSwapCandidate(n, sc, dObj, state, overrideSet)) return false;
+            const prev = dIdx > 0 ? (cur[n.id]?.[dIdx - 1] || 'OFF') : 'OFF';
+            const next = dIdx + 1 < days.length ? (cur[n.id]?.[dIdx + 1] || 'OFF') : 'OFF';
+            if (hasNightComponent(prev) && (state.rules?.restAfterNight === 'strict_off' || sc !== 'N')) return false;
+            if (state.rules?.forbidEveningToMorning !== false && !hasNightComponent(prev) && getShiftComponents(prev).includes('E') && sc === 'M') return false;
+            if (hasNightComponent(sc) && next !== 'OFF' && (state.rules?.restAfterNight === 'strict_off' || next !== 'N')) return false;
+            return true;
+          });
+          if (r === 0) {
+            cands.sort((a, b) => (refNurse ? this.roleSwapRank(refNurse, a) - this.roleSwapRank(refNurse, b) : 0));
+          } else {
+            cands.sort(() => rnd() - 0.5);
+          }
+          for (const c of cands) {
+            if (got >= req) break;
+            cur[c.id][dIdx] = sc;
+            got++;
+          }
+        }
+        // 2c: Rescue supervisors on day dIdx
+        const resc = this.rescueSupervisorsOnDay(cur, dIdx, state, days, overrideSet);
+        if (resc?.mx) {
+          for (const n of state.nurses || []) cur[n.id][dIdx] = resc.mx[n.id][dIdx];
+        }
+        // 2d: Trim overstaffed base shifts if created (prefer non-pinned, non-supervisor)
+        for (const sc of ['M', 'E', 'N']) {
+          const req = getRequiredCount(state, dObj, sc);
+          const holders = (state.nurses || []).filter(n => cur[n.id]?.[dIdx] === sc && !pinMap.has(`${n.id}|${dIdx}`) && !protectedKeys.has(`${n.id}|${dIdx}`) && !state.locks?.[n.id]?.[dObj.dayNum] && !this.isProtected(n, wo, overrideSet));
+          let extra = (state.nurses || []).filter(n => getShiftComponents(cur[n.id]?.[dIdx] || 'OFF').includes(sc)).length - req;
+          for (const h of holders) {
+            if (extra <= 0) break;
+            const trialRow = cur[h.id][dIdx];
+            cur[h.id][dIdx] = 'OFF';
+            const supOk = state.rules?.requireShiftSupervisor === false || !(sc === 'E' || sc === 'N') || computeSupervisorMap(cur, state.nurses, [dObj], wo)[dIdx]?.[sc];
+            if (!supOk) { cur[h.id][dIdx] = trialRow; continue; }
+            extra--;
+          }
+        }
+      }
+
+      // Step 3: Verify all pins stuck and evaluate hard safety & fairness
+      let stuck = true;
+      for (const p of pins) {
+        if ((cur[p.nurseId]?.[p.dayIdx] || 'OFF') !== (p.shift || 'OFF')) { stuck = false; break; }
+      }
+      if (!stuck) continue;
+      const snap = this.metricsSnapshot(cur, state, days);
+      if (this.hasHardSafetyRegression(baseSnap, snap)) continue;
+      if (!opts.allowSoftDeficit && snap.openSlotsCount > baseSnap.openSlotsCount) continue;
+      if (!opts.allowSoftOT && snap.overCapCount > baseSnap.overCapCount) continue;
+
+      let changes = 0;
+      for (const n of state.nurses || []) {
+        const a = baseMx[n.id] || [], b = cur[n.id] || [];
+        for (let i = 0; i < days.length; i++) if ((a[i] || 'OFF') !== (b[i] || 'OFF')) changes++;
+      }
+      const score = (snap.fairnessScore * 2.5) - (changes * 1.1) - ((snap.openSlotsCount - baseSnap.openSlotsCount) * 40) - ((snap.overCapCount - baseSnap.overCapCount) * 30) - (snap.missingSupCount * 50);
+      if (score > bestScore) {
+        bestScore = score;
+        bestMx = cur;
+        bestChanges = changes;
+      }
+    }
+
+    if (!bestMx || !bestChanges) {
+      return { ok: false, mx: baseMx, tierUsed: 0, stepsFa: [], softNotesFa: [] };
+    }
+    return {
+      ok: true,
+      mx: bestMx,
+      tierUsed: 4,
+      stepsFa: [`جستجوی عمیق بازچیدمان همسایگی (LNS): تمام درخواست‌ها با ${bestChanges} تغییر سلول و رعایت کامل قوانین سخت و هم‌رده‌ها حل شد.`],
+      softNotesFa: []
+    };
+  },
+
+  diagnoseBlockingRules(baseMx, actions, state, days) {
+    const reasons = [];
+    const rules = state.rules || {};
+    for (const act of actions || []) {
+      const nObj = act?.nurseId ? state.nurses.find(n => n.id === act.nurseId) : null;
+      const dStart = Number(act?.dayStart) || 0;
+      const dEnd = Math.max(dStart, Number(act?.dayEnd) || dStart);
+      if (nObj && dStart > 0) {
+        for (let dn = dStart; dn <= dEnd; dn++) {
+          if (state.locks?.[nObj.id]?.[dn]) {
+            reasons.push(`قفل دستی ${nObj.name} در روز ${dn}`);
+          }
+          if (act.shift && act.shift !== 'OFF' && state.requests?.[nObj.id]?.[dn] === 'OFF_MANDATORY') {
+            reasons.push(`آف الزامی ${nObj.name} در روز ${dn}`);
+          }
+        }
+      }
+      if (act?.otherNurseId && nObj) {
+        const oObj = state.nurses.find(n => n.id === act.otherNurseId);
+        if (oObj && !this.canSwapPair(nObj, oObj)) {
+          reasons.push(`تفکیک سلسله‌مراتب هم‌رده‌ها بین ${nObj.name} و ${oObj.name}`);
+        }
+      }
+    }
+    if (rules.requireShiftSupervisor !== false) reasons.push('حفظ مسئول شیفت (*E/*N)');
+    if (rules.forbidEveningToMorning !== false) reasons.push('ممنوعیت چرخش عصر به صبح');
+    if (rules.restAfterNight !== 'none') reasons.push('استراحت اجباری پس از شب');
+    reasons.push(`سقف کار متوالی (${rules.maxConsecWork ?? 5} روز)`);
+    reasons.push(`سقف اضافه‌کار فردی/بخش`);
+    return [...new Set(reasons)].slice(0, 5);
   },
 
   findLocalAuditFindings(mx, state, days) {
@@ -10320,6 +10773,149 @@ const ShiftChainSolver = {
             }
           }
         }
+        // Tier 5: 4-nurse 2-bridge cross-day chain (fromN[dA]->c1[dA], c1[dB]->c2[dB], c2[dC]->toN[dC])
+        if (moved < amount) {
+          const wo = normalizeWardOptions(state.wardOptions);
+          const bridges = state.nurses
+            .filter(c => c.id !== fromN.id && c.id !== toN.id && !this.isProtected(c, wo, overrideSet) && this.canSwapPair(fromN, c, overrideSet) && this.canSwapPair(toN, c, overrideSet))
+            .sort((a, b) => (this.roleSwapRank(fromN, a) + this.roleSwapRank(toN, a)) - (this.roleSwapRank(fromN, b) + this.roleSwapRank(toN, b)));
+          const maxCN = Number(state.rules?.maxConsecNights ?? 2);
+          const isNight = (sh) => hasNightComponent(sh);
+          const fastCanTake = (nid, idx, dObj) => {
+            if (targetSh !== 'N' && !isNight(targetSh)) return true;
+            const row = cur[nid] || [];
+            const prev = idx > 0 ? (row[idx - 1] || 'OFF') : 'OFF';
+            const next = idx + 1 < days.length ? (row[idx + 1] || 'OFF') : 'OFF';
+            if (next !== 'OFF' && (state.rules?.restAfterNight === 'strict_off' || next !== 'N')) return false;
+            if (maxCN <= 1 && (isNight(prev) || isNight(next))) return false;
+            return true;
+          };
+          const toReceivableDays = days.filter(dC =>
+            !state.locks?.[toN.id]?.[dC.dayNum] &&
+            (cur[toN.id]?.[dC.idx] || 'OFF') === 'OFF' &&
+            this.canSwapCandidate(toN, targetSh, dC, state, overrideSet) &&
+            fastCanTake(toN.id, dC.idx, dC)
+          );
+          const deadline = Date.now() + 260;
+          let tries = 0;
+          const MAX_TRIES = 180;
+          for (const dA of candDays) {
+            if (moved >= amount || Date.now() > deadline || tries >= MAX_TRIES) break;
+            if (cur[fromN.id]?.[dA.idx] !== targetSh) continue;
+            let done2 = false;
+            const c1List = bridges.filter(c => !state.locks?.[c.id]?.[dA.dayNum] && (cur[c.id]?.[dA.idx] || 'OFF') === 'OFF' && this.canSwapCandidate(c, targetSh, dA, state, overrideSet) && fastCanTake(c.id, dA.idx, dA));
+            for (const c1 of c1List) {
+              if (done2 || Date.now() > deadline || tries >= MAX_TRIES) break;
+              const dBDays = days.filter(dB => dB.idx !== dA.idx && !state.locks?.[c1.id]?.[dB.dayNum] && cur[c1.id]?.[dB.idx] === targetSh);
+              for (const dB of dBDays) {
+                if (done2 || Date.now() > deadline || tries >= MAX_TRIES) break;
+                const c2List = bridges.filter(c => c.id !== c1.id && this.canSwapPair(c1, c, overrideSet) && !state.locks?.[c.id]?.[dB.dayNum] && (cur[c.id]?.[dB.idx] || 'OFF') === 'OFF' && this.canSwapCandidate(c, targetSh, dB, state, overrideSet) && fastCanTake(c.id, dB.idx, dB));
+                for (const c2 of c2List) {
+                  if (done2 || Date.now() > deadline || tries >= MAX_TRIES) break;
+                  for (const dC of toReceivableDays) {
+                    if (dC.idx === dA.idx || dC.idx === dB.idx) continue;
+                    if (state.locks?.[c2.id]?.[dC.dayNum] || cur[c2.id]?.[dC.idx] !== targetSh) continue;
+                    tries++;
+                    if (tries > MAX_TRIES || Date.now() > deadline) break;
+                    const trial = SmartReplacer.cloneMatrix(cur);
+                    trial[fromN.id][dA.idx] = 'OFF';
+                    trial[c1.id][dA.idx] = targetSh;
+                    trial[c1.id][dB.idx] = 'OFF';
+                    trial[c2.id][dB.idx] = targetSh;
+                    trial[c2.id][dC.idx] = 'OFF';
+                    trial[toN.id][dC.idx] = targetSh;
+                    if (this.checkSimSafety(cur, trial, new Set([fromN.id, toN.id, c1.id, c2.id]), new Set([dA.idx, dB.idx, dC.idx]), state, days, passOpts).ok) {
+                      cur = trial; moved++; maxTier = Math.max(maxTier, passOpts.allowSoftOT ? 4 : 3);
+                      steps.push(`زنجیره ۴نفره بین‌روزه: ${shLabel} روز ${dA.dayNum} (${fromN.name}←${c1.name})، روز ${dB.dayNum} (${c1.name}←${c2.name}) و روز ${dC.dayNum} (${c2.name}←${toN.name}).`);
+                      if (passOpts.allowSoftOT) softNotes.push(`برای تکمیل زنجیره ۴نفره با حفظ قوانین ایمنی، از سقف نرم اضافه‌کار استفاده شد.`);
+                      done2 = true;
+                      break;
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        // Tier 5b: Rest-clearing chain (if targetSh is night-bearing, free receiver's next day dA+1 via a peer swap so fromN[dA] -> toN[dA] succeeds!)
+        if (moved < amount && hasNightComponent(targetSh)) {
+          const wo = normalizeWardOptions(state.wardOptions);
+          const peers = state.nurses
+            .filter(c => c.id !== fromN.id && c.id !== toN.id && !this.isProtected(c, wo, overrideSet) && this.canSwapPair(toN, c, overrideSet))
+            .sort((a, b) => this.roleSwapRank(toN, a) - this.roleSwapRank(toN, b));
+          for (const dA of candDays) {
+            if (moved >= amount) break;
+            if (cur[fromN.id]?.[dA.idx] !== targetSh) continue;
+            if ((cur[toN.id]?.[dA.idx] || 'OFF') !== 'OFF') continue;
+            if (!this.canSwapCandidate(toN, targetSh, dA, state, overrideSet)) continue;
+            const nIdx = dA.idx + 1;
+            if (nIdx >= days.length) continue;
+            const nextD = days[nIdx];
+            const blockSh = cur[toN.id]?.[nIdx] || 'OFF';
+            if (blockSh === 'OFF' || state.locks?.[toN.id]?.[nextD.dayNum]) continue;
+            let cleared = false;
+            // Option 1: Move blocking shift toN[dA+1] -> compatible OFF peer c[dA+1]
+            for (const c of peers) {
+              if (state.locks?.[c.id]?.[nextD.dayNum]) continue;
+              if ((cur[c.id]?.[nIdx] || 'OFF') !== 'OFF') continue;
+              if (!this.canSwapCandidate(c, blockSh, nextD, state, overrideSet)) continue;
+              const trial = SmartReplacer.cloneMatrix(cur);
+              trial[fromN.id][dA.idx] = 'OFF';
+              trial[toN.id][dA.idx] = targetSh;
+              trial[toN.id][nIdx] = 'OFF';
+              trial[c.id][nIdx] = blockSh;
+              if (this.checkSimSafety(cur, trial, new Set([fromN.id, toN.id, c.id]), new Set([dA.idx, nIdx]), state, days, passOpts).ok) {
+                cur = trial; moved++; maxTier = Math.max(maxTier, passOpts.allowSoftOT ? 4 : 3);
+                steps.push(`زنجیره آزادسازی استراحت پساشب: ${shLabel} روز ${dA.dayNum} از ${fromN.name} به ${toN.name} منتقل شد و شیفت ${this.SHIFT_LABELS[blockSh] || blockSh} روز ${nextD.dayNum} برای رعایت استراحت به ${c.name} واگذار گردید.`);
+                if (passOpts.allowSoftOT) softNotes.push('برای آزادسازی استراحت پساشب از سقف نرم اضافه‌کار (با حفظ تمامی قوانین ایمنی) استفاده شد.');
+                cleared = true;
+                break;
+              }
+            }
+            if (cleared) continue;
+            // Option 2: Also allow fromN to absorb toN's blocking shift on dA+1 when safe (2-day mutual swap!)
+            if (!state.locks?.[fromN.id]?.[nextD.dayNum] && (cur[fromN.id]?.[nIdx] || 'OFF') === 'OFF' && this.canSwapCandidate(fromN, blockSh, nextD, state, overrideSet)) {
+              const trial = SmartReplacer.cloneMatrix(cur);
+              trial[fromN.id][dA.idx] = 'OFF';
+              trial[toN.id][dA.idx] = targetSh;
+              trial[toN.id][nIdx] = 'OFF';
+              trial[fromN.id][nIdx] = blockSh;
+              if (this.checkSimSafety(cur, trial, new Set([fromN.id, toN.id]), new Set([dA.idx, nIdx]), state, days, passOpts).ok) {
+                cur = trial; moved++; maxTier = Math.max(maxTier, passOpts.allowSoftOT ? 4 : 3);
+                steps.push(`جابه‌جایی ۲روزه با آزادسازی استراحت: ${shLabel} روز ${dA.dayNum} از ${fromN.name} به ${toN.name} و ${this.SHIFT_LABELS[blockSh] || blockSh} روز ${nextD.dayNum} به ${fromN.name} منتقل شد.`);
+                cleared = true;
+                continue;
+              }
+            }
+            // Option 3: Same-day swap toN[dA]:targetSh vs moving toN's blocking dA+1 shift AND clearing another day
+            if (blockSh === 'E' || blockSh === 'M' || blockSh === 'ED') {
+              for (const c of peers) {
+                if (state.locks?.[c.id]?.[nextD.dayNum]) continue;
+                const cSh = cur[c.id]?.[nIdx] || 'OFF';
+                if (cSh === 'OFF' || cSh === blockSh || !BASE_SHIFT_CODES.includes(cSh)) continue;
+                if (!this.canSwapCandidate(c, blockSh, nextD, state, overrideSet)) continue;
+                for (const c2 of peers) {
+                  if (c2.id === c.id || state.locks?.[c2.id]?.[nextD.dayNum]) continue;
+                  if ((cur[c2.id]?.[nIdx] || 'OFF') !== 'OFF') continue;
+                  if (!this.canSwapCandidate(c2, cSh, nextD, state, overrideSet)) continue;
+                  const trial = SmartReplacer.cloneMatrix(cur);
+                  trial[fromN.id][dA.idx] = 'OFF';
+                  trial[toN.id][dA.idx] = targetSh;
+                  trial[toN.id][nIdx] = 'OFF';
+                  trial[c.id][nIdx] = blockSh;
+                  trial[c2.id][nIdx] = cSh;
+                  if (this.checkSimSafety(cur, trial, new Set([fromN.id, toN.id, c.id, c2.id]), new Set([dA.idx, nIdx]), state, days, passOpts).ok) {
+                    cur = trial; moved++; maxTier = Math.max(maxTier, passOpts.allowSoftOT ? 4 : 3);
+                    steps.push(`زنجیره ۴نفره آزادسازی استراحت: ${shLabel} روز ${dA.dayNum} به ${toN.name} منتقل شد و شیفت روز ${nextD.dayNum} با چرخش ${c.name} و ${c2.name} پوشش یافت.`);
+                    cleared = true;
+                    break;
+                  }
+                }
+                if (cleared) break;
+              }
+            }
+          }
+        }
       };
       runPass(actOpts, true);
       if (moved < amount) {
@@ -10671,15 +11267,404 @@ const ShiftChainSolver = {
       return { ok: true, mx: cur, tierUsed: maxTier, stepsFa: steps, softNotesFa: softNotes };
     }
 
+    if (type === 'pair_coworkers') {
+      const a = state.nurses.find(n => n.id === action.nurseId);
+      const b = state.nurses.find(n => n.id === action.otherNurseId);
+      if (!a || !b || a.id === b.id) {
+        return { ok: false, mx: cur, tierUsed: 0, stepsFa: [], softNotesFa: ['برای هم‌شیفتی باید نام دو پرستار متفاوت مشخص شود.'] };
+      }
+      const targetDays = this.resolveDayFilter(action, days);
+      const limit = Math.max(1, Math.min(targetDays.length, Number(action.amount) || targetDays.length));
+      let paired = 0;
+      for (const d of targetDays) {
+        if (paired >= limit) break;
+        const aSh = cur[a.id]?.[d.idx] || 'OFF';
+        const bSh = cur[b.id]?.[d.idx] || 'OFF';
+        if (aSh !== 'OFF' && aSh === bSh) { paired++; continue; }
+        if (aSh !== 'OFF' && BASE_SHIFT_CODES.includes(aSh) && !state.locks?.[b.id]?.[d.dayNum]) {
+          const r = this.trySetNurseDay(cur, b.id, d.idx, aSh, state, days, { ...actOpts, extraProtectedKeys: [`${a.id}|${d.idx}`, `${b.id}|${d.idx}`] });
+          if (r.ok && r.mx[a.id]?.[d.idx] === r.mx[b.id]?.[d.idx]) {
+            cur = r.mx; paired++; maxTier = Math.max(maxTier, r.tierUsed || 2);
+            steps.push(`روز ${d.dayNum}: ${b.name} با ${a.name} در شیفت ${this.SHIFT_LABELS[aSh] || aSh} هم‌شیفت شد.`);
+            continue;
+          }
+        }
+        if (bSh !== 'OFF' && BASE_SHIFT_CODES.includes(bSh) && !state.locks?.[a.id]?.[d.dayNum]) {
+          const r = this.trySetNurseDay(cur, a.id, d.idx, bSh, state, days, { ...actOpts, extraProtectedKeys: [`${a.id}|${d.idx}`, `${b.id}|${d.idx}`] });
+          if (r.ok && r.mx[a.id]?.[d.idx] === r.mx[b.id]?.[d.idx]) {
+            cur = r.mx; paired++; maxTier = Math.max(maxTier, r.tierUsed || 2);
+            steps.push(`روز ${d.dayNum}: ${a.name} با ${b.name} در شیفت ${this.SHIFT_LABELS[bSh] || bSh} هم‌شیفت شد.`);
+          }
+        }
+      }
+      if (!paired) softNotes.push(`هم‌شیفت کردن ${a.name} و ${b.name} بدون نقض قوانین سخت و قفل‌ها ممکن نشد.`);
+      return { ok: paired > 0, mx: cur, tierUsed: maxTier, stepsFa: steps, softNotesFa: softNotes };
+    }
+
+    if (type === 'avoid_coworkers') {
+      const a = state.nurses.find(n => n.id === action.nurseId);
+      const b = state.nurses.find(n => n.id === action.otherNurseId);
+      if (!a || !b || a.id === b.id) {
+        return { ok: false, mx: cur, tierUsed: 0, stepsFa: [], softNotesFa: ['برای جداسازی هم‌شیفتی باید دو پرستار متفاوت مشخص شود.'] };
+      }
+      const targetDays = this.resolveDayFilter(action, days);
+      let separated = 0;
+      for (const d of targetDays) {
+        const aSh = cur[a.id]?.[d.idx] || 'OFF';
+        const bSh = cur[b.id]?.[d.idx] || 'OFF';
+        if (aSh === 'OFF' || aSh !== bSh) continue;
+        const altShifts = BASE_SHIFT_CODES.filter(sc => sc !== aSh && state.shifts?.[sc]?.enabled);
+        let fixed = false;
+        for (const mover of [b, a]) {
+          if (state.locks?.[mover.id]?.[d.dayNum]) continue;
+          const fixedOther = mover.id === a.id ? b : a;
+          for (const alt of altShifts) {
+            if (!this.canSwapCandidate(mover, alt, d, state, overrideSet)) continue;
+            const r = this.trySetNurseDay(cur, mover.id, d.idx, alt, state, days, { ...actOpts, extraProtectedKeys: [`${fixedOther.id}|${d.idx}`] });
+            if (r.ok && r.mx[a.id]?.[d.idx] !== r.mx[b.id]?.[d.idx]) {
+              cur = r.mx; separated++; fixed = true; maxTier = Math.max(maxTier, r.tierUsed || 2);
+              steps.push(`روز ${d.dayNum}: هم‌شیفتی ${a.name} و ${b.name} با انتقال ${mover.name} به ${this.SHIFT_LABELS[alt] || alt} برطرف شد.`);
+              break;
+            }
+          }
+          if (fixed) break;
+        }
+      }
+      return { ok: separated > 0, mx: cur, tierUsed: maxTier, stepsFa: steps.length ? steps : [`${a.name} و ${b.name} در بازه انتخابی هم‌شیفت نبودند یا جداسازی بدون نقض قانون ممکن نبود.`], softNotesFa: softNotes };
+    }
+
+    if (type === 'set_off_block') {
+      const nObj = state.nurses.find(n => n.id === action.nurseId);
+      if (!nObj) return { ok: false, mx: cur, tierUsed: 0, stepsFa: [], softNotesFa: ['نام پرستار برای بلوک آف متوالی مشخص نشده است.'] };
+      const blockLen = Math.max(2, Math.min(6, Number(action.amount) || 3));
+      const reqStart = Number(action.dayStart) || 0;
+      const candStarts = reqStart > 0
+        ? [reqStart]
+        : days.slice(0, Math.max(1, days.length - blockLen + 1)).map(d => d.dayNum).sort((sA, sB) => {
+            const countWork = (st) => {
+              let w = 0;
+              for (let dn = st; dn < st + blockLen; dn++) {
+                const di = findIdx(dn);
+                if (di >= 0 && cur[nObj.id]?.[di] !== 'OFF') w++;
+              }
+              return w;
+            };
+            return countWork(sA) - countWork(sB);
+          }).slice(0, 6);
+      let bestBlock = null;
+      for (const stDay of candStarts) {
+        let trial = SmartReplacer.cloneMatrix(cur);
+        const blockKeys = [];
+        let okAll = true;
+        let blockedLock = false;
+        for (let dn = stDay; dn < stDay + blockLen; dn++) {
+          const di = findIdx(dn);
+          if (di < 0) { okAll = false; break; }
+          if (state.locks?.[nObj.id]?.[dn] && trial[nObj.id]?.[di] !== 'OFF') { blockedLock = true; okAll = false; break; }
+          blockKeys.push(`${nObj.id}|${di}`);
+        }
+        if (!okAll) {
+          if (reqStart > 0 && blockedLock) softNotes.push(`یک یا چند روز از بازه ${stDay} تا ${stDay + blockLen - 1} قفل دستی دارد.`);
+          continue;
+        }
+        const blkSteps = [];
+        let blkTier = 1;
+        for (let dn = stDay; dn < stDay + blockLen; dn++) {
+          const di = findIdx(dn);
+          if ((trial[nObj.id]?.[di] || 'OFF') === 'OFF') continue;
+          const res = this.trySetNurseDay(trial, nObj.id, di, 'OFF', state, days, { ...actOpts, extraProtectedKeys: [...(actOpts.extraProtectedKeys || []), ...blockKeys] });
+          if (!res.ok) { okAll = false; break; }
+          trial = res.mx;
+          blkTier = Math.max(blkTier, res.tierUsed || 2);
+          blkSteps.push(...(res.stepsFa || []).slice(0, 1));
+        }
+        if (okAll) {
+          bestBlock = { mx: trial, stDay, endDay: stDay + blockLen - 1, tier: blkTier, steps: blkSteps };
+          break;
+        }
+      }
+      if (!bestBlock) {
+        softNotes.push(`ایجاد بلوک ${blockLen} روزه آف متوالی برای ${nObj.name} بدون نقض قوانین سخت و قفل‌ها ممکن نبود.`);
+        return { ok: false, mx: cur, tierUsed: 0, stepsFa: [], softNotesFa: softNotes };
+      }
+      steps.push(`بلوک ${blockLen} روزه آف برای ${nObj.name} در روزهای ${bestBlock.stDay} تا ${bestBlock.endDay} ایجاد شد.`, ...bestBlock.steps);
+      return { ok: true, mx: bestBlock.mx, tierUsed: bestBlock.tier, stepsFa: steps, softNotesFa: softNotes };
+    }
+
+    if (type === 'alternating_weekends') {
+      const targetNurses = this.resolveScopeNurses(action, state, overrideSet).filter(n => !this.isHeadOrStaff(n));
+      const fridays = days.filter(d => d.dow === 6);
+      if (!targetNurses.length || fridays.length < 2) {
+        return { ok: false, mx: cur, tierUsed: 0, stepsFa: [], softNotesFa: ['پرستار یا جمعه‌های کافی برای الگوی آخرهفته یک‌درمیان موجود نیست.'] };
+      }
+      let changed = 0;
+      for (const nObj of targetNurses) {
+        const startParity = (cur[nObj.id]?.[fridays[0].idx] || 'OFF') === 'OFF' ? 0 : 1;
+        for (let fi = 1; fi < fridays.length; fi++) {
+          const d = fridays[fi];
+          if (state.locks?.[nObj.id]?.[d.dayNum]) continue;
+          const wantOff = (fi % 2) === startParity;
+          const curSh = cur[nObj.id]?.[d.idx] || 'OFF';
+          if (wantOff && curSh !== 'OFF') {
+            const r = this.trySetNurseDay(cur, nObj.id, d.idx, 'OFF', state, days, actOpts);
+            if (r.ok && r.mx[nObj.id]?.[d.idx] === 'OFF') {
+              cur = r.mx; changed++; maxTier = Math.max(maxTier, r.tierUsed || 2);
+              steps.push(`جمعه روز ${d.dayNum} برای ${nObj.name} جهت الگوی یک‌درمیان آف شد.`);
+            }
+          }
+        }
+      }
+      return { ok: changed > 0, mx: cur, tierUsed: maxTier, stepsFa: steps.length ? steps : ['الگوی جمعه‌های یک‌درمیان هم‌اکنون برقرار است یا نیازی به تغییر نداشت.'], softNotesFa: softNotes };
+    }
+
+    if (type === 'swap_shift_blocks') {
+      const a = state.nurses.find(n => n.id === action.nurseId);
+      const b = state.nurses.find(n => n.id === action.otherNurseId);
+      const sDay = Number(action.dayStart) || 0;
+      const eDay = Math.max(sDay, Number(action.dayEnd) || (sDay > 0 ? Math.min(days.length, sDay + 2) : 0));
+      if (!a || !b || a.id === b.id || sDay <= 0) {
+        return { ok: false, mx: cur, tierUsed: 0, stepsFa: [], softNotesFa: ['برای جابه‌جایی بازه‌ای، دو پرستار و بازه روزها را مشخص کنید.'] };
+      }
+      if (!this.canSwapPair(a, b, overrideSet)) {
+        return { ok: false, mx: cur, tierUsed: 0, stepsFa: [], softNotesFa: [`تفکیک سلسله‌مراتب هم‌رده‌ها بین ${a.name} و ${b.name} مانع جابه‌جایی بازه‌ای است.`] };
+      }
+      const trial = SmartReplacer.cloneMatrix(cur);
+      const touchedDays = new Set();
+      let swapped = 0;
+      for (let dn = sDay; dn <= eDay; dn++) {
+        const di = findIdx(dn);
+        if (di < 0) continue;
+        if (state.locks?.[a.id]?.[dn] || state.locks?.[b.id]?.[dn]) {
+          softNotes.push(`روز ${dn} دارای قفل دستی است و رد شد.`);
+          continue;
+        }
+        const aSh = trial[a.id][di], bSh = trial[b.id][di];
+        if (aSh === bSh) continue;
+        trial[a.id][di] = bSh;
+        trial[b.id][di] = aSh;
+        touchedDays.add(di);
+        swapped++;
+      }
+      if (!swapped) return { ok: false, mx: cur, tierUsed: 0, stepsFa: [], softNotesFa: ['تفاوتی در شیفت‌های بازه انتخابی برای جابه‌جایی وجود نداشت.'] };
+      const chk = this.checkSimSafety(cur, trial, new Set([a.id, b.id]), touchedDays, state, days, actOpts);
+      if (!chk.ok) {
+        softNotes.push(`جابه‌جایی کامل بازه ${sDay} تا ${eDay} متوقف شد: ${chk.reason}`);
+        return { ok: false, mx: cur, tierUsed: 0, stepsFa: [], softNotesFa: softNotes };
+      }
+      steps.push(`بازه روز ${sDay} تا ${eDay} بین ${a.name} و ${b.name} جابه‌جا شد (${swapped} روز).`);
+      return { ok: true, mx: trial, tierUsed: 2, stepsFa: steps, softNotesFa: softNotes };
+    }
+
+    if (type === 'protect_consecutive_work') {
+      const cap = Math.max(3, Math.min(8, Number(action.amount) || state.rules?.maxConsecWork || 5));
+      const targetNurses = this.resolveScopeNurses(action, state, overrideSet);
+      let fixed = 0;
+      for (const nObj of targetNurses) {
+        for (let guard = 0; guard < 6; guard++) {
+          const row = cur[nObj.id] || [];
+          let streak = 0, breakIdx = -1;
+          for (let i = 0; i < days.length; i++) {
+            if (row[i] && row[i] !== 'OFF') {
+              streak++;
+              if (streak > cap && !state.locks?.[nObj.id]?.[days[i].dayNum]) { breakIdx = i; break; }
+            } else {
+              streak = 0;
+            }
+          }
+          if (breakIdx < 0) break;
+          const r = this.trySetNurseDay(cur, nObj.id, breakIdx, 'OFF', state, days, actOpts);
+          if (!r.ok || r.mx[nObj.id]?.[breakIdx] !== 'OFF') break;
+          cur = r.mx; fixed++; maxTier = Math.max(maxTier, r.tierUsed || 2);
+          steps.push(`شکستن زنجیره کار متوالی ${nObj.name}: روز ${days[breakIdx].dayNum} آف شد (سقف ${cap} روز).`);
+        }
+      }
+      return { ok: fixed > 0, mx: cur, tierUsed: maxTier, stepsFa: steps.length ? steps : [`هیچ پرستاری بیش از ${cap} روز کار متوالی نداشت یا شکستن آن بدون نقض قانون ممکن نبود.`], softNotesFa: softNotes };
+    }
+
+    if (type === 'multi_nurse_rotate') {
+      const rawIds = Array.isArray(action.nurseIds) && action.nurseIds.length >= 3
+        ? action.nurseIds
+        : [action.nurseId, action.otherNurseId].filter(Boolean);
+      const uniqueIds = [...new Set(rawIds)].filter(id => state.nurses.some(n => n.id === id));
+      if (uniqueIds.length < 3) {
+        return { ok: false, mx: cur, tierUsed: 0, stepsFa: [], softNotesFa: ['برای چرخش گروهی حداقل ۳ پرستار لازم است.'] };
+      }
+      const nObjs = uniqueIds.map(id => state.nurses.find(n => n.id === id));
+      const allSameRoleGroup = nObjs.every(n => this.canSwapPair(nObjs[0], n, overrideSet));
+      if (!allSameRoleGroup) {
+        return { ok: false, mx: cur, tierUsed: 0, stepsFa: [], softNotesFa: ['چرخش گروهی فقط بین پرستاران هم‌رده مجاز است.'] };
+      }
+      const targetDays = this.resolveDayFilter(action, days);
+      if (!targetDays.length) return { ok: false, mx: cur, tierUsed: 0, stepsFa: [], softNotesFa: ['روز چرخش مشخص نشده است.'] };
+      let rotated = 0;
+      for (const d of targetDays.slice(0, 5)) {
+        if (nObjs.some(n => state.locks?.[n.id]?.[d.dayNum])) continue;
+        const trial = SmartReplacer.cloneMatrix(cur);
+        const origShifts = nObjs.map(n => trial[n.id][d.idx]);
+        for (let k = 0; k < nObjs.length; k++) {
+          trial[nObjs[(k + 1) % nObjs.length].id][d.idx] = origShifts[k];
+        }
+        if (this.checkSimSafety(cur, trial, new Set(uniqueIds), new Set([d.idx]), state, days, actOpts).ok) {
+          cur = trial; rotated++; maxTier = Math.max(maxTier, 2);
+          steps.push(`چرخش ${nObjs.length}نفره روز ${d.dayNum} بین ${nObjs.map(n => n.name).join(' ← ')}.`);
+        }
+      }
+      if (!rotated) softNotes.push('چرخش گروهی در روزهای انتخابی بدون نقض قوانین سخت امکان‌پذیر نبود.');
+      return { ok: rotated > 0, mx: cur, tierUsed: maxTier, stepsFa: steps, softNotesFa: softNotes };
+    }
+
+    if (type === 'optimize_fairness_all') {
+      const scopeNurses = action.scope && action.scope !== 'all' ? this.resolveScopeNurses(action, state, overrideSet) : null;
+      const rN = scopeNurses ? this.solveBalanceFiltered(cur, state, days, 'nights', scopeNurses) : this.solveBalancePair(cur, state, days, 'nights');
+      cur = rN.mx; steps.push(...rN.steps.slice(0, 3));
+      const rF = this.solveBalanceFiltered(cur, state, days, 'fridays', scopeNurses || state.nurses);
+      cur = rF.mx; steps.push(...rF.steps.slice(0, 3));
+      const rH = scopeNurses ? this.solveBalanceFiltered(cur, state, days, 'holidays', scopeNurses) : this.solveBalancePair(cur, state, days, 'holidays');
+      cur = rH.mx; steps.push(...rH.steps.slice(0, 3));
+      const rO = this.solveBalanceFiltered(cur, state, days, 'ot', scopeNurses || state.nurses);
+      cur = rO.mx; steps.push(...rO.steps.slice(0, 3));
+      return { ok: true, mx: cur, tierUsed: steps.length ? 3 : 1, stepsFa: steps.length ? steps.slice(0, 10) : ['توزیع عدالت شب، جمعه، تعطیل و اضافه‌کار هم‌اکنون متعادل است.'], softNotesFa: softNotes };
+    }
+
+    // 4 brand-new revolutionary composite actions: balance_pure_off, smooth_fatigue, clear_nurse_week, fix_finding
+    if (type === 'balance_pure_off') {
+      const targetNurses = action.nurseId
+        ? state.nurses.filter(n => n.id === action.nurseId)
+        : (this.resolveScopeNurses(action.scope || 'all', state) || state.nurses).filter(n => !this.isHeadOrStaff(n) && !this.isProtected(n, normalizeWardOptions(state.wardOptions), overrideSet));
+      let swaps = 0;
+      const calcOff = (mx, nid) => this.countPureOffs(mx[nid]);
+      for (let round = 0; round < 8; round++) {
+        const ranked = [...targetNurses].map(n => ({ n, off: calcOff(cur, n.id) })).sort((a, b) => a.off - b.off);
+        if (ranked.length < 2 || ranked[ranked.length - 1].off - ranked[0].off <= 1) break;
+        let improved = false;
+        for (let lo = 0; lo < Math.min(3, ranked.length) && !improved; lo++) {
+          for (let hi = ranked.length - 1; hi >= Math.max(ranked.length - 3, lo + 1) && !improved; hi--) {
+            const needOff = ranked[lo].n;
+            const hasOff = ranked[hi].n;
+            if (!this.canSwapPair(needOff, hasOff, overrideSet)) continue;
+            for (const d of days) {
+              if (state.locks?.[needOff.id]?.[d.dayNum] || state.locks?.[hasOff.id]?.[d.dayNum]) continue;
+              const shA = cur[needOff.id]?.[d.idx] || 'OFF';
+              const shB = cur[hasOff.id]?.[d.idx] || 'OFF';
+              if (!BASE_SHIFT_CODES.includes(shA) || shB !== 'OFF') continue;
+              if (!this.canSwapCandidate(hasOff, shA, d, state, overrideSet)) continue;
+              const trial = SmartReplacer.cloneMatrix(cur);
+              trial[needOff.id][d.idx] = 'OFF';
+              trial[hasOff.id][d.idx] = shA;
+              if (calcOff(trial, needOff.id) <= ranked[lo].off) continue;
+              if (this.checkSimSafety(cur, trial, new Set([needOff.id, hasOff.id]), new Set([d.idx]), state, days, { ...actOpts, allowSoftOT: actOpts.solverMode === 'creative' || actOpts.solverMode === 'relax_soft' }).ok) {
+                cur = trial; swaps++; maxTier = Math.max(maxTier, 2); improved = true;
+                steps.push(`تعادل آف خالص روز ${d.dayNum}: ${this.SHIFT_LABELS[shA]} از ${needOff.name} به ${hasOff.name} منتقل شد.`);
+                break;
+              }
+            }
+          }
+        }
+        if (!improved) break;
+      }
+      if (!swaps) softNotes.push('اختلاف آف خالص هم‌رده‌ها در بهترین وضعیت فعلی قرار دارد.');
+      return { ok: swaps > 0, mx: cur, tierUsed: maxTier, stepsFa: steps, softNotesFa: softNotes };
+    }
+
+    if (type === 'smooth_fatigue') {
+      const targetNurses = action.nurseId
+        ? state.nurses.filter(n => n.id === action.nurseId)
+        : (this.resolveScopeNurses(action.scope || 'all', state) || state.nurses).filter(n => !this.isProtected(n, normalizeWardOptions(state.wardOptions), overrideSet));
+      let fixed = 0;
+      const maxWork = Math.max(3, Math.min(7, Number(action.amount) || Math.min(4, Number(state.rules?.maxConsecWork ?? 5))));
+      // 1) Break alternating heavy night streaks (N,OFF,N,OFF,N)
+      for (const n of targetNurses) {
+        for (let i = 4; i < days.length; i++) {
+          const isAltN = hasNightComponent(cur[n.id]?.[i - 4]) && hasNightComponent(cur[n.id]?.[i - 2]) && hasNightComponent(cur[n.id]?.[i]);
+          if (!isAltN || state.locks?.[n.id]?.[days[i - 2].dayNum]) continue;
+          const r = this.trySetNurseDay(cur, n.id, i - 2, 'OFF', state, days, { ...actOpts, allowSoftOT: actOpts.solverMode === 'creative' || actOpts.solverMode === 'relax_soft' });
+          if (r.ok) {
+            cur = r.mx; fixed++; maxTier = Math.max(maxTier, r.tierUsed || 2);
+            steps.push(`کاهش فرسودگی شب‌های یک‌درمیان: ${n.name} در روز ${days[i - 2].dayNum} آف گرفت.`);
+          }
+        }
+      }
+      // 2) Also protect consecutive work runs > maxWork
+      const cw = this.solveAction(cur, { type: 'protect_consecutive_work', nurseId: action.nurseId, scope: action.scope, amount: maxWork }, state, days, actOpts);
+      if (cw.ok && cw.mx) {
+        cur = cw.mx; fixed++; maxTier = Math.max(maxTier, cw.tierUsed || 2);
+        steps.push(...(cw.stepsFa || []).slice(0, 4));
+      }
+      if (!fixed) softNotes.push('الگوی خستگی پرستاران هدف در محدوده ایمن و بدون توالی سنگین یافت شد.');
+      return { ok: fixed > 0, mx: cur, tierUsed: maxTier, stepsFa: steps, softNotesFa: softNotes };
+    }
+
+    if (type === 'clear_nurse_week') {
+      const nObj = state.nurses.find(n => n.id === action.nurseId);
+      if (!nObj) return { ok: false, mx: cur, tierUsed: 0, stepsFa: [], softNotesFa: ['نام پرستار برای آزادسازی هفته مشخص نیست.'] };
+      const wIdx = Number(action.weekIndex) || 0;
+      const startDay = Number(action.dayStart) || (wIdx > 0 ? ((wIdx - 1) * 7 + 1) : 1);
+      const endDay = Math.min(days.length ? days[days.length - 1].dayNum : 30, startDay + 6);
+      const pins = [];
+      for (const d of days) {
+        if (d.dayNum >= startDay && d.dayNum <= endDay && (cur[nObj.id]?.[d.idx] || 'OFF') !== 'OFF') {
+          pins.push({ nurseId: nObj.id, dayIdx: d.idx, shift: 'OFF' });
+        }
+      }
+      if (!pins.length) return { ok: false, mx: cur, tierUsed: 0, stepsFa: [], softNotesFa: [`${nObj.name} در بازه روز ${startDay} تا ${endDay} از قبل کاملاً آف است.`] };
+      const lns = this.solveWithLNS(cur, pins, state, days, { overrideSet, allowSoftOT: actOpts.solverMode !== 'strict', allowSoftDeficit: actOpts.solverMode === 'relax_soft', restarts: 6, radiusDays: 2, timeBudgetMs: 360 });
+      if (lns.ok) {
+        return { ok: true, mx: lns.mx, tierUsed: 4, stepsFa: [`آزادسازی هفته کامل ${nObj.name} (روز ${startDay} تا ${endDay}) با جایگزینی ایمن هم‌رده‌ها انجام شد.`, ...lns.stepsFa], softNotesFa: softNotes };
+      }
+      // Fallback day-by-day
+      let changed = 0;
+      for (const p of pins) {
+        const r = this.trySetNurseDay(cur, p.nurseId, p.dayIdx, 'OFF', state, days, { ...actOpts, allowSoftOT: true });
+        if (r.ok) { cur = r.mx; changed++; steps.push(...(r.stepsFa || []).slice(0, 1)); }
+      }
+      return { ok: changed > 0, mx: cur, tierUsed: 4, stepsFa: steps, softNotesFa: changed < pins.length ? [`${changed} از ${pins.length} روز کاری ${nObj.name} در بازه ${startDay}..${endDay} با حفظ قوانین ایمن آزاد شد.`] : softNotes };
+    }
+
+    if (type === 'fix_finding') {
+      const cat = String(action.category || action.mode || '').toLowerCase();
+      const targetNid = action.nurseId || (Array.isArray(action.nurseIds) ? action.nurseIds[0] : '') || '';
+      const dStart = Number(action.dayStart) || (Array.isArray(action.days) ? Number(action.days[0]) : 0) || 0;
+      const deepOpts = { ...actOpts, solverMode: 'creative' };
+      const dispatch = {
+        coverage: { type: 'fix_coverage', dayStart: dStart },
+        skill_mix: { type: 'fix_supervisor', dayStart: dStart },
+        overtime: { type: 'reduce_ot', nurseId: targetNid, amount: 2 },
+        fatigue: { type: 'smooth_fatigue', nurseId: targetNid, amount: 4 },
+        pattern: { type: 'smooth_fatigue', nurseId: targetNid, amount: 4 },
+        fairness: { type: 'optimize_fairness_all', scope: action.scope || 'all' },
+        requests: { type: 'rebalance_month' }
+      }[cat] || { type: 'optimize_fairness_all', scope: action.scope || 'all' };
+      const res = this.solveAction(cur, dispatch, state, days, deepOpts);
+      if (res.ok) return res;
+      // LNS repair on targeted days/nurses
+      const nList = Array.isArray(action.nurseIds) && action.nurseIds.length ? action.nurseIds : (targetNid ? [targetNid] : []);
+      const dList = Array.isArray(action.days) && action.days.length ? action.days : (dStart ? [dStart] : []);
+      if (nList.length && dList.length) {
+        const pins = [];
+        for (const nid of nList.slice(0, 2)) {
+          for (const dn of dList.slice(0, 2)) {
+            const idx = days.findIndex(d => d.dayNum === Number(dn));
+            if (idx >= 0 && (cur[nid]?.[idx] || 'OFF') !== 'OFF') pins.push({ nurseId: nid, dayIdx: idx, shift: 'OFF' });
+          }
+        }
+        if (pins.length) {
+          const lns = this.solveWithLNS(cur, pins, state, days, { overrideSet, allowSoftOT: true, restarts: 6, radiusDays: 3 });
+          if (lns.ok) return lns;
+        }
+      }
+      return this.solveAction(cur, { type: 'rebalance_month' }, state, days, deepOpts);
+    }
+
     // Default: rebalance_month
     {
       const rCov = this.solveAction(cur, { type: 'fix_coverage' }, state, days, opts); cur = rCov.mx; steps.push(...rCov.stepsFa);
       const rSup = this.solveAction(cur, { type: 'fix_supervisor' }, state, days, opts); cur = rSup.mx; steps.push(...rSup.stepsFa);
-      const reb = SmartReplacer.rebalanceMinimal(cur, state, days, { polishFairness: true, maxPolishSwaps: 4 }); cur = reb.matrix;
+      const reb = SmartReplacer.rebalanceMinimal(cur, state, days, { polishFairness: true, maxPolishSwaps: 6 }); cur = reb.matrix;
       const rOff = this.solveFixLongOff(cur, state, days, ''); cur = rOff.mx; steps.push(...(rOff.steps || []));
       const rN = this.solveBalancePair(cur, state, days, 'nights'); cur = rN.mx; steps.push(...rN.steps);
       const rH = this.solveBalancePair(cur, state, days, 'holidays'); cur = rH.mx; steps.push(...rH.steps);
-      return { ok: true, mx: cur, tierUsed: 4, stepsFa: steps.filter(Boolean).slice(0, 8), softNotesFa: softNotes };
+      const rPO = this.solveAction(cur, { type: 'balance_pure_off' }, state, days, opts); cur = rPO.mx; steps.push(...(rPO.stepsFa || []));
+      return { ok: true, mx: cur, tierUsed: 4, stepsFa: steps.filter(Boolean).slice(0, 10), softNotesFa: softNotes };
     }
   },
 
@@ -10803,15 +11788,88 @@ const ShiftChainSolver = {
     return out;
   },
 
+  matrixHash(mx) {
+    return Object.keys(mx || {}).sort().map(k => `${k}:${(mx[k] || []).join(',')}`).join('|');
+  },
+
+  buildScenarioRecord(id, labelFa, strategy, riskLevel, plan, baseSnap, relaxedRulesFa = []) {
+    const a = plan.afterMetrics || baseSnap;
+    return {
+      id,
+      labelFa,
+      strategy,
+      riskLevel,
+      opsCount: Array.isArray(plan.ops) ? plan.ops.length : 0,
+      fairnessScore: a.fairnessScore ?? 0,
+      fairnessDelta: (a.fairnessScore ?? 0) - (baseSnap.fairnessScore ?? 0),
+      otDelta: Number(((a.totalOvertime ?? 0) - (baseSnap.totalOvertime ?? 0)).toFixed(1)),
+      deficitDelta: Number(((a.totalDeficit ?? 0) - (baseSnap.totalDeficit ?? 0)).toFixed(1)),
+      openSlotsDelta: (a.openSlotsCount ?? 0) - (baseSnap.openSlotsCount ?? 0),
+      missingSupCount: a.missingSupCount ?? 0,
+      relaxedRulesFa: Array.isArray(relaxedRulesFa) ? relaxedRulesFa : [],
+      recommended: false,
+      plan
+    };
+  },
+
+  selectScenario(plan, idx) {
+    if (!plan || !Array.isArray(plan.scenarios) || !plan.scenarios.length) return plan;
+    const safeIdx = Math.max(0, Math.min(plan.scenarios.length - 1, Number(idx) || 0));
+    const chosen = plan.scenarios[safeIdx]?.plan;
+    if (!chosen) return plan;
+    return {
+      ...chosen,
+      titleFa: plan.titleFa || chosen.titleFa,
+      sourceTool: plan.sourceTool || chosen.sourceTool,
+      scenarios: plan.scenarios,
+      selectedScenarioIdx: safeIdx,
+      blockingRulesFa: plan.blockingRulesFa || []
+    };
+  },
+
   solveActions(baseMx, actions, state, days, opts = {}) {
-    let cur = SmartReplacer.cloneMatrix(baseMx);
-    const steps = [];
-    const softNotes = [];
-    let maxTier = 1;
-    const list = Array.isArray(actions) ? actions : [];
-    const realActions = this.fuseActions(list.filter(a => a && a.type !== 'answer_only'), cur, state, days);
-    if (!realActions.length) {
+    const runPass = (actionsList, passOpts) => {
+      let cur = SmartReplacer.cloneMatrix(baseMx);
+      const steps = [];
+      const softNotes = [];
+      let maxTier = 1;
+      const touchedNurseIds = [];
+      const useState = passOpts.stateOverride || state;
+      for (const act of actionsList) {
+        if (act.condition && act.condition.type) {
+          const chk = this.evaluateCondition(act.condition, cur, useState, days);
+          if (!chk.ok) {
+            softNotes.push(chk.reasonFa || 'یکی از شرط‌های دستور برقرار نبود و این بخش اجرا نشد.');
+            continue;
+          }
+        }
+        const perActOpts = {
+          ...passOpts,
+          touchedNurseIds,
+          overrideSpecialSet: act.explicitOverrideSpecial && act.nurseId ? [act.nurseId] : (passOpts.overrideSpecialSet || [])
+        };
+        const res = this.solveAction(cur, act, useState, days, perActOpts);
+        if (res.mx) cur = res.mx;
+        if (act.nurseId && !touchedNurseIds.includes(act.nurseId)) touchedNurseIds.push(act.nurseId);
+        if (act.otherNurseId && !touchedNurseIds.includes(act.otherNurseId)) touchedNurseIds.push(act.otherNurseId);
+        maxTier = Math.max(maxTier, res.tierUsed || 1);
+        steps.push(...(res.stepsFa || []));
+        softNotes.push(...(res.softNotesFa || []));
+      }
       return this.buildPlanFromMatrixDiff(baseMx, cur, state, days, {
+        titleFa: opts.titleFa || 'پیش‌نمایش زنجیره جابه‌جایی ایمن',
+        sourceTool: opts.sourceTool || 'chat',
+        tierUsed: maxTier,
+        stepsFa: [...new Set(steps)].slice(0, 12),
+        softNotesFa: [...new Set(softNotes)].slice(0, 8),
+        allowEmpty: true
+      });
+    };
+
+    const list = Array.isArray(actions) ? actions : [];
+    const realActions = this.fuseActions(list.filter(a => a && a.type !== 'answer_only'), baseMx, state, days);
+    if (!realActions.length) {
+      return this.buildPlanFromMatrixDiff(baseMx, SmartReplacer.cloneMatrix(baseMx), state, days, {
         titleFa: opts.titleFa || 'پاسخ تحلیلی',
         sourceTool: opts.sourceTool || 'chat',
         tierUsed: 0,
@@ -10819,36 +11877,173 @@ const ShiftChainSolver = {
         isAnswerOnly: true
       });
     }
-    const touchedNurseIds = [];
-    for (const act of realActions) {
-      if (act.condition && act.condition.type) {
-        const chk = this.evaluateCondition(act.condition, cur, state, days);
-        if (!chk.ok) {
-          softNotes.push(chk.reasonFa || 'یکی از شرط‌های دستور برقرار نبود و این بخش اجرا نشد.');
-          continue;
+
+    const baseSnap = this.metricsSnapshot(baseMx, state, days);
+    const reqMode = ['strict', 'balanced', 'creative', 'relax_soft'].includes(opts.solverMode) ? opts.solverMode : 'balanced';
+    const baseRunOpts = {
+      ...opts,
+      solverMode: reqMode,
+      allowSoftOT: Boolean(opts.allowSoftOT || reqMode === 'relax_soft'),
+      allowSoftDeficit: Boolean(opts.allowSoftDeficit || reqMode === 'relax_soft')
+    };
+    const strictPlan = runPass(realActions, baseRunOpts);
+    if (opts.skipScenarios) {
+      return { ...strictPlan, solverModeUsed: reqMode };
+    }
+
+    const seenHashes = new Set();
+    const scenarios = [];
+    const pushUnique = (id, labelFa, strategy, riskLevel, p, relaxedRulesFa = []) => {
+      if (!p || !p.ops || !p.ops.length) return false;
+      const h = this.matrixHash(p.matrix);
+      if (seenHashes.has(h)) return false;
+      seenHashes.add(h);
+      scenarios.push(this.buildScenarioRecord(id, labelFa, strategy, riskLevel, p, baseSnap, relaxedRulesFa));
+      return true;
+    };
+
+    // Scenario 1: Minimum disruption (strict/requested mode, peer-groups & mandatory locks preserved)
+    if (strictPlan.ops.length > 0) {
+      const hasSoftWarn = strictPlan.softNotesFa?.some(s => /سقف نرم|مازاد|کسری موقت|اضافه‌کار/.test(s));
+      pushUnique('min_disruption', 'کمترین تغییر', 'min_disruption', reqMode === 'relax_soft' ? 'relaxed' : (hasSoftWarn ? 'caution' : 'safe'), strictPlan, reqMode === 'relax_soft' ? ['سقف نرم اضافه‌کار / کسری موظفی'] : []);
+    }
+
+    // If initial pass found zero ops and mode wasn't strict-only, run deep creative LNS pass BEFORE any rule relaxation!
+    if (!scenarios.length && reqMode !== 'strict') {
+      const deepPass = runPass(realActions, { ...opts, solverMode: 'creative' });
+      if (deepPass.ops.length > 0) {
+        pushUnique('deep_creative', 'راه‌حل عمیق ایمن', 'deep_creative', 'safe', deepPass, []);
+      } else {
+        // Build pin targets directly from simple set_off / set_shift / apply_leave actions
+        const pins = [];
+        for (const a of realActions) {
+          if (!a.nurseId || !Number(a.dayStart)) continue;
+          if (!['set_off', 'apply_leave', 'set_shift'].includes(a.type)) continue;
+          const ds = Number(a.dayStart), de = Math.max(ds, Number(a.dayEnd) || ds);
+          const sh = (a.type === 'set_off' || a.type === 'apply_leave') ? 'OFF' : (a.shift || 'OFF');
+          for (let dn = ds; dn <= de; dn++) {
+            const idx = days.findIndex(d => d.dayNum === dn);
+            if (idx >= 0) pins.push({ nurseId: a.nurseId, dayIdx: idx, shift: sh });
+          }
+        }
+        if (pins.length) {
+          const lns = this.solveWithLNS(baseMx, pins, state, days, { allowSoftOT: false, allowSoftDeficit: false, restarts: 6, radiusDays: 3, timeBudgetMs: 360 });
+          if (lns.ok) {
+            const lp = this.buildPlanFromMatrixDiff(baseMx, lns.mx, state, days, {
+              titleFa: opts.titleFa || 'راه‌حل عمیق بازچیدمان (LNS)',
+              sourceTool: opts.sourceTool || 'chat',
+              tierUsed: 4,
+              stepsFa: lns.stepsFa,
+              softNotesFa: [],
+              allowEmpty: true
+            });
+            pushUnique('deep_lns', 'راه‌حل عمیق (LNS)', 'deep_creative', 'safe', lp, []);
+          }
         }
       }
-      const perActOpts = {
-        ...opts,
-        touchedNurseIds,
-        overrideSpecialSet: act.explicitOverrideSpecial && act.nurseId ? [act.nurseId] : (opts.overrideSpecialSet || [])
-      };
-      const res = this.solveAction(cur, act, state, days, perActOpts);
-      if (res.mx) cur = res.mx;
-      if (act.nurseId && !touchedNurseIds.includes(act.nurseId)) touchedNurseIds.push(act.nurseId);
-      if (act.otherNurseId && !touchedNurseIds.includes(act.otherNurseId)) touchedNurseIds.push(act.otherNurseId);
-      maxTier = Math.max(maxTier, res.tierUsed || 1);
-      steps.push(...(res.stepsFa || []));
-      softNotes.push(...(res.softNotesFa || []));
     }
-    return this.buildPlanFromMatrixDiff(baseMx, cur, state, days, {
-      titleFa: opts.titleFa || 'پیش‌نمایش زنجیره جابه‌جایی ایمن',
-      sourceTool: opts.sourceTool || 'chat',
-      tierUsed: maxTier,
-      stepsFa: [...new Set(steps)].slice(0, 12),
-      softNotesFa: [...new Set(softNotes)].slice(0, 8),
-      allowEmpty: true
+
+    // Protect explicitly targeted nurses during ward-wide fairness & OT polish scenarios
+    const protectedIds = new Set();
+    for (const a of realActions) {
+      if (a.nurseId) protectedIds.add(a.nurseId);
+      if (a.otherNurseId) protectedIds.add(a.otherNurseId);
+      if (Array.isArray(a.nurseIds)) a.nurseIds.forEach(id => protectedIds.add(id));
+    }
+    const anchorPlan = scenarios[0]?.plan || strictPlan;
+    const polishNurses = state.nurses.filter(n => !protectedIds.has(n.id));
+    if (anchorPlan.ops.length > 0 && polishNurses.length >= 2) {
+      const fairBase = SmartReplacer.cloneMatrix(anchorPlan.matrix);
+      // Scenario 2: Best fairness (nights + holidays + fridays + pure-OFF polish on non-targeted peers)
+      const rN = this.solveBalanceFiltered(fairBase, state, days, 'nights', polishNurses);
+      const rH = this.solveBalanceFiltered(rN.mx, state, days, 'holidays', polishNurses);
+      const rF = this.solveBalanceFiltered(rH.mx, state, days, 'fridays', polishNurses);
+      const rPO = this.solveAction(rF.mx, { type: 'balance_pure_off', scope: 'all' }, state, days, { ...opts, solverMode: 'strict', overrideSpecialSet: [] });
+      const fairMx = (rPO.mx && polishNurses.length === state.nurses.length) ? rPO.mx : rF.mx;
+      const fairPlan = this.buildPlanFromMatrixDiff(baseMx, fairMx, state, days, {
+        titleFa: anchorPlan.titleFa,
+        sourceTool: anchorPlan.sourceTool,
+        tierUsed: Math.max(anchorPlan.tierUsed || 1, 2),
+        stepsFa: [...new Set([...(anchorPlan.stepsFa || []), ...rN.steps.slice(0, 2), ...rH.steps.slice(0, 2), ...rF.steps.slice(0, 2)])].slice(0, 12),
+        softNotesFa: anchorPlan.softNotesFa || [],
+        allowEmpty: true
+      });
+      if ((fairPlan.afterMetrics?.fairnessScore ?? 0) >= (anchorPlan.afterMetrics?.fairnessScore ?? 0)) {
+        pushUnique('best_fairness', 'بیشترین عدالت', 'best_fairness', 'safe', fairPlan, []);
+      }
+
+      // Scenario 3: Deep Balanced (fatigue smoothing + OT balance on non-targeted peers)
+      const otRes = this.solveBalanceFiltered(fairBase, state, days, 'ot', polishNurses);
+      const deepSmooth = reqMode === 'creative' || reqMode === 'relax_soft'
+        ? this.solveAction(otRes.mx, { type: 'smooth_fatigue', scope: 'all', amount: 4 }, state, days, { ...opts, solverMode: 'strict' })
+        : { mx: otRes.mx, stepsFa: [] };
+      const otFinalMx = protectedIds.size ? otRes.mx : (deepSmooth.mx || otRes.mx);
+      const otPlan = this.buildPlanFromMatrixDiff(baseMx, otFinalMx, state, days, {
+        titleFa: anchorPlan.titleFa,
+        sourceTool: anchorPlan.sourceTool,
+        tierUsed: Math.max(anchorPlan.tierUsed || 1, 3),
+        stepsFa: [...new Set([...(anchorPlan.stepsFa || []), ...otRes.steps.slice(0, 3), ...(deepSmooth.stepsFa || []).slice(0, 2)])].slice(0, 12),
+        softNotesFa: anchorPlan.softNotesFa || [],
+        allowEmpty: true
+      });
+      pushUnique('deep_balanced', 'راه‌حل عمیق بهینه', 'lowest_ot', 'safe', otPlan, []);
+    }
+
+    // Guided rule relaxation ONLY when strict + creative LNS still produced zero ops (never silently relaxes!)
+    let blockingRulesFa = [];
+    if (!scenarios.length) {
+      blockingRulesFa = this.diagnoseBlockingRules(baseMx, realActions, state, days);
+      const relaxSoftOt = runPass(realActions, { ...opts, solverMode: 'creative', allowSoftOT: true, allowSoftDeficit: true });
+      if (relaxSoftOt.ops.length > 0) {
+        pushUnique('relax_ot', 'تعدیل سقف اضافه‌کار', 'guided_relaxation', 'relaxed', {
+          ...relaxSoftOt,
+          softNotesFa: ['این سناریو با تعدیل موقت سقف نرم اضافه‌کار/کسری (و حفظ کامل مسئول شیفت، استراحت پساشب و قفل‌ها) ساخته شده است.', ...(relaxSoftOt.softNotesFa || [])]
+        }, ['سقف نرم اضافه‌کار / کسری موظفی']);
+      }
+      const curMaxWork = Number(state.rules?.maxConsecWork ?? 5);
+      const relaxedStateWork = { ...state, rules: { ...(state.rules || {}), maxConsecWork: curMaxWork + 1 } };
+      const relaxWorkPlan = runPass(realActions, { ...opts, solverMode: 'creative', allowSoftOT: true, allowSoftDeficit: true, stateOverride: relaxedStateWork });
+      if (relaxWorkPlan.ops.length > 0) {
+        pushUnique('relax_work', `تعدیل کار متوالی (${curMaxWork}→${curMaxWork + 1})`, 'guided_relaxation', 'relaxed', {
+          ...relaxWorkPlan,
+          softNotesFa: [`این سناریو فقط با افزایش موقت سقف کار متوالی به ${curMaxWork + 1} روز قابل اجراست.`, ...(relaxWorkPlan.softNotesFa || [])]
+        }, [`سقف کار متوالی (${curMaxWork} ← ${curMaxWork + 1} روز)`]);
+      }
+      if (!scenarios.length) {
+        const curMaxN = Number(state.rules?.maxConsecNights ?? 2);
+        const relaxedStateN = { ...state, rules: { ...(state.rules || {}), maxConsecNights: curMaxN + 1 } };
+        const relaxNPlan = runPass(realActions, { ...opts, solverMode: 'creative', allowSoftOT: true, allowSoftDeficit: true, stateOverride: relaxedStateN });
+        if (relaxNPlan.ops.length > 0) {
+          pushUnique('relax_night', `تعدیل شب متوالی (${curMaxN}→${curMaxN + 1})`, 'guided_relaxation', 'relaxed', {
+            ...relaxNPlan,
+            softNotesFa: [`این سناریو فقط با افزایش موقت سقف شب متوالی به ${curMaxN + 1} شب قابل اجراست.`, ...(relaxNPlan.softNotesFa || [])]
+          }, [`سقف شب متوالی (${curMaxN} ← ${curMaxN + 1} شب)`]);
+        }
+      }
+    }
+
+    if (!scenarios.length) {
+      return { ...strictPlan, scenarios: [], selectedScenarioIdx: 0, blockingRulesFa, solverModeUsed: reqMode };
+    }
+
+    // Limit to top 3 scenarios & mark the best safe option as recommended
+    const trimmed = scenarios.slice(0, 3);
+    let recIdx = 0;
+    let bestRank = -Infinity;
+    trimmed.forEach((sc, i) => {
+      const safeBonus = sc.riskLevel === 'safe' ? 40 : (sc.riskLevel === 'caution' ? 15 : 0);
+      const rank = safeBonus + (sc.fairnessDelta * 2) - (sc.opsCount * 0.25) - (sc.openSlotsDelta * 25);
+      if (rank > bestRank) { bestRank = rank; recIdx = i; }
     });
+    trimmed[recIdx].recommended = true;
+    const chosen = trimmed[recIdx].plan;
+    return {
+      ...chosen,
+      scenarios: trimmed,
+      selectedScenarioIdx: recIdx,
+      blockingRulesFa,
+      solverModeUsed: reqMode
+    };
   },
 
   buildLeaveReplacementPlan(baseMx, nurseId, startDayNum, endDayNum, reasonLabel, state, days, declinedIds = [], pickedCandId = '') {
@@ -12303,6 +13498,19 @@ const SupervisorAI = {
     App.toast(`${plan.ops.length} سلول روی برنامه اعمال شد (بازگشت سریع در دسترس است).`);
   },
 
+  selectScenario(idx) {
+    if (!this.pendingPlan?.scenarios?.length) return;
+    this.pendingPlan = ShiftChainSolver.selectScenario(this.pendingPlan, idx);
+    this.render();
+  },
+
+  applyScenario(idx) {
+    if (this.pendingPlan?.scenarios?.length) {
+      this.pendingPlan = ShiftChainSolver.selectScenario(this.pendingPlan, idx);
+    }
+    this.applyPendingPlan();
+  },
+
   cancelPendingPlan() {
     this.pendingPlan = null;
     this.render();
@@ -12326,14 +13534,18 @@ const SupervisorAI = {
     const list = ShiftChainSolver.findLocalAuditFindings(v.matrix, App.state, days);
     const f = list.find(x => x.id === findingId);
     if (!f || !f.action) return App.toast('این مورد صرفاً اطلاع‌رسانی است.');
-    const plan = ShiftChainSolver.solveActions(v.matrix, [f.action], App.state, days, {
+    const actions = [f.action];
+    const vKey = this.getVariantKey();
+    this.lastActionsByVariant[vKey] = actions;
+    const plan = ShiftChainSolver.solveActions(v.matrix, actions, App.state, days, {
       titleFa: `پیش‌نمایش اصلاح: ${f.titleFa}`,
-      sourceTool: 'audit'
+      sourceTool: 'audit',
+      solverMode: 'creative'
     });
     if (!plan.ops.length) {
       return App.toast('تغییر موثری برای این مورد لازم نیست؛ برنامه در بهترین وضعیت فعلی است.');
     }
-    this.pendingPlan = plan;
+    this.pendingPlan = { ...plan, sourceActions: actions };
     this.render();
   },
 
@@ -12345,12 +13557,15 @@ const SupervisorAI = {
       .filter(f => f.action && !f.infoOnly)
       .map(f => f.action);
     if (!actions.length) return App.toast('مورد نیازمند اصلاح در ممیزی محلی یافت نشد.');
+    const vKey = this.getVariantKey();
+    this.lastActionsByVariant[vKey] = actions;
     const plan = ShiftChainSolver.solveActions(v.matrix, actions, App.state, days, {
       titleFa: `پیش‌نمایش اصلاح یکجای ${actions.length} مورد ممیزی`,
-      sourceTool: 'audit'
+      sourceTool: 'audit',
+      solverMode: 'creative'
     });
     if (!plan.ops.length) return App.toast('تمام موارد در وضعیت متعادل و بدون نیاز به تغییر هستند.');
-    this.pendingPlan = plan;
+    this.pendingPlan = { ...plan, sourceActions: actions };
     this.render();
   },
 
@@ -12360,40 +13575,106 @@ const SupervisorAI = {
     const f = this.reportsByVariant[vKey]?.findings?.[findingIdx];
     if (!v || !f) return;
     const days = App.getDays();
-    const legacy = this.planSafeFixForFinding(v.matrix, f, App.state, days);
+    const aiActions = Array.isArray(f.solverActions) ? f.solverActions.filter(a => a && a.type && a.type !== 'answer_only') : [];
+    let actionsUsed = [];
     let plan = null;
-    if (legacy.ok && legacy.ops?.length) {
-      const sim = this.applyOpsToMatrix(v.matrix, legacy.ops);
-      plan = ShiftChainSolver.buildPlanFromMatrixDiff(v.matrix, sim, App.state, days, {
-        titleFa: `پیش‌نمایش اصلاح: ${String(f.titleFa || '').slice(0, 48)}`,
+    if (aiActions.length) {
+      actionsUsed = aiActions;
+      plan = ShiftChainSolver.solveActions(v.matrix, aiActions, App.state, days, {
+        titleFa: `راه‌حل هوشمند: ${String(f.titleFa || '').slice(0, 46)}`,
         sourceTool: 'audit',
-        tierUsed: 2,
-        stepsFa: [legacy.summaryFa || 'اصلاح ایمن طبق قوانین بخش آماده شد.'],
-        extra: { findingIdx }
-      });
-    } else if (legacy.noRealIssue) {
-      return App.toast(legacy.reason || 'تخطی واقعی برای این مورد یافت نشد.');
-    } else {
-      const mapCat = {
-        coverage: { type: 'fix_coverage' },
-        skill_mix: { type: 'fix_supervisor' },
-        overtime: { type: 'reduce_ot', nurseId: f.nurseIds?.[0] || '' },
-        fairness: { type: 'rebalance_month' },
-        fatigue: { type: 'fix_long_off', nurseId: f.nurseIds?.[0] || '' },
-        pattern: { type: 'fix_long_off', nurseId: f.nurseIds?.[0] || '' },
-        requests: { type: 'rebalance_month' }
-      };
-      const act = mapCat[f.category] || { type: 'rebalance_month' };
-      plan = ShiftChainSolver.solveActions(v.matrix, [act], App.state, days, {
-        titleFa: `زنجیره جایگزین برای: ${String(f.titleFa || '').slice(0, 44)}`,
-        sourceTool: 'audit',
+        solverMode: 'creative',
         extra: { findingIdx }
       });
     }
     if (!plan || !plan.ops?.length) {
+      const legacy = this.planSafeFixForFinding(v.matrix, f, App.state, days);
+      if (legacy.ok && legacy.ops?.length) {
+        const sim = this.applyOpsToMatrix(v.matrix, legacy.ops);
+        plan = ShiftChainSolver.buildPlanFromMatrixDiff(v.matrix, sim, App.state, days, {
+          titleFa: `پیش‌نمایش اصلاح: ${String(f.titleFa || '').slice(0, 48)}`,
+          sourceTool: 'audit',
+          tierUsed: 2,
+          stepsFa: [legacy.summaryFa || 'اصلاح ایمن طبق قوانین بخش آماده شد.'],
+          extra: { findingIdx }
+        });
+        actionsUsed = [{ type: 'fix_finding', category: f.category, nurseIds: f.nurseIds || [], days: f.days || [] }];
+      } else if (legacy.noRealIssue) {
+        return App.toast(legacy.reason || 'تخطی واقعی برای این مورد یافت نشد.');
+      } else {
+        const act = {
+          type: 'fix_finding',
+          category: f.category || 'fairness',
+          nurseId: f.nurseIds?.[0] || '',
+          nurseIds: Array.isArray(f.nurseIds) ? f.nurseIds : [],
+          dayStart: Number(f.days?.[0]) || 0,
+          days: Array.isArray(f.days) ? f.days : []
+        };
+        actionsUsed = [act];
+        plan = ShiftChainSolver.solveActions(v.matrix, [act], App.state, days, {
+          titleFa: `زنجیره عمیق برای: ${String(f.titleFa || '').slice(0, 44)}`,
+          sourceTool: 'audit',
+          solverMode: 'creative',
+          extra: { findingIdx }
+        });
+      }
+    }
+    if (!plan || !plan.ops?.length) {
       return App.toast('تغییر موثری فراتر از وضعیت فعلی برنامه برای این مورد پیدا نشد.');
     }
-    this.pendingPlan = plan;
+    this.lastActionsByVariant[vKey] = actionsUsed;
+    this.pendingPlan = { ...plan, sourceActions: actionsUsed };
+    this.render();
+  },
+
+  previewAllAiFindings() {
+    const v = App.getActiveVariant();
+    const vKey = this.getVariantKey();
+    const rep = this.reportsByVariant[vKey];
+    if (!v || !rep) return;
+    const days = App.getDays();
+    const actions = [];
+    if (Array.isArray(rep.recommendedActions) && rep.recommendedActions.length) {
+      actions.push(...rep.recommendedActions.filter(a => a && a.type && a.type !== 'answer_only'));
+    } else if (Array.isArray(rep.findings)) {
+      for (const f of rep.findings) {
+        if (Array.isArray(f.solverActions) && f.solverActions.length) {
+          actions.push(...f.solverActions.filter(a => a && a.type && a.type !== 'answer_only'));
+        } else if (f.category) {
+          actions.push({ type: 'fix_finding', category: f.category, nurseIds: f.nurseIds || [], days: f.days || [] });
+        }
+      }
+    }
+    if (!actions.length) return App.toast('اقدام اصلاحی برای یافته‌های هوش مصنوعی ثبت نشده است.');
+    const capped = actions.slice(0, 10);
+    this.lastActionsByVariant[vKey] = capped;
+    const plan = ShiftChainSolver.solveActions(v.matrix, capped, App.state, days, {
+      titleFa: `اصلاح هوشمند یکجای ${capped.length} توصیه ممیزی AI`,
+      sourceTool: 'audit',
+      solverMode: 'creative'
+    });
+    if (!plan.ops.length) return App.toast('برنامه فعلی در بهترین وضعیت نسبت به توصیه‌های AI قرار دارد.');
+    this.pendingPlan = { ...plan, sourceActions: capped };
+    this.render();
+  },
+
+  retryDeeperMode(nextMode = 'creative') {
+    const v = App.getActiveVariant();
+    const vKey = this.getVariantKey();
+    if (!v) return;
+    const actions = this.pendingPlan?.sourceActions || this.lastActionsByVariant[vKey];
+    if (!Array.isArray(actions) || !actions.length) return App.toast('دستوری برای جستجوی عمیق‌تر یافت نشد.');
+    const mode = ['strict', 'balanced', 'creative', 'relax_soft'].includes(nextMode) ? nextMode : 'creative';
+    const titleBase = String(this.pendingPlan?.titleFa || 'جستجوی عمیق راه‌حل‌ساز').replace(/^دست بازتر · /, '');
+    const plan = ShiftChainSolver.solveActions(v.matrix, actions, App.state, App.getDays(), {
+      titleFa: `دست بازتر · ${titleBase}`,
+      sourceTool: this.pendingPlan?.sourceTool || 'chat',
+      solverMode: mode
+    });
+    if (!plan.ops.length) {
+      return App.toast(mode === 'creative' ? 'با دست بازتر هم بدون شکستن قانون ایمنی تغییری یافت نشد؛ حالت تعدیل نرم را امتحان کنید.' : 'هیچ تغییر ایمنی با تعدیل نرم نیز پیدا نشد.');
+    }
+    this.pendingPlan = { ...plan, sourceActions: actions };
     this.render();
   },
 
@@ -12579,18 +13860,21 @@ const SupervisorAI = {
       }
       const res = cmdPayload;
       const actions = Array.isArray(res.actions) ? res.actions : [];
+      const reqSolverMode = ['strict', 'balanced', 'creative', 'relax_soft'].includes(res.solverMode) ? res.solverMode : 'balanced';
       this.lastActionsByVariant[vKey] = actions;
       const plan = ShiftChainSolver.solveActions(v.matrix, actions, App.state, days, {
         titleFa: `پیش‌نمایش: ${text.slice(0, 48)}`,
-        sourceTool: 'chat'
+        sourceTool: 'chat',
+        solverMode: reqSolverMode
       });
-      const detailNotes = [...(plan.stepsFa || []), ...(plan.softNotesFa || [])].filter(Boolean);
+      const detailNotes = [...(plan.stepsFa || []), ...(plan.softNotesFa || []), ...(plan.blockingRulesFa || [])].filter(Boolean);
       let replyTxt;
       if (plan.isAnswerOnly) {
         replyTxt = res.answerFa || res.assistantSummaryFa || 'تحلیل آماده شد.';
       } else if (plan.ops.length > 0) {
         const cleanSum = String(res.assistantSummaryFa || '').replace(/اعمال\s*شد|اعمال\s*می‌شود|انجام\s*شد/g, 'برای پیش‌نمایش آماده شد');
-        replyTxt = `${cleanSum}\n${plan.ops.length} تغییر سلول در کارت پیش‌نمایش زیر آماده بررسی است؛ تا دکمه «اعمال تغییرات روی برنامه» را نزنید تغییری ذخیره نمی‌شود.`;
+        const scenHint = plan.scenarios?.length > 1 ? ` (${plan.scenarios.length} سناریوی مقایسه‌ای)` : '';
+        replyTxt = `${cleanSum}\n${plan.ops.length} تغییر سلول${scenHint} در کارت پیش‌نمایش زیر آماده بررسی است؛ تا دکمه «اعمال تغییرات روی برنامه» را نزنید تغییری ذخیره نمی‌شود.`;
       } else {
         const whyTxt = detailNotes.length ? detailNotes.join(' · ') : 'ساختار دستور قابل تبدیل به تغییر ایمن روی این برنامه نبود.';
         replyTxt = `هیچ تغییر عملی روی برنامه ایجاد نشد.\nدلیل: ${whyTxt}`;
@@ -12621,7 +13905,7 @@ const SupervisorAI = {
         planTitle: `پیش‌نمایش: ${text.slice(0, 48)}`
       });
       if (plan.ops.length) {
-        this.pendingPlan = plan;
+        this.pendingPlan = { ...plan, sourceActions: actions };
       }
     } catch (err) {
       const rawMsg = String(err?.message || 'ارتباط با هوش مصنوعی برقرار نشد.');
@@ -12722,9 +14006,35 @@ const SupervisorAI = {
       const sign = av > bv ? '+' : '';
       return `${bv} ← ${av}${unit} (${sign}${Number((av - bv).toFixed(1))})`;
     };
-    const tierLbl = p.tierUsed === 1 ? 'سطح ۱ (مستقیم)' : p.tierUsed === 2 ? 'سطح ۲ (هم‌نوع)' : p.tierUsed === 3 ? 'سطح ۳ (زنجیره مثلثی)' : 'سطح ۴ (بازچیدمان کل ماه)';
-    const srcLbl = p.sourceTool === 'chat' ? 'دستور چتی' : p.sourceTool === 'replace' ? 'جایگزینی اضطراری' : 'ممیز خودکار';
+    const tierLbl = p.tierUsed === 1 ? 'سطح ۱ (مستقیم)' : p.tierUsed === 2 ? 'سطح ۲ (هم‌نوع)' : p.tierUsed === 3 ? 'سطح ۳ (زنجیره چندنفره)' : 'سطح ۴ (بازچیدمان عمیق LNS)';
+    const modeLbl = p.solverModeUsed === 'creative' ? ' · دست بازتر' : p.solverModeUsed === 'relax_soft' ? ' · تعدیل نرم' : '';
+    const srcLbl = (p.sourceTool === 'chat' ? 'دستور چتی' : p.sourceTool === 'replace' ? 'جایگزینی اضطراری' : 'ممیز خودکار') + modeLbl;
     const shLbl = (c) => ShiftChainSolver.SHIFT_LABELS[c] || c;
+    const scenList = Array.isArray(p.scenarios) ? p.scenarios : [];
+    const selIdx = Number(p.selectedScenarioIdx || 0);
+    const scenHtml = scenList.length > 1 ? `
+      <div class="ai-scen-grid" id="aiSupScenarioGrid">
+        ${scenList.map((sc, idx) => {
+          const riskLbl = sc.riskLevel === 'safe' ? 'ایمن' : (sc.riskLevel === 'caution' ? 'احتیاط' : 'تعدیل قانون');
+          const fairSign = sc.fairnessDelta > 0 ? '+' : '';
+          const otSign = sc.otDelta > 0 ? '+' : '';
+          return `
+            <div class="ai-scen-card ${idx === selIdx ? 'is-selected' : ''} ${sc.riskLevel === 'relaxed' ? 'is-relaxed' : ''}" onclick="SupervisorAI.selectScenario(${idx})">
+              <div class="ai-scen-head">
+                <span class="ai-scen-title">گزینه ${idx + 1}: ${escHtml(sc.labelFa)}${sc.recommended ? ' ★' : ''}</span>
+                <span class="ai-scen-badge ${escHtml(sc.riskLevel)}">${escHtml(riskLbl)}</span>
+              </div>
+              <div class="ai-scen-stats">
+                <span>تغییرات: <b>${Number(sc.opsCount)}</b> سلول</span>
+                <span>عدالت: <b>${Number(sc.fairnessScore)}</b> (${fairSign}${Number(sc.fairnessDelta)})</span>
+                <span>اضافه‌کار: <b>${otSign}${Number(sc.otDelta)} س</b></span>
+                <span>کسری نیرو: <b>${sc.openSlotsDelta > 0 ? '+' : ''}${Number(sc.openSlotsDelta)}</b></span>
+              </div>
+              ${sc.relaxedRulesFa?.length ? `<div class="ai-scen-relax">تعدیل: ${escHtml(sc.relaxedRulesFa.join('، '))}</div>` : ''}
+              <button type="button" class="btn ${idx === selIdx ? 'btn-primary' : 'btn-ghost'} btn-sm" style="margin-top:4px;" onclick="event.stopPropagation(); SupervisorAI.applyScenario(${idx});">اعمال گزینه ${idx + 1}</button>
+            </div>`;
+        }).join('')}
+      </div>` : '';
     return `
       <div class="ai-sup-preview" id="aiSupPreviewCard">
         <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:8px; flex-wrap:wrap;">
@@ -12735,10 +14045,13 @@ const SupervisorAI = {
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button type="button" class="btn btn-primary btn-sm" onclick="SupervisorAI.applyPendingPlan()">اعمال تغییرات روی برنامه</button>
             <button type="button" class="btn btn-ghost btn-sm" onclick="SupervisorAI.rebuildAlternative()">روش جایگزین</button>
+            ${p.solverModeUsed !== 'relax_soft' ? `<button type="button" class="btn btn-ghost btn-sm" onclick="SupervisorAI.retryDeeperMode('${p.solverModeUsed === 'creative' ? 'relax_soft' : 'creative'}')">${p.solverModeUsed === 'creative' ? 'تعدیل نرم' : 'دست بازتر'}</button>` : ''}
             <button type="button" class="btn btn-ghost btn-sm" onclick="SupervisorAI.cancelPendingPlan()">انصراف</button>
           </div>
         </div>
+        ${scenHtml}
         <div class="ai-sup-preview-kpis">
+          <div class="ai-sup-kpi"><div class="ai-sup-kpi-lbl">امتیاز عدالت</div><div class="ai-sup-kpi-val">${escHtml(fmtDelta(b.fairnessScore ?? 0, a.fairnessScore ?? 0))}</div></div>
           <div class="ai-sup-kpi"><div class="ai-sup-kpi-lbl">اضافه‌کار کل</div><div class="ai-sup-kpi-val">${escHtml(fmtDelta(b.totalOvertime ?? 0, a.totalOvertime ?? 0, ' س'))}</div></div>
           <div class="ai-sup-kpi"><div class="ai-sup-kpi-lbl">بالای سقف</div><div class="ai-sup-kpi-val">${escHtml(fmtDelta(b.overCapCount ?? 0, a.overCapCount ?? 0))}</div></div>
           <div class="ai-sup-kpi"><div class="ai-sup-kpi-lbl">کسری موظفی</div><div class="ai-sup-kpi-val">${escHtml(fmtDelta(b.deficitCount ?? 0, a.deficitCount ?? 0))}</div></div>
@@ -12817,6 +14130,7 @@ const SupervisorAI = {
             <b>${escHtml(rep.verdictLabelFa || 'جمع‌بندی هوشمند')}</b>
             <span class="ai-sup-sep">·</span>
             <span>${escHtml(rep.executiveSummaryFa || '')}</span>
+            ${allF.length ? `<button type="button" class="btn btn-primary btn-sm" style="margin-right:auto;" onclick="SupervisorAI.previewAllAiFindings()">اصلاح هوشمند همه یافته‌های AI</button>` : ''}
           </div>
           ${rep.followUpAnswerFa ? `<div style="font-size:12px; line-height:1.75; padding:9px 11px; border-radius:8px; background:var(--surface-2); border:1px solid var(--border);">${escHtml(rep.followUpAnswerFa)}</div>` : ''}
           ${allF.map((f, i) => {
@@ -12879,6 +14193,9 @@ const SupervisorAI = {
   renderChatTab(v, vKey) {
     const msgs = this.chatByVariant[vKey] || [];
     const quicks = [
+      { type: 'optimize_fairness_all', label: 'بهینه‌سازی جامع عدالت' },
+      { type: 'smooth_fatigue', label: 'رفع فرسودگی' },
+      { type: 'balance_pure_off', label: 'تعادل آف خالص' },
       { type: 'fix_long_off', label: 'شکستن آف‌های طولانی' },
       { type: 'fix_supervisor', label: 'تکمیل مسئولین شیفت' },
       { type: 'reduce_ot', label: 'کاهش اضافه‌کار بالا' },
@@ -12918,6 +14235,8 @@ const SupervisorAI = {
         ${this.renderAuthBox(this.chatError, this.chatErrorDetail)}
         <div class="ai-sup-followup">
           <input id="aiCmdInput" class="input" type="text" maxlength="1000" value="${escHtml(this.chatDraft)}" oninput="SupervisorAI.chatDraft = this.value" placeholder="مثلاً: طرحی‌ها حداکثر ۷ شب باشند و روز ۱۵ خرسند آف باشه..." onkeydown="if(event.key==='Enter') SupervisorAI.sendChatCommand()" ${this.chatLoading ? 'disabled' : ''}>
+          <button type="button" class="btn btn-ghost btn-sm" style="min-height:44px;" onclick="ShiftVoice.open('dictate')" title="دستور صوتی دقیق فارسی">صوتی</button>
+          <button type="button" class="btn btn-ghost btn-sm" style="min-height:44px;" onclick="ShiftVoice.open('live')" title="گفت‌وگوی صوتی زنده">زنده</button>
           <button type="button" class="btn btn-primary btn-sm" style="min-height:44px;" onclick="SupervisorAI.sendChatCommand()" ${this.chatLoading ? 'disabled' : ''}>${this.chatLoading ? 'در حال پردازش...' : 'ارسال دستور'}</button>
         </div>
       </div>`;
@@ -15353,6 +16672,7 @@ const App = {
     this.renderExportPreview();
     this.updateHeaderMeta();
     this.updateStaleBanner();
+    window.ShiftStudio?.onAppRender?.();
   },
 
   computeCapacityEstimate() {
@@ -17010,6 +18330,8 @@ const App = {
       auditCard.style.display = 'block';
       auditCard.innerHTML = Exporter.buildDailyAuditHTML(auditRows);
     }
+    window.ShiftStudio?.enhanceRosterGrid?.();
+    window.ShiftStudio?.renderRosterToolbox?.();
   },
 
   renderSmartOpsBar(variant, days) {
@@ -17752,6 +19074,7 @@ const App = {
     if (this.currentStep === 5) {
       this.renderExportPreview();
     }
+    window.ShiftStudio?.onAppGoStep?.(this.currentStep);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   },
 
@@ -18288,7 +19611,11 @@ const Phase3Collab = {
 
   renderCollabCard() {
     const card = document.getElementById('phase3InviteCard');
-    if (!card) return;
+    if (card) {
+      card.innerHTML = '';
+      card.style.display = 'none';
+    }
+    return;
     const code = CollabAPI.ensureRoomCode();
     const submitted = App.state.submittedMembers || {};
     const subCount = Object.keys(submitted).length;
@@ -18996,7 +20323,18 @@ async function checkAndMountExternalPortal() {
 
 document.addEventListener('DOMContentLoaded', async () => {
   const isPortal = await checkAndMountExternalPortal();
-  if (!isPortal) App.init();
+  if (!isPortal) {
+    window.App = App;
+    window.ShiftSolver = ShiftSolver;
+    window.ShiftChainSolver = ShiftChainSolver;
+    window.SmartReplacer = SmartReplacer;
+    window.SupervisorAI = SupervisorAI;
+    window.ShiftAuth = ShiftAuth;
+    window.JalaliCal = JalaliCal;
+    window.ShiftAI = ShiftAI;
+    App.init();
+    window.ShiftStudio?.init?.();
+  }
 });
 </script>
 </body>
